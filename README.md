@@ -1,0 +1,104 @@
+# N4LR DX Client
+
+A DX cluster spot client for Windows with HamAlert-style triggers, correct DXCC tracking
+(340 current entities, ARRL numbering, same as LoTW), grid tracking and voice alerts.
+It's built in Python and [Flet](https://flet.dev).
+
+**Status:** early rebuild. The filter engine is done and tested. The UI is a placeholder.
+
+## For testers
+
+Download the latest `N4LR-DX-Client-...-windows.zip` from the
+[Releases](../../releases) page. Unzip it anywhere and run the `.exe` inside the folder.
+
+Windows may show a blue "Windows protected your PC" box because the app isn't code-signed.
+Click **More info**, then **Run anyway**.
+
+## Layout
+
+```
+src/
+  main.py            Flet app entry point
+  engine/            filter engine: no UI, fully tested
+    spot.py          Spot record
+    bandplan.py      freq -> band, mode guess
+    triggers.py      HamAlert-style triggers (JSON)
+    matcher.py       FilterEngine: hits + alerts with cooldown
+    dxcc.py          ARRL DXCC list (340 current / 62 deleted)
+    cty.py           CTY.DAT lookup tied to ARRL codes
+    enrich.py        raw spot -> band, mode, DXCC, continent, zones
+    needs.py         status tag names (new_dxcc, new_band_grid, ...)
+    data/            dxcc_entities.json, cty_to_dxcc.json
+tests/               pytest suite
+tools/build_dxcc.py  rebuilds the DXCC table from the ARRL list
+bench.py             engine speed test
+.github/workflows/   tests on every push; Windows release on every version tag
+```
+
+## Development
+
+Needs [uv](https://docs.astral.sh/uv/). It installs Python and every dependency for you.
+
+```
+uv run --group dev pytest        # run the tests
+uv run flet run src/main.py      # run the app
+uv run python bench.py           # engine speed test
+```
+
+## Making a release
+
+Releases are built by GitHub, not on your PC.
+
+1. Bump `version` in `pyproject.toml` and `APP_VERSION` in `src/main.py`.
+2. Commit and push.
+3. Tag the commit and push the tag:
+   ```
+   git tag v0.2.0-beta.1
+   git push origin v0.2.0-beta.1
+   ```
+4. Wait about 10 minutes. The **Releases** page will have the zip.
+   Tags with a `-` (like `-beta.1`) are marked as pre-releases.
+
+To test a build without publishing it, go to **Actions**, open **Windows release**, and click
+**Run workflow**. The zip appears under that run's artifacts.
+
+Building on your own PC (`uv run flet build windows`) is optional. It needs Visual Studio 2022
+with the "Desktop development with C++" workload, plus Windows Developer Mode.
+
+## Trigger rules
+
+- Fields are **AND**ed. Inside a field, `any` is **OR** and `none` excludes.
+- An empty list means no restriction.
+- If a spot value is unknown (`None`), `any` fails and `none` passes.
+- Bad triggers raise `TriggerError` when loaded, never mid-contest.
+- `cooldown_min` plus `cooldown_key` (default call+band+mode) stop repeated alerts.
+  Rows still show as hits during a cooldown.
+
+Fields: `dx_call`, `spotter`, `dx_grid` (wildcards `* ? [..]`); `band`, `source`, `mode`,
+`mode_group`, `dx_cont`, `spotter_cont`; `dx_dxcc`, `spotter_dxcc`, `dx_cq`, `spotter_cq`,
+`dx_itu`, `spotter_itu` (numbers); `freq_khz` (`[[lo, hi], ...]`); `comment` (regex);
+`needs` (status tags).
+
+`source` is set automatically: `rbn` if the spotter ends in `-#` (skimmer), otherwise `cluster`.
+
+## DXCC: why the count is now right
+
+- What counts is the **ARRL list**: 340 current entities. Codes are the ARRL numbers, the same ones LoTW and ADIF use.
+- CTY.DAT has **346** entries. 6 of them are WAE-only (Sicily, African Italy, Shetland, Bear Island,
+  European Turkey, Vienna Intl Ctr), and these are *not* DXCC entities. They keep their own name and zones
+  for display, but they report the parent DXCC code (Italy, Scotland, Svalbard, Turkey, Austria).
+- CTY.DAT has no entity numbers. `data/cty_to_dxcc.json` ties each CTY.DAT name to its ARRL code.
+  A test checks that the result is exactly the 340 current codes, with no duplicates, and that the
+  continents agree with ARRL.
+- If a new CTY.DAT renames an entity, `CtyDat.unmapped` lists it, so it shows up as an error.
+  Fix it by adding the new name to `cty_to_dxcc.json`.
+- Count DXCC worked or confirmed as **distinct current codes**, never as CTY.DAT names.
+- Keep CTY.DAT current (country-files.com). Bouvet, Peter I and many DXpedition calls only
+  resolve through exact-call entries.
+
+## Data credits
+
+- ARRL DXCC List (March 2019 edition; Swaziland renamed Kingdom of Eswatini).
+- CTY.DAT by AD1C / country-files.com. `tests/data/cty_sample.dat` is an old copy used for tests only.
+- CTY name -> DXCC code table derived from pyhamtools (MIT), with fixes for Bear Island (Svalbard 259),
+  Vienna Intl Ctr (Austria 206), Cape Verde and Tristan da Cunha.
