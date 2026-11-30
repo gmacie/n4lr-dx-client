@@ -11,6 +11,8 @@ build/
 # Personal data - never commit
 settings.json
 triggers.json
+logbook.json
+paper_cards.csv
 *.adi
 *.adif
 lotw*.txt

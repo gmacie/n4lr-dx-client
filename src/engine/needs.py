@@ -1,30 +1,38 @@
 """Vocabulary for the `needs` condition.
 
-A status provider (built later, from LoTW / your log / grid tracking) looks
-at a spot and returns the set of these tags that apply. Triggers then filter
-on them with {"needs": {"any": [...]}}.
+The NeedsProvider (status.py) compares a spot with your logbook and
+returns the set of these tags that apply. Triggers then filter on them,
+e.g. {"needs": {"any": ["new_band_dxcc"]}}.
 
-Keeping these as plain strings means a trigger file stays readable and
-new tags can be added without touching the matcher.
+"Confirmed" means LoTW QSL_RCVD=Y or a paper card. "Worked" means any QSO
+in the logbook, confirmed or not. Only *current* DXCC entities ever get a
+DXCC tag.
 """
 
-NEW_DXCC = "new_dxcc"  # never worked this entity
-NEW_BAND_DXCC = "new_band_dxcc"  # entity new on this band
-NEW_MODE_DXCC = "new_mode_dxcc"  # entity new on this mode group
-UNCONFIRMED_DXCC = "unconfirmed_dxcc"  # worked but not confirmed (LoTW)
-NEW_GRID = "new_grid"  # grid never worked
-NEW_BAND_GRID = "new_band_grid"  # grid new on this band (FFMA / VUCC)
-NEW_MARATHON_DXCC = "new_marathon_dxcc"  # new entity for DX Marathon this year
-NEW_MARATHON_ZONE = "new_marathon_zone"  # new CQ zone for DX Marathon this year
+# --- DXCC -------------------------------------------------------------
+NEW_DXCC = "new_dxcc"  # entity never worked at all (all-time new one)
+UNCONFIRMED_DXCC = "unconfirmed_dxcc"  # worked, but not confirmed on any band
+NEW_BAND_DXCC = "new_band_dxcc"  # entity not confirmed on this band (Challenge slot)
+NEW_MODE_DXCC = "new_mode_dxcc"  # entity not confirmed on this mode group (CW/PHONE/DIGI)
+
+# --- Grids (spot needs a grid; VE7CC-style clusters supply one) --------
+NEW_GRID = "new_grid"  # grid not confirmed on any band
+NEW_BAND_GRID = "new_band_grid"  # grid not confirmed on this band (VUCC)
+NEW_FFMA_GRID = "new_ffma_grid"  # 6m, one of the 488 FFMA grids, not confirmed
+
+# --- DX Marathon (calendar year, worked counts, no confirmation) -------
+NEW_MARATHON_DXCC = "new_marathon_dxcc"  # entity not worked yet this year
+NEW_MARATHON_ZONE = "new_marathon_zone"  # CQ zone not worked yet this year
 
 ALL = frozenset(
     {
         NEW_DXCC,
+        UNCONFIRMED_DXCC,
         NEW_BAND_DXCC,
         NEW_MODE_DXCC,
-        UNCONFIRMED_DXCC,
         NEW_GRID,
         NEW_BAND_GRID,
+        NEW_FFMA_GRID,
         NEW_MARATHON_DXCC,
         NEW_MARATHON_ZONE,
     }

@@ -11,6 +11,9 @@ from .matcher import FilterEngine, MatchResult, Alert
 from .dxcc import DxccList, Entity, default_list
 from .cty import CtyDat, Lookup, clean_call
 from .enrich import enrich
+from .adif import parse_adif
+from .logbook import Logbook, CHALLENGE_BANDS
+from .status import NeedsProvider, ffma_grids
 from . import needs
 
 __all__ = [
@@ -33,4 +36,9 @@ __all__ = [
     "Lookup",
     "clean_call",
     "enrich",
+    "parse_adif",
+    "Logbook",
+    "CHALLENGE_BANDS",
+    "NeedsProvider",
+    "ffma_grids",
 ]

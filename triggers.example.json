@@ -5,13 +5,61 @@
       "name": "New band-DXCC on CW, heard in NA",
       "enabled": true,
       "conditions": {
-        "needs":        {"any": ["new_dxcc", "new_band_dxcc"]},
-        "mode_group":   {"any": ["CW"]},
-        "spotter_cont": {"any": ["NA"]}
+        "needs": {
+          "any": [
+            "new_dxcc",
+            "new_band_dxcc"
+          ]
+        },
+        "mode_group": {
+          "any": [
+            "CW"
+          ]
+        },
+        "spotter_cont": {
+          "any": [
+            "NA"
+          ]
+        }
       },
       "actions": [
-        {"type": "highlight", "color": "#ef5350"},
-        {"type": "voice", "text": "New one. {call} on {band}"}
+        {
+          "type": "highlight",
+          "color": "#ef5350"
+        },
+        {
+          "type": "voice",
+          "text": "New one. {call} on {band}"
+        }
+      ],
+      "cooldown_min": 15
+    },
+    {
+      "id": "challenge",
+      "name": "DXCC Challenge: new band slot",
+      "enabled": true,
+      "conditions": {
+        "needs": {
+          "any": [
+            "new_band_dxcc"
+          ]
+        },
+        "band": {
+          "none": [
+            "60m"
+          ]
+        },
+        "spotter_cont": {
+          "any": [
+            "NA"
+          ]
+        }
+      },
+      "actions": [
+        {
+          "type": "highlight",
+          "color": "#ffb300"
+        }
       ],
       "cooldown_min": 15
     },
@@ -20,26 +68,66 @@
       "name": "JA on 17/15/12m from NA skimmers",
       "enabled": true,
       "conditions": {
-        "dx_dxcc":      {"any": [339]},
-        "band":         {"any": ["17m", "15m", "12m"]},
-        "source":       {"any": ["rbn"]},
-        "spotter_cont": {"any": ["NA"]}
+        "dx_dxcc": {
+          "any": [
+            339
+          ]
+        },
+        "band": {
+          "any": [
+            "17m",
+            "15m",
+            "12m"
+          ]
+        },
+        "source": {
+          "any": [
+            "rbn"
+          ]
+        },
+        "spotter_cont": {
+          "any": [
+            "NA"
+          ]
+        }
       },
-      "actions": [{"type": "highlight", "color": "#ffd54f"}],
+      "actions": [
+        {
+          "type": "highlight",
+          "color": "#ffd54f"
+        }
+      ],
       "cooldown_min": 10,
-      "cooldown_key": ["dx_dxcc", "band"]
+      "cooldown_key": [
+        "dx_dxcc",
+        "band"
+      ]
     },
     {
       "id": "6m-new-grids",
-      "name": "6m new grids (FFMA)",
+      "name": "6m FFMA grids needed",
       "enabled": true,
       "conditions": {
-        "band":  {"any": ["6m"]},
-        "needs": {"any": ["new_band_grid"]}
+        "band": {
+          "any": [
+            "6m"
+          ]
+        },
+        "needs": {
+          "any": [
+            "new_ffma_grid"
+          ]
+        }
       },
       "actions": [
-        {"type": "highlight", "color": "#66bb6a"},
-        {"type": "voice", "text": "Six meter grid {grid}"}
+        {
+          "type": "highlight",
+          "color": "#66bb6a"
+        },
+        {
+          "type": "voice",
+          "text": "F F M A grid {grid}"
+        }
       ],
       "cooldown_min": 5
     },
@@ -48,12 +136,29 @@
       "name": "Watch list",
       "enabled": true,
       "conditions": {
-        "dx_call": {"any": ["VP8*", "3Y0*", "FT8W*", "KH1*"]},
-        "comment": {"none": ["pirate"]}
+        "dx_call": {
+          "any": [
+            "VP8*",
+            "3Y0*",
+            "FT8W*",
+            "KH1*"
+          ]
+        },
+        "comment": {
+          "none": [
+            "pirate"
+          ]
+        }
       },
       "actions": [
-        {"type": "highlight", "color": "#ab47bc"},
-        {"type": "voice", "text": "{call} {band} {mode}"}
+        {
+          "type": "highlight",
+          "color": "#ab47bc"
+        },
+        {
+          "type": "voice",
+          "text": "{call} {band} {mode}"
+        }
       ],
       "cooldown_min": 20
     },
@@ -62,11 +167,23 @@
       "name": "DX Marathon: new this year",
       "enabled": false,
       "conditions": {
-        "needs": {"any": ["new_marathon_dxcc", "new_marathon_zone"]}
+        "needs": {
+          "any": [
+            "new_marathon_dxcc",
+            "new_marathon_zone"
+          ]
+        }
       },
-      "actions": [{"type": "highlight", "color": "#42a5f5"}],
+      "actions": [
+        {
+          "type": "highlight",
+          "color": "#42a5f5"
+        }
+      ],
       "cooldown_min": 30,
-      "cooldown_key": ["dx_dxcc"]
+      "cooldown_key": [
+        "dx_dxcc"
+      ]
     }
   ]
 }

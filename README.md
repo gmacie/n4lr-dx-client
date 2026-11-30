@@ -27,8 +27,14 @@ src/
     dxcc.py          ARRL DXCC list (340 current / 62 deleted)
     cty.py           CTY.DAT lookup tied to ARRL codes
     enrich.py        raw spot -> band, mode, DXCC, continent, zones
-    needs.py         status tag names (new_dxcc, new_band_grid, ...)
-    data/            dxcc_entities.json, cty_to_dxcc.json
+    needs.py         status tag names (new_dxcc, new_band_dxcc, new_ffma_grid, ...)
+    adif.py          ADIF parser (reads fields by declared length)
+    logbook.py       worked/confirmed DXCC, bands, modes, grids, Marathon; paper cards
+    status.py        NeedsProvider: logbook + spot -> needs tags
+    data/            dxcc_entities.json, cty_to_dxcc.json, ffma_grids.json (488)
+  services/          the parts that talk to the outside world
+    lotw.py          LoTW report download + incremental sync (never logs the password)
+    credentials.py   LoTW login in Windows Credential Manager (keyring)
 tests/               pytest suite
 tools/build_dxcc.py  rebuilds the DXCC table from the ARRL list
 bench.py             engine speed test
@@ -96,9 +102,31 @@ Fields: `dx_call`, `spotter`, `dx_grid` (wildcards `* ? [..]`); `band`, `source`
 - Keep CTY.DAT current (country-files.com). Bouvet, Peter I and many DXpedition calls only
   resolve through exact-call entries.
 
+## Needs tags
+
+| Tag | Meaning |
+|---|---|
+| `new_dxcc` | entity never worked (all-time new one) |
+| `unconfirmed_dxcc` | worked but not confirmed |
+| `new_band_dxcc` | not confirmed on this band (Challenge slot) |
+| `new_mode_dxcc` | not confirmed on this mode group (CW / PHONE / DIGI) |
+| `new_grid` / `new_band_grid` | grid not confirmed on any band / on this band (VUCC) |
+| `new_ffma_grid` | 6m, one of the 488 FFMA grids, not confirmed |
+| `new_marathon_dxcc` / `new_marathon_zone` | not worked yet this calendar year |
+
+"Confirmed" means LoTW or a paper card. Paper cards are a CSV: `callsign,prefix,band,date`
+plus optional `mode` and `dxcc` columns. Grids only count from your home grid if one is set.
+
+## Next pieces
+
+1. Cluster telnet reader (VE7CC CC11 format, which carries the DX grid)
+2. Flet UI: spot table (batched redraws), trigger editor, LoTW setup, Challenge/FFMA views
+3. Voice alerts, LoTW-user indicator, solar data, sunrise/sunset (ported from the old app)
+
 ## Data credits
 
 - ARRL DXCC List (March 2019 edition; Swaziland renamed Kingdom of Eswatini).
 - CTY.DAT by AD1C / country-files.com. `tests/data/cty_sample.dat` is an old copy used for tests only.
+- FFMA grid list (488) from the ARRL.
 - CTY name -> DXCC code table derived from pyhamtools (MIT), with fixes for Bear Island (Svalbard 259),
   Vienna Intl Ctr (Austria 206), Cape Verde and Tristan da Cunha.
