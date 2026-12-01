@@ -35,7 +35,11 @@ src/
   services/          the parts that talk to the outside world
     lotw.py          LoTW report download + incremental sync (never logs the password)
     credentials.py   LoTW login in Windows Credential Manager (keyring)
+    cluster.py       telnet cluster client: CC11 + "DX de" lines, auto-reconnect
+    settings.py      settings in %APPDATA%\N4LR-DX-Client
 tests/               pytest suite
+tools/watch.py       live spots through the engine, in the terminal
+tools/lotw_sync.py   download LoTW into the logbook
 tools/build_dxcc.py  rebuilds the DXCC table from the ARRL list
 bench.py             engine speed test
 .github/workflows/   tests on every push; Windows release on every version tag
@@ -49,6 +53,12 @@ Needs [uv](https://docs.astral.sh/uv/). It installs Python and every dependency 
 uv run --group dev pytest        # run the tests
 uv run flet run src/main.py      # run the app
 uv run python bench.py           # engine speed test
+
+# download your LoTW data (first time: full download)
+uv run python tools/lotw_sync.py --call N4LR --home-grid EM50 --cty path\to\cty.dat --full
+
+# watch live spots, tagged and matched against triggers.example.json
+uv run python tools/watch.py --call N4LR-22 --cty path\to\cty.dat
 ```
 
 ## Making a release
@@ -114,14 +124,19 @@ Fields: `dx_call`, `spotter`, `dx_grid` (wildcards `* ? [..]`); `band`, `source`
 | `new_ffma_grid` | 6m, one of the 488 FFMA grids, not confirmed |
 | `new_marathon_dxcc` / `new_marathon_zone` | not worked yet this calendar year |
 
-"Confirmed" means LoTW or a paper card. Paper cards are a CSV: `callsign,prefix,band,date`
+"Confirmed" means LoTW, a DXCC credit (paper or LoTW) or a paper card. DXCC totals match the
+**Total (Current)** column of LoTW's DXCC page.
+
+Grid credit (VUCC, FFMA) is per **award account**, like LoTW's VUCC accounts: a name such as
+`N4LR-EM50`, a callsign and the grid(s) you operated from. The logbook stores grids by the grid you
+were in, so switching accounts needs no new download. LoTW has no download for VUCC credits, so
+grids confirmed only by paper can be imported from text copied off LoTW's VUCC Account Credits page. Paper cards are a CSV: `callsign,prefix,band,date`
 plus optional `mode` and `dxcc` columns. Grids only count from your home grid if one is set.
 
 ## Next pieces
 
-1. Cluster telnet reader (VE7CC CC11 format, which carries the DX grid)
-2. Flet UI: spot table (batched redraws), trigger editor, LoTW setup, Challenge/FFMA views
-3. Voice alerts, LoTW-user indicator, solar data, sunrise/sunset (ported from the old app)
+1. Flet UI: spot table (batched redraws), trigger editor, LoTW setup, Challenge/FFMA views
+2. Voice alerts, LoTW-user indicator, solar data, sunrise/sunset (ported from the old app)
 
 ## Data credits
 

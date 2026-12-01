@@ -4,7 +4,9 @@ SECURITY: LoTW takes the password as a URL parameter. That URL is never
 printed, logged, or put into an exception message here. The old app
 printed it to the console; don't bring that back.
 
-Two downloads keep the logbook current:
+Three downloads keep the logbook current:
+  * the DXCC award record (qslcards.php): every credit granted, from QSL
+    cards and LoTW. This is what LoTW's DXCC page counts.
   * confirmations (qso_qsl=yes), incremental via qso_qslsince
   * all uploaded QSOs (qso_qsl=no), incremental via qso_qsorxsince;
     this is what "worked" and DX Marathon come from
@@ -14,9 +16,12 @@ The Logbook stores the LoTW bookmarks so the next sync only fetches what's new.
 from __future__ import annotations
 
 import logging
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
 from engine.logbook import Logbook
@@ -24,6 +29,11 @@ from engine.logbook import Logbook
 log = logging.getLogger(__name__)
 
 REPORT_URL = "https://lotw.arrl.org/lotwuser/lotwreport.adi"
+CREDITS_URL = "https://lotw.arrl.org/lotwuser/logbook/qslcards.php"
+
+# LoTW quirk: with no "since" date it does NOT send everything; it sends only
+# what's new since the last download *by any program*. So always send a date.
+BEGINNING = "1900-01-01"
 USER_AGENT = "N4LR-DX-Client"
 
 Progress = Callable[[str], None]
@@ -31,6 +41,31 @@ Progress = Callable[[str], None]
 
 class LotwError(Exception):
     """Safe to show the user: never contains the URL or password."""
+
+
+@dataclass(frozen=True)
+class DxccAccount:
+    id: int  # LoTW's ac_acct
+    entity: int
+    callsign: str
+    entity_name: str
+
+
+class DxccAccountChoice(LotwError):
+    """The login has several DXCC award accounts and LoTW wants to know which."""
+
+    def __init__(self, accounts: list[DxccAccount]):
+        self.accounts = accounts
+        listing = ", ".join(f"{a.id} = {a.callsign}" for a in accounts)
+        super().__init__(f"Your LoTW login has {len(accounts)} DXCC award accounts ({listing}); pick one")
+
+
+_ACCOUNT_ROW = re.compile(r"^\s*(\d+)\s+(\d+)\s+\(([A-Z0-9/]+)\s+-\s+(.+?)\)\s*$", re.MULTILINE)
+
+
+def parse_dxcc_accounts(text: str) -> list[DxccAccount]:
+    """The account table LoTW prints when it needs ac_acct."""
+    return [DxccAccount(int(a), int(e), c.upper(), n.strip()) for a, e, c, n in _ACCOUNT_ROW.findall(text)]
 
 
 def fetch_report(
@@ -60,10 +95,10 @@ def fetch_report(
     }
     if owncall:
         params["qso_owncall"] = owncall.upper()
-    if qsl_since and confirmed_only:
-        params["qso_qslsince"] = qsl_since
-    if qso_rx_since and not confirmed_only:
-        params["qso_qsorxsince"] = qso_rx_since
+    if confirmed_only:
+        params["qso_qslsince"] = qsl_since or BEGINNING
+    else:
+        params["qso_qsorxsince"] = qso_rx_since or BEGINNING
     if start_date:
         params["qso_startdate"] = start_date
     if band:
@@ -75,10 +110,74 @@ def fetch_report(
     if progress:
         progress(f"Downloading LoTW {what}...")
 
-    req = urllib.request.Request(
-        REPORT_URL + "?" + urllib.parse.urlencode(params),
-        headers={"User-Agent": USER_AGENT},
-    )
+    text = _download(REPORT_URL, params, what, timeout, progress, opener)
+    if "<eoh>" not in text[:5000].lower():
+        _raise_not_adif(text)
+    log.info("LoTW: got %d bytes", len(text))
+    return text
+
+
+def fetch_dxcc_credits(
+    username: str,
+    password: str,
+    *,
+    account_id: int | None = None,
+    entity: int | None = None,
+    save_to: str | Path | None = None,
+    timeout: float = 300,
+    progress: Progress | None = None,
+    opener: Callable = urllib.request.urlopen,
+) -> str:
+    """Your whole DXCC award record, paper and LoTW credits."""
+    if not username or not password:
+        raise LotwError("LoTW username and password are needed")
+    params = {"login": username, "password": password}
+    if account_id:
+        params["ac_acct"] = str(account_id)
+    elif entity:
+        params["entity"] = str(entity)
+    log.info("LoTW: downloading DXCC credits")
+    if progress:
+        progress("Downloading DXCC credits...")
+    text = _download(CREDITS_URL, params, "DXCC credits", timeout, progress, opener)
+    if save_to:
+        try:  # keep a copy for troubleshooting (it's your data, stored outside the repo)
+            Path(save_to).write_text(text, encoding="utf-8")
+        except OSError:
+            pass
+    head = text.split("<eoh>", 1)[0] if "<eoh>" in text else text[:5000]
+    if "multiple" in head.lower() and "award account" in head.lower():
+        accounts = parse_dxcc_accounts(head)
+        if accounts:
+            raise DxccAccountChoice(accounts)
+    if "<eoh>" not in text[:5000].lower():
+        _raise_not_adif(text)
+    if "failed to retrieve" in head.lower():
+        raise LotwError("LoTW couldn't find that DXCC award account")
+    expected = _numrec(text)
+    got = len(re.findall(r"<eor>", text, re.IGNORECASE))
+    if expected is not None and got < expected:
+        raise LotwError(f"DXCC credits download was cut off ({got} of {expected} records), try again")
+    if got == 0:
+        raise LotwError("LoTW returned no DXCC credits; that can't be right, so nothing was changed")
+    log.info("LoTW: got %d bytes of DXCC credits", len(text))
+    return text
+
+
+def _numrec(text: str) -> int | None:
+    m = re.search(r"<APP_LoTW_NUMREC:\d+>\s*(\d+)", text[:5000], re.IGNORECASE)
+    return int(m.group(1)) if m else None
+
+
+def _raise_not_adif(text: str):
+    head = text[:2000].lower()
+    if "password" in head or "<html" in head:
+        raise LotwError("LoTW login failed: check username and password")
+    raise LotwError("LoTW sent something that isn't a report")
+
+
+def _download(url, params, what, timeout, progress, opener) -> str:
+    req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params), headers={"User-Agent": USER_AGENT})
     try:
         with opener(req, timeout=timeout) as resp:
             chunks, total, next_note = [], 0, 1 << 20
@@ -98,14 +197,7 @@ def fetch_report(
     except TimeoutError:
         raise LotwError("LoTW took too long to answer, try again later") from None
 
-    text = b"".join(chunks).decode("utf-8", errors="replace")
-    head = text[:2000].lower()
-    if "<eoh>" not in head:
-        if "password" in head or "<html" in head:
-            raise LotwError("LoTW login failed: check username and password")
-        raise LotwError("LoTW sent something that isn't a report")
-    log.info("LoTW: got %d bytes", len(text))
-    return text
+    return b"".join(chunks).decode("utf-8", errors="replace")
 
 
 def sync_logbook(
@@ -116,8 +208,30 @@ def sync_logbook(
     owncall: str | None = None,
     progress: Progress | None = None,
     opener: Callable = urllib.request.urlopen,
+    save_credits_to: str | Path | None = None,
+    dxcc_account_id: int | None = None,
 ) -> dict:
-    """Bring the logbook up to date from LoTW. Returns record counts."""
+    """Bring the logbook up to date from LoTW. Returns record counts.
+
+    If the login has several DXCC award accounts, the one whose callsign is
+    `owncall` is picked (and remembered in the logbook). If none or several
+    match, DxccAccountChoice is raised so the caller can ask."""
+    acct = dxcc_account_id or logbook.dxcc_account_id
+    kw = dict(save_to=save_credits_to, progress=progress, opener=opener)
+    try:
+        credits = fetch_dxcc_credits(username, password, account_id=acct, **kw)
+    except DxccAccountChoice as choice:
+        mine = [a for a in choice.accounts if owncall and a.callsign == owncall.upper()]
+        if len(mine) != 1:
+            raise
+        acct = mine[0].id
+        if progress:
+            progress(f"Using DXCC award account {acct} ({mine[0].callsign})")
+        credits = fetch_dxcc_credits(username, password, account_id=acct, **kw)
+    if acct:
+        logbook.dxcc_account_id = acct
+    n_credits = logbook.add_dxcc_credits_adif(credits)  # also learns your DXCC entity
+
     qsos = fetch_report(
         username, password, confirmed_only=False, owncall=owncall,
         qso_rx_since=logbook.lotw_last_qso_rx, progress=progress, opener=opener,
@@ -132,6 +246,5 @@ def sync_logbook(
 
     if progress:
         st = logbook.stats()
-        progress(f"LoTW up to date: {st['dxcc_confirmed']}/{st['dxcc_total']} DXCC, "
-                 f"{st['challenge_slots']} Challenge slots")
-    return {"qsos": n_qsos, "qsls": n_qsls}
+        progress(f"LoTW up to date: {st['dxcc_confirmed']} DXCC, {st['challenge_slots']} Challenge slots")
+    return {"credits": n_credits, "qsos": n_qsos, "qsls": n_qsls}

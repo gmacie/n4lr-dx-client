@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
+from .accounts import Account
 from .adif import parse_adif
 from .dxcc import DxccList, default_list
 
@@ -31,6 +32,13 @@ _PHONE_MODES = {"SSB", "USB", "LSB", "AM", "FM", "PHONE", "DIGITALVOICE", "C4FM"
 _BANDS = {
     "2190m", "630m", "560m", "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m",
     "8m", "6m", "5m", "4m", "2m", "1.25m", "70cm", "33cm", "23cm", "13cm", "9cm", "6cm", "3cm",
+}
+
+
+_CREDIT_MODE = {"DXCC-CW": "CW", "DXCC-PH": "PHONE", "DXCC-RTTY": "DIGI"}
+_CREDIT_BAND = {
+    "DXCC-160": "160m", "DXCC-80": "80m", "DXCC-40": "40m", "DXCC-30": "30m", "DXCC-20": "20m",
+    "DXCC-17": "17m", "DXCC-15": "15m", "DXCC-12": "12m", "DXCC-10": "10m", "DXCC-6": "6m", "DXCC-2": "2m",
 }
 
 
@@ -78,7 +86,9 @@ def _parse_date(s: str | None) -> date | None:
 
 @dataclass
 class Logbook:
-    home_grid: str | None = None  # grids only count from here (4-char); None = from anywhere
+    # Which award account grid credit is shown for (see accounts.py).
+    # None = every QSO counts, wherever you were.
+    account: Account | None = None
     dxcc_list: DxccList = field(default_factory=default_list, repr=False)
 
     confirmed_dxcc: set[int] = field(default_factory=set)
@@ -86,18 +96,91 @@ class Logbook:
     confirmed_mode: set[tuple[int, str]] = field(default_factory=set)
     worked_dxcc: set[int] = field(default_factory=set)
     worked_band: set[tuple[int, str]] = field(default_factory=set)
-    confirmed_grids: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
-    worked_grids: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
+    # grids by the grid YOU were in: {my_grid4 or "": {band: {grid4}}}
+    grids_confirmed_by_loc: dict[str, dict[str, set[str]]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(set)))
+    grids_worked_by_loc: dict[str, dict[str, set[str]]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(set)))
+    # grid credits imported by hand (e.g. paper cards on LoTW's VUCC credits page),
+    # per account name: {account: {band: {grid4}}}
+    grids_imported: dict[str, dict[str, set[str]]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(set)))
     marathon_dxcc: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     marathon_zones: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
+
+    # DXCC entity of your DXCC award record (291 for a US station). When set,
+    # LoTW QSLs made from a station location in another entity don't count
+    # toward DXCC, matching how LoTW counts them.
+    dxcc_entity: int | None = None
+    dxcc_account_id: int | None = None  # LoTW DXCC award account (ac_acct), if you have several
 
     # LoTW bookmarks for incremental downloads
     lotw_last_qsl: str | None = None
     lotw_last_qso_rx: str | None = None
 
-    def __post_init__(self) -> None:
-        if self.home_grid:
-            self.home_grid = self.home_grid.strip().upper()[:4]
+    # ------------------------------------------------------------ grids per account
+
+    def _merge(self, by_loc) -> dict[str, set[str]]:
+        out: dict[str, set[str]] = defaultdict(set)
+        for loc, bands in by_loc.items():
+            if self.account is None or self.account.includes(loc):
+                for b, gs in bands.items():
+                    out[b] |= gs
+        return out
+
+    def touch(self) -> None:
+        """Mark grid data changed (done automatically by the add/import methods)."""
+        self._rev = getattr(self, "_rev", 0) + 1
+
+    def _cached(self, key: str, build):
+        stamp = (getattr(self, "_rev", 0), self.account)
+        cache = self.__dict__.setdefault("_cache", {})
+        hit = cache.get(key)
+        if hit is None or hit[0] != stamp:
+            hit = (stamp, build())
+            cache[key] = hit
+        return hit[1]
+
+    @property
+    def confirmed_grids(self) -> dict[str, set[str]]:
+        """{band: grids} confirmed for the current account (LoTW + imported).
+        Cached: rebuilt only when the logbook or the account changes."""
+
+        def build():
+            out = self._merge(self.grids_confirmed_by_loc)
+            if self.account is not None:
+                for b, gs in self.grids_imported.get(self.account.name, {}).items():
+                    out[b] |= gs
+            return out
+
+        return self._cached("confirmed_grids", build)
+
+    @property
+    def all_confirmed_grids(self) -> frozenset[str]:
+        """Every confirmed grid on any band, for the current account."""
+        return self._cached("all_confirmed", lambda: frozenset().union(*self.confirmed_grids.values()))
+
+    @property
+    def worked_grids(self) -> dict[str, set[str]]:
+        def build():
+            out = self._merge(self.grids_worked_by_loc)
+            for b, gs in self.confirmed_grids.items():
+                out[b] |= gs
+            return out
+
+        return self._cached("worked_grids", build)
+
+    def import_grid_credits(self, account_name: str, band: str, text: str) -> int:
+        """Add grid credits from pasted text (e.g. LoTW's VUCC Account Credits
+        page). Every 4-char grid found in the text is added. Returns how many
+        were new."""
+        band = norm_band(band) or band
+        found = {m.upper() for m in re.findall(r"\b([A-Ra-r]{2}[0-9]{2})(?![0-9])", text)}
+        target = self.grids_imported[account_name][band]
+        new = found - target
+        target |= found
+        self.touch()
+        return len(new)
 
     # ------------------------------------------------------------ input
 
@@ -112,14 +195,19 @@ class Logbook:
         grids: list[str] | tuple[str, ...] = (),
         my_grid: str | None = None,
         cq_zone: int | None = None,
+        dxcc_confirmed: bool | None = None,
     ) -> None:
+        """`confirmed` covers grids and DXCC; `dxcc_confirmed`, if given,
+        overrides it for DXCC only (QSL from a location outside your entity)."""
         band = norm_band(band)
+        if dxcc_confirmed is None:
+            dxcc_confirmed = confirmed
 
         if dxcc:  # 0 = /MM etc: no entity
             self.worked_dxcc.add(dxcc)
             if band:
                 self.worked_band.add((dxcc, band))
-            if confirmed:
+            if dxcc_confirmed:
                 self.confirmed_dxcc.add(dxcc)
                 if band:
                     self.confirmed_band.add((dxcc, band))
@@ -131,19 +219,16 @@ class Logbook:
         if qso_date and cq_zone:
             self.marathon_zones[qso_date.year].add(cq_zone)
 
-        if band and grids and self._grid_counts_from(my_grid):
+        if band and grids:
+            loc = norm_grid(my_grid) or ""
             for g in grids:
                 g4 = norm_grid(g)
                 if not g4:
                     continue
-                self.worked_grids[band].add(g4)
+                self.grids_worked_by_loc[loc][band].add(g4)
                 if confirmed:
-                    self.confirmed_grids[band].add(g4)
-
-    def _grid_counts_from(self, my_grid: str | None) -> bool:
-        if not self.home_grid or not my_grid:
-            return True
-        return my_grid.strip().upper()[:4] == self.home_grid
+                    self.grids_confirmed_by_loc[loc][band].add(g4)
+            self.touch()
 
     def add_lotw_adif(self, text: str) -> int:
         """Add a LoTW report (lotwreport.adi). Returns records added."""
@@ -160,11 +245,17 @@ class Logbook:
                 cq = int(r.get("CQZ") or 0) or None
             except ValueError:
                 cq = None
+            confirmed = r.get("QSL_RCVD", "").upper() == "Y"
+            dxcc_ok = confirmed
+            my_dxcc = r.get("MY_DXCC")
+            if confirmed and self.dxcc_entity and my_dxcc and my_dxcc.isdigit():
+                dxcc_ok = int(my_dxcc) == self.dxcc_entity
             self.add_qso(
                 dxcc=dxcc,
                 band=r.get("BAND"),
                 mode_group=mode_group_of(r.get("MODE"), r.get("APP_LOTW_MODEGROUP")),
-                confirmed=(r.get("QSL_RCVD", "").upper() == "Y"),
+                confirmed=confirmed,
+                dxcc_confirmed=dxcc_ok,
                 qso_date=_parse_date(r.get("QSO_DATE")),
                 grids=grids,
                 my_grid=r.get("MY_GRIDSQUARE"),
@@ -176,6 +267,39 @@ class Logbook:
         last_rx = header.get("APP_LOTW_LASTQSORX")
         if last_rx and (self.lotw_last_qso_rx is None or last_rx > self.lotw_last_qso_rx):
             self.lotw_last_qso_rx = last_rx
+        return len(records)
+
+    def add_dxcc_credits_adif(self, text: str) -> int:
+        """Add the DXCC award record (LoTW qslcards.php): every credit the
+        ARRL has granted, from QSL cards *and* LoTW. Returns records added."""
+        header, records = parse_adif(text)
+        records = [r for r in records if "DXCC" in r]  # drops the APP_LoTW_EOF trailer
+        ent = header.get("APP_LOTW_DXCCRECORD_ENTITY")
+        if ent and ent.isdigit():
+            self.dxcc_entity = int(ent)
+        for r in records:
+            try:
+                dxcc = int(r.get("DXCC") or 0)
+            except ValueError:
+                continue
+            if not dxcc:
+                continue
+            tokens = {t.strip().upper() for t in (r.get("APP_LOTW_CREDIT_GRANTED") or "").split(",") if t.strip()}
+            if not tokens:
+                continue
+            self.worked_dxcc.add(dxcc)
+            self.confirmed_dxcc.add(dxcc)
+            for t in tokens:
+                if t in _CREDIT_MODE:
+                    self.confirmed_mode.add((dxcc, _CREDIT_MODE[t]))
+                elif t in _CREDIT_BAND:
+                    self.confirmed_band.add((dxcc, _CREDIT_BAND[t]))
+                    self.worked_band.add((dxcc, _CREDIT_BAND[t]))
+            # Challenge credit names no band in the token; the record's BAND does.
+            band = norm_band(r.get("BAND"))
+            if band and "DXCC-CHAL" in tokens:
+                self.confirmed_band.add((dxcc, band))
+                self.worked_band.add((dxcc, band))
         return len(records)
 
     def add_paper_cards_csv(self, text: str, cty) -> tuple[int, list[str]]:
@@ -223,28 +347,39 @@ class Logbook:
         conf = self._current(self.confirmed_dxcc)
         slots = {(d, b) for d, b in self.confirmed_band if b in CHALLENGE_BANDS and self.dxcc_list.is_current(d)}
         by_band = {b: len({d for d, bb in slots if bb == b}) for b in CHALLENGE_BANDS}
+        by_mode = {
+            m: len({d for d, mm in self.confirmed_mode if mm == m and self.dxcc_list.is_current(d)})
+            for m in ("CW", "PHONE", "DIGI")
+        }
         return {
             "dxcc_confirmed": len(conf),
+            "dxcc_by_mode": by_mode,
             "dxcc_worked": len(self._current(self.worked_dxcc)),
             "dxcc_total": len(self.dxcc_list.current()),
             "challenge_slots": len(slots),
             "challenge_by_band": by_band,
-            "grids_6m_confirmed": len(self.confirmed_grids.get("6m", ())),
+            "grids_6m_confirmed": len(cg6 := self.confirmed_grids.get("6m", set())),
+            "ffma_confirmed": len(cg6 & _ffma()),
+            "ffma_total": len(_ffma()),
+            "account": self.account.name if self.account else None,
         }
 
     # ------------------------------------------------------------ save / load
 
     def to_dict(self) -> dict:
         return {
-            "version": 1,
-            "home_grid": self.home_grid,
+            "version": 2,
+            "account": self.account.to_dict() if self.account else None,
+            "dxcc_entity": self.dxcc_entity,
+            "dxcc_account_id": self.dxcc_account_id,
             "confirmed_dxcc": sorted(self.confirmed_dxcc),
             "confirmed_band": sorted(map(list, self.confirmed_band)),
             "confirmed_mode": sorted(map(list, self.confirmed_mode)),
             "worked_dxcc": sorted(self.worked_dxcc),
             "worked_band": sorted(map(list, self.worked_band)),
-            "confirmed_grids": {b: sorted(g) for b, g in self.confirmed_grids.items() if g},
-            "worked_grids": {b: sorted(g) for b, g in self.worked_grids.items() if g},
+            "grids_confirmed_by_loc": _dump_nested(self.grids_confirmed_by_loc),
+            "grids_worked_by_loc": _dump_nested(self.grids_worked_by_loc),
+            "grids_imported": _dump_nested(self.grids_imported),
             "marathon_dxcc": {str(y): sorted(s) for y, s in self.marathon_dxcc.items()},
             "marathon_zones": {str(y): sorted(s) for y, s in self.marathon_zones.items()},
             "lotw_last_qsl": self.lotw_last_qsl,
@@ -253,16 +388,23 @@ class Logbook:
 
     @classmethod
     def from_dict(cls, d: dict, dxcc_list: DxccList | None = None) -> "Logbook":
-        lb = cls(home_grid=d.get("home_grid"), dxcc_list=dxcc_list or default_list())
+        acct = Account.from_dict(d["account"]) if d.get("account") else None
+        lb = cls(account=acct, dxcc_list=dxcc_list or default_list())
+        lb.dxcc_entity = d.get("dxcc_entity")
+        lb.dxcc_account_id = d.get("dxcc_account_id")
         lb.confirmed_dxcc = set(d.get("confirmed_dxcc", []))
         lb.confirmed_band = {(a, b) for a, b in d.get("confirmed_band", [])}
         lb.confirmed_mode = {(a, b) for a, b in d.get("confirmed_mode", [])}
         lb.worked_dxcc = set(d.get("worked_dxcc", []))
         lb.worked_band = {(a, b) for a, b in d.get("worked_band", [])}
-        for b, gs in d.get("confirmed_grids", {}).items():
-            lb.confirmed_grids[b] = set(gs)
-        for b, gs in d.get("worked_grids", {}).items():
-            lb.worked_grids[b] = set(gs)
+        _load_nested(lb.grids_confirmed_by_loc, d.get("grids_confirmed_by_loc", {}))
+        _load_nested(lb.grids_worked_by_loc, d.get("grids_worked_by_loc", {}))
+        _load_nested(lb.grids_imported, d.get("grids_imported", {}))
+        # version 1 files kept grids already filtered to one home grid
+        old_home = (d.get("home_grid") or "").upper()[:4]
+        for key, target in (("confirmed_grids", lb.grids_confirmed_by_loc), ("worked_grids", lb.grids_worked_by_loc)):
+            for b, gs in d.get(key, {}).items():
+                target[old_home][b] |= set(gs)
         for y, s in d.get("marathon_dxcc", {}).items():
             lb.marathon_dxcc[int(y)] = set(s)
         for y, s in d.get("marathon_zones", {}).items():
@@ -280,3 +422,19 @@ class Logbook:
     @classmethod
     def load(cls, path: str | Path) -> "Logbook":
         return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def _dump_nested(d) -> dict:
+    return {k: {b: sorted(gs) for b, gs in bands.items() if gs} for k, bands in d.items() if any(bands.values())}
+
+
+def _load_nested(target, data: dict) -> None:
+    for k, bands in data.items():
+        for b, gs in bands.items():
+            target[k][b] |= set(gs)
+
+
+def _ffma() -> frozenset[str]:
+    from .status import ffma_grids  # local import: status imports logbook
+
+    return ffma_grids()

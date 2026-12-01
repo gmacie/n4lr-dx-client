@@ -12,6 +12,7 @@ from .dxcc import DxccList, Entity, default_list
 from .cty import CtyDat, Lookup, clean_call
 from .enrich import enrich
 from .adif import parse_adif
+from .accounts import Account
 from .logbook import Logbook, CHALLENGE_BANDS
 from .status import NeedsProvider, ffma_grids
 from . import needs
@@ -37,6 +38,7 @@ __all__ = [
     "clean_call",
     "enrich",
     "parse_adif",
+    "Account",
     "Logbook",
     "CHALLENGE_BANDS",
     "NeedsProvider",

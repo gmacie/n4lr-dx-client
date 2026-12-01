@@ -1,0 +1,262 @@
+"""DX cluster telnet client.
+
+Understands both line formats:
+  * CC11 (CC-Cluster after `set/ve7cc`): ^-separated, includes the DX grid
+  * standard "DX de SPOTTER:  freq  CALL  comment  1234Z" (any cluster)
+
+The parser functions are pure and tested; ClusterClient does the network
+part: login, init commands, reconnect with backoff, and a command queue
+for things typed in the UI (sh/dx, etc).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Awaitable, Callable
+
+from engine.spot import Spot
+
+log = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------- parsing
+
+# CC11 fields (VE7CC CC-Cluster format)
+_CC_FREQ, _CC_CALL, _CC_DATE, _CC_TIME, _CC_COMMENT, _CC_SPOTTER = 1, 2, 3, 4, 5, 6
+_CC_DX_GRID, _CC_SPOTTER_GRID = 18, 19
+
+_DX_DE = re.compile(
+    r"^DX de\s+(?P<spotter>[A-Z0-9/#-]+):?\s+(?P<freq>\d+(?:\.\d+)?)\s+(?P<call>[A-Z0-9/]+)\s+"
+    r"(?P<comment>.*?)\s*(?P<time>\d{4})Z(?:\s+(?P<loc>[A-R]{2}\d{2}))?\s*$",
+    re.IGNORECASE,
+)
+_GRID = re.compile(r"^[A-R]{2}\d{2}([A-X]{2})?$", re.IGNORECASE)
+
+
+def _spot_time(hhmm: str, now: datetime, day: datetime | None = None) -> datetime:
+    """Turn "2213" into a full UTC time. Without a date, assume the most
+    recent such time (a 2359Z spot arriving at 0001Z is from yesterday)."""
+    try:
+        h, m = int(hhmm[:2]), int(hhmm[2:4])
+        base = (day or now).replace(hour=h, minute=m, second=0, microsecond=0)
+    except (ValueError, IndexError):
+        return now
+    if day is None and base > now + timedelta(minutes=5):
+        base -= timedelta(days=1)
+    return base
+
+
+def parse_cc11(line: str, now: datetime | None = None) -> Spot | None:
+    parts = line.split("^")
+    if len(parts) < 8 or parts[0] != "CC11":
+        return None
+    now = now or datetime.now(timezone.utc)
+    try:
+        freq = float(parts[_CC_FREQ])
+    except ValueError:
+        return None
+    call = parts[_CC_CALL].strip()
+    if not call:
+        return None
+
+    day = None
+    try:  # "30-Nov-2026"
+        day = datetime.strptime(parts[_CC_DATE].strip(), "%d-%b-%Y").replace(tzinfo=timezone.utc)
+    except ValueError:
+        pass
+    when = _spot_time(parts[_CC_TIME].strip().rstrip("Z"), now, day)
+
+    grid = parts[_CC_DX_GRID].strip() if len(parts) > _CC_DX_GRID else ""
+    return Spot(
+        dx_call=call,
+        freq_khz=freq,
+        spotter=parts[_CC_SPOTTER],
+        time=when,
+        comment=parts[_CC_COMMENT].strip(),
+        dx_grid=grid if _GRID.match(grid) else None,
+    )
+
+
+def parse_dx_de(line: str, now: datetime | None = None) -> Spot | None:
+    m = _DX_DE.match(line.strip())
+    if not m:
+        return None
+    now = now or datetime.now(timezone.utc)
+    try:
+        freq = float(m["freq"])
+    except ValueError:
+        return None
+    return Spot(
+        dx_call=m["call"],
+        freq_khz=freq,
+        spotter=m["spotter"].rstrip(":"),
+        time=_spot_time(m["time"], now),
+        comment=m["comment"].strip(),
+    )
+
+
+def parse_line(line: str, now: datetime | None = None) -> Spot | None:
+    line = line.strip()
+    if line.startswith("CC11^"):
+        return parse_cc11(line, now)
+    if line[:5].upper() == "DX DE":
+        return parse_dx_de(line, now)
+    return None
+
+
+# ---------------------------------------------------------------- client
+
+
+@dataclass
+class ClusterConfig:
+    host: str = "dxc.n4zkf.com"
+    port: int = 7373
+    callsign: str = ""  # e.g. "N4LR-22"
+    init_commands: list[str] = field(default_factory=lambda: ["set/ve7cc"])
+    idle_timeout_s: float = 600  # reconnect if nothing arrives for this long
+
+
+SpotHandler = Callable[[Spot], Awaitable[None] | None]
+TextHandler = Callable[[str], Awaitable[None] | None]
+
+
+async def _call(fn, arg):
+    if fn is None:
+        return
+    r = fn(arg)
+    if asyncio.iscoroutine(r):
+        await r
+
+
+class ClusterClient:
+    BACKOFF = (5, 10, 20, 40, 60)
+
+    def __init__(
+        self,
+        config: ClusterConfig,
+        on_spot: SpotHandler,
+        on_text: TextHandler | None = None,
+        on_status: TextHandler | None = None,
+        open_connection=asyncio.open_connection,
+    ):
+        if not config.callsign:
+            raise ValueError("a callsign is needed to log in to the cluster")
+        self.cfg = config
+        self.on_spot = on_spot
+        self.on_text = on_text
+        self.on_status = on_status
+        self._open = open_connection
+        self._commands: asyncio.Queue[str] = asyncio.Queue()
+        self._stop = asyncio.Event()
+        self.connected = False
+
+    def send(self, command: str) -> None:
+        """Queue a command typed by the user (sent when connected)."""
+        self._commands.put_nowait(command.strip())
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    async def run(self) -> None:
+        attempt = 0
+        while not self._stop.is_set():
+            try:
+                await self._session()
+                attempt = 0  # clean session: reset backoff
+            except (OSError, asyncio.TimeoutError, ConnectionError) as e:
+                await _call(self.on_status, f"Cluster connection lost ({type(e).__name__})")
+                log.warning("cluster: %s", e)
+            if self._stop.is_set():
+                break
+            delay = self.BACKOFF[min(attempt, len(self.BACKOFF) - 1)]
+            attempt += 1
+            await _call(self.on_status, f"Reconnecting in {delay}s...")
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=delay)
+            except asyncio.TimeoutError:
+                pass
+        await _call(self.on_status, "Disconnected")
+
+    async def _session(self) -> None:
+        c = self.cfg
+        await _call(self.on_status, f"Connecting to {c.host}:{c.port}...")
+        reader, writer = await asyncio.wait_for(self._open(c.host, c.port), timeout=20)
+        self.connected = True
+        try:
+            await self._login(reader, writer)
+            await _call(self.on_status, f"Connected to {c.host} as {c.callsign.upper()}")
+            for cmd in c.init_commands:
+                await self._write(writer, cmd)
+
+            sender = asyncio.create_task(self._send_loop(writer))
+            stopper = asyncio.create_task(self._stop.wait())
+            try:
+                while not self._stop.is_set():
+                    reader_task = asyncio.create_task(reader.readline())
+                    done, _ = await asyncio.wait(
+                        {reader_task, stopper}, timeout=c.idle_timeout_s, return_when=asyncio.FIRST_COMPLETED
+                    )
+                    if stopper in done:
+                        reader_task.cancel()
+                        break
+                    if not done:
+                        reader_task.cancel()
+                        raise ConnectionError("no data from cluster, reconnecting")
+                    raw = reader_task.result()
+                    if not raw:
+                        raise ConnectionError("cluster closed the connection")
+                    await self._handle(raw.decode("utf-8", errors="replace"))
+            finally:
+                sender.cancel()
+                stopper.cancel()
+        finally:
+            self.connected = False
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
+
+    async def _login(self, reader, writer) -> None:
+        """Wait for the login prompt (or 10 s of silence), then send the call."""
+        buf = ""
+        try:
+            while True:
+                chunk = await asyncio.wait_for(reader.read(1024), timeout=10)
+                if not chunk:
+                    raise ConnectionError("cluster closed before login")
+                buf += chunk.decode("utf-8", errors="replace")
+                low = buf.lower()
+                if "login" in low or "call" in low or "please enter" in low:
+                    break
+                if len(buf) > 8000:
+                    break
+        except asyncio.TimeoutError:
+            pass  # no prompt seen: send the call anyway
+        await self._write(writer, self.cfg.callsign.upper())
+        # The same chunk can carry the prompt *and* the first spots.
+        for line in buf.splitlines():
+            await self._handle(line)
+
+    async def _send_loop(self, writer) -> None:
+        while True:
+            cmd = await self._commands.get()
+            await self._write(writer, cmd)
+            await _call(self.on_text, f"> {cmd}")
+
+    async def _write(self, writer, text: str) -> None:
+        writer.write((text + "\r\n").encode())
+        await writer.drain()
+
+    async def _handle(self, line: str) -> None:
+        line = line.rstrip("\r\n")
+        if not line.strip():
+            return
+        spot = parse_line(line)
+        if spot is not None:
+            await _call(self.on_spot, spot)
+        else:
+            await _call(self.on_text, line)

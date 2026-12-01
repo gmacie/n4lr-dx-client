@@ -45,7 +45,7 @@ class NeedsProvider:
 
         g = norm_grid(spot.dx_grid)
         if g:
-            if not any(g in s for s in lb.confirmed_grids.values()):
+            if g not in lb.all_confirmed_grids:
                 tags.add(N.NEW_GRID)
             if band and g not in lb.confirmed_grids.get(band, ()):
                 tags.add(N.NEW_BAND_GRID)

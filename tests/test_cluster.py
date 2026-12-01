@@ -1,0 +1,182 @@
+import asyncio
+from datetime import datetime, timezone
+
+import pytest
+
+from services.cluster import ClusterClient, ClusterConfig, parse_cc11, parse_dx_de, parse_line
+
+NOW = datetime(2026, 11, 30, 22, 20, tzinfo=timezone.utc)
+
+CC11 = ("CC11^14025.0^JA1ABC^30-Nov-2026^2213Z^CW 18 dB 28 WPM CQ^W3LPL-#^339^291^N4ZKF-2^45^25^8^5^^MD^JA^K"
+        "^PM95^FM19")
+
+
+# ------------------------------------------------------------ parsing
+
+
+def test_cc11():
+    s = parse_cc11(CC11, NOW)
+    assert (s.dx_call, s.freq_khz, s.spotter, s.source) == ("JA1ABC", 14025.0, "W3LPL", "rbn")
+    assert s.comment == "CW 18 dB 28 WPM CQ"
+    assert s.dx_grid == "PM95"
+    assert s.time == datetime(2026, 11, 30, 22, 13, tzinfo=timezone.utc)
+
+
+def test_cc11_bad_grid_dropped():
+    s = parse_cc11(CC11.replace("^PM95^", "^??^"), NOW)
+    assert s.dx_grid is None
+
+
+def test_cc11_short_or_bad():
+    assert parse_cc11("CC11^abc^JA1ABC^x^y^z^W1AW^1", NOW) is None
+    assert parse_cc11("CC11^14025", NOW) is None
+    assert parse_cc11("CC24^14025.0^JA1ABC^a^b^c^d^e", NOW) is None
+
+
+@pytest.mark.parametrize(
+    "line,call,freq,spotter,comment,src",
+    [
+        ("DX de W3LPL-#:    14025.0  JA1ABC       CW 18 dB 28 WPM CQ             2213Z",
+         "JA1ABC", 14025.0, "W3LPL", "CW 18 dB 28 WPM CQ", "rbn"),
+        ("DX de N4LR:     50313.0  K5ZD         FT8 -12 EM12<>EM50              2214Z EM50",
+         "K5ZD", 50313.0, "N4LR", "FT8 -12 EM12<>EM50", "cluster"),
+        ("DX de K1TTT-2:   7005.5  VP8PJ                                         2210Z",
+         "VP8PJ", 7005.5, "K1TTT", "", "cluster"),
+    ],
+)
+def test_dx_de(line, call, freq, spotter, comment, src):
+    s = parse_dx_de(line, NOW)
+    assert (s.dx_call, s.freq_khz, s.spotter, s.comment, s.source) == (call, freq, spotter, comment, src)
+
+
+def test_time_just_before_midnight_is_yesterday():
+    now = datetime(2026, 12, 1, 0, 1, tzinfo=timezone.utc)
+    s = parse_dx_de("DX de W1AW:  14025.0  JA1ABC   cq  2359Z", now)
+    assert s.time == datetime(2026, 11, 30, 23, 59, tzinfo=timezone.utc)
+
+
+def test_parse_line_dispatch():
+    assert parse_line(CC11, NOW).dx_call == "JA1ABC"
+    assert parse_line("dx de W1AW:  14025.0  JA1ABC   cq  2359Z", NOW).dx_call == "JA1ABC"
+    assert parse_line("WWV de W0MU <18>:   SFI=150, A=5, K=1", NOW) is None
+    assert parse_line("N4LR-22 de N4ZKF-2 30-Nov-2026 2215Z >", NOW) is None
+
+
+# ------------------------------------------------------------ client
+
+
+class FakeServer:
+    """Plays one telnet session per connection from a script."""
+
+    def __init__(self, sessions):
+        self.sessions = list(sessions)
+        self.written: list[list[str]] = []
+        self.connects = 0
+
+    async def open(self, host, port):
+        self.connects += 1
+        if not self.sessions:
+            raise OSError("refused")
+        lines = self.sessions.pop(0)
+        if isinstance(lines, Exception):
+            raise lines
+        reader = asyncio.StreamReader()
+        for ln in lines:
+            reader.feed_data((ln + "\r\n").encode())
+        reader.feed_eof()
+        sent: list[str] = []
+        self.written.append(sent)
+        return reader, FakeWriter(sent)
+
+
+class FakeWriter:
+    def __init__(self, sent):
+        self.sent = sent
+
+    def write(self, data):
+        self.sent.extend(x for x in data.decode().split("\r\n") if x)
+
+    async def drain(self):
+        pass
+
+    def close(self):
+        pass
+
+    async def wait_closed(self):
+        pass
+
+
+def run_client(server, *, stop_after_spots=None, commands=(), connects=1):
+    spots, texts, status = [], [], []
+    cfg = ClusterConfig(callsign="n4lr-22")
+    client = None
+
+    def on_spot(s):
+        spots.append(s)
+        if stop_after_spots and len(spots) >= stop_after_spots:
+            client.stop()
+
+    def on_status(msg):
+        status.append(msg)
+        if server.connects >= connects and msg.startswith("Reconnecting"):
+            client.stop()
+
+    client = ClusterClient(cfg, on_spot, texts.append, on_status, open_connection=server.open)
+    client.BACKOFF = (0, 0, 0)
+    for c in commands:
+        client.send(c)
+
+    async def main():
+        await asyncio.wait_for(client.run(), timeout=5)
+
+    asyncio.run(main())
+    return spots, texts, status
+
+
+def test_login_init_and_spots():
+    server = FakeServer([["Welcome to N4ZKF", "Please enter your call:", CC11,
+                          "DX de K1TTT-2:   7005.5  VP8PJ    up 2   2210Z", "WWV de W0MU: SFI=150"]])
+    spots, texts, status = run_client(server)
+    sent = server.written[0]
+    assert sent[0] == "N4LR-22"  # login with SSID, upper-cased
+    assert sent[1] == "set/ve7cc"
+    assert [s.dx_call for s in spots] == ["JA1ABC", "VP8PJ"]
+    assert any("WWV" in t for t in texts)
+    assert any("Connected to dxc.n4zkf.com as N4LR-22" in s for s in status)
+
+
+def test_queued_commands_are_sent():
+    server = FakeServer([["login:", CC11]])
+    run_client(server, commands=["sh/dx 5"])
+    assert "sh/dx 5" in server.written[0]
+
+
+def test_reconnects_after_drop():
+    server = FakeServer([OSError("refused"), ["login:", CC11]])
+    spots, _, status = run_client(server, stop_after_spots=1, connects=2)
+    assert server.connects == 2 and len(spots) == 1
+    assert any("Reconnecting" in s for s in status)
+
+
+def test_callsign_required():
+    with pytest.raises(ValueError):
+        ClusterClient(ClusterConfig(callsign=""), lambda s: None)
+
+
+def test_settings_round_trip(tmp_path):
+    from services.settings import Settings
+
+    p = tmp_path / "settings.json"
+    from engine import Account
+
+    s = Settings(callsign="N4LR-22")
+    s.add_account(Account.simple("N4LR", "EM50"))
+    s.add_account(Account.simple("N4LR", "EM73"))
+    s.save(p)
+    back = Settings.load(p)
+    assert back == s and back.base_call == "N4LR"
+    assert back.get_default_account().name == "N4LR-EM50"  # first one added
+    back.add_account(Account.simple("N4LR", "EM73"), make_default=True)
+    assert back.get_default_account().name == "N4LR-EM73" and len(back.get_accounts()) == 2
+    assert (back.cluster_host, back.cluster_port) == ("dxc.n4zkf.com", 7373)
+    assert Settings.load(tmp_path / "missing.json") == Settings()

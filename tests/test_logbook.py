@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from engine import CtyDat, Logbook, NeedsProvider, Spot, enrich, ffma_grids, parse_adif
+from engine import Account, CtyDat, Logbook, NeedsProvider, Spot, enrich, ffma_grids, parse_adif
 from engine import needs as N
 
 DATA = Path(__file__).with_name("data")
@@ -40,7 +40,7 @@ def cty():
 
 @pytest.fixture
 def lb():
-    log = Logbook(home_grid="EM50")
+    log = Logbook(account=Account.simple("N4LR", "EM50"))
     log.add_lotw_adif(LOTW)
     return log
 
@@ -101,10 +101,58 @@ def test_grids_home_grid_filter_and_vucc_grids(lb):
     assert lb.confirmed_grids["6m"] == {"EM12", "DM79", "DN70"}  # FN42 was from EM73
 
 
-def test_grids_without_home_filter():
+def test_grids_without_account():
     log = Logbook()
     log.add_lotw_adif(LOTW)
     assert "FN42" in log.confirmed_grids["6m"]
+
+
+def test_switching_accounts_needs_no_new_download(lb):
+    assert "FN42" not in lb.confirmed_grids["6m"]
+    lb.account = Account.simple("N4LR", "EM73")
+    assert lb.confirmed_grids["6m"] == {"FN42"}
+    lb.account = Account(name="both", callsign="N4LR", grids=("EM50", "EM73"))
+    assert lb.confirmed_grids["6m"] == {"EM12", "DM79", "DN70", "FN42"}
+
+
+def test_qso_without_my_grid_counts_for_every_account():
+    log = Logbook(account=Account.simple("N4LR", "EM50"))
+    log.add_qso(dxcc=291, band="6m", confirmed=True, grids=["EN61"])
+    assert "EN61" in log.confirmed_grids["6m"]
+    log.account = Account.simple("N4LR", "EM73")
+    assert "EN61" in log.confirmed_grids["6m"]
+
+
+def test_imported_grid_credits_per_account(lb):
+    pasted = """Grid   Date        Call    Credit
+    EM12   2001-06-03  W5XYZ   Paper
+    fm19   1999-07-04  K3ABC   Paper
+    EL98   2003-06-21  N4ZZZ   LoTW
+    Total: 3"""
+    assert lb.import_grid_credits("N4LR-EM50", "6m", pasted) == 3
+    assert {"FM19", "EL98"} <= lb.confirmed_grids["6m"]
+    assert lb.import_grid_credits("N4LR-EM50", "6m", pasted) == 0  # already there
+    lb.account = Account.simple("N4LR", "EM73")
+    assert "FM19" not in lb.confirmed_grids["6m"]  # imported for the other account only
+
+
+def test_ffma_count(lb):
+    st = lb.stats()
+    assert st["account"] == "N4LR-EM50"
+    assert st["ffma_total"] == 488
+    assert st["ffma_confirmed"] == len(lb.confirmed_grids["6m"] & ffma_grids())
+
+
+def test_old_logbook_file_still_loads(tmp_path):
+    import json
+
+    old = {"version": 1, "home_grid": "EM50", "confirmed_dxcc": [339],
+           "confirmed_grids": {"6m": ["EM12"]}, "worked_grids": {"6m": ["EM12", "EM13"]}}
+    p = tmp_path / "old.json"
+    p.write_text(json.dumps(old))
+    log = Logbook.load(p)
+    log.account = Account.simple("N4LR", "EM50")
+    assert log.confirmed_grids["6m"] == {"EM12"} and "EM13" in log.worked_grids["6m"]
 
 
 def test_marathon_by_year(lb):
@@ -118,10 +166,12 @@ def test_lotw_bookmark(lb):
 
 
 def test_save_load_round_trip(lb, tmp_path):
+    lb.import_grid_credits("N4LR-EM50", "6m", "EL98")
     p = tmp_path / "logbook.json"
     lb.save(p)
     back = Logbook.load(p)
     assert back.to_dict() == lb.to_dict()
+    assert back.account == lb.account and back.confirmed_grids == lb.confirmed_grids
 
 
 def test_paper_cards(cty):
@@ -202,3 +252,43 @@ def test_no_dxcc_tags_for_unknown_entity(cty, lb):
 def test_ffma_list():
     g = ffma_grids()
     assert len(g) == 488 and "EM50" in g and "FN42" in g
+
+
+# ------------------------------------------------------------ DXCC award record
+
+
+CREDITS = (
+    "<PROGRAMID:17>LoTW qslcards.php<APP_LoTW_DXCCRecord_Entity:3>291<eoh>\n"
+    + rec(CALL="VP8PJ", QSO_DATE="19950101", BAND="17M", MODE="CW", DXCC="240",
+          APP_LoTW_CREDIT_GRANTED="DXCC-M,DXCC-CW,DXCC-17,DXCC-CHAL,DXCC-5B")
+    + rec(CALL="3Y0J", QSO_DATE="20230201", BAND="20M", DXCC="24", APP_LoTW_MODE="PHONE",
+          APP_LoTW_CREDIT_GRANTED="DXCC-PH,DXCC-20")
+    + rec(CALL="KC6", QSO_DATE="1980", BAND="160M", DXCC="22", APP_LoTW_CREDIT_GRANTED="DXCC-CHAL")
+    + rec(CALL="ZS9X", QSO_DATE="19900101", DXCC="488", APP_LoTW_CREDIT_GRANTED="DXCC-M")  # deleted
+    + "<APP_LoTW_EOF:3>yes\n"
+)
+
+
+def test_dxcc_credits():
+    log = Logbook()
+    assert log.add_dxcc_credits_adif(CREDITS) == 4
+    assert log.dxcc_entity == 291
+    assert {240, 24, 22, 488} <= log.confirmed_dxcc
+    assert (240, "CW") in log.confirmed_mode and (24, "PHONE") in log.confirmed_mode
+    assert (240, "17m") in log.confirmed_band and (24, "20m") in log.confirmed_band
+    assert (22, "160m") in log.confirmed_band  # Challenge-only credit: band from BAND field
+    st = log.stats()
+    assert st["dxcc_confirmed"] == 3  # deleted 488 not counted
+    assert st["dxcc_by_mode"] == {"CW": 1, "PHONE": 1, "DIGI": 0}
+    assert st["challenge_slots"] == 3
+
+
+def test_qsl_from_outside_your_entity_does_not_count_for_dxcc():
+    log = Logbook()
+    log.add_dxcc_credits_adif(CREDITS)  # learns entity 291
+    log.add_lotw_adif("<eoh>" + rec(CALL="JA1ABC", BAND="20M", MODE="CW", DXCC="339", QSO_DATE="20260101",
+                                    QSL_RCVD="Y", MY_DXCC="51"))  # operated from KP4-ish elsewhere
+    assert 339 not in log.confirmed_dxcc and 339 in log.worked_dxcc
+    log.add_lotw_adif("<eoh>" + rec(CALL="JA1ABC", BAND="20M", MODE="CW", DXCC="339", QSO_DATE="20260102",
+                                    QSL_RCVD="Y", MY_DXCC="291"))
+    assert 339 in log.confirmed_dxcc
