@@ -1,0 +1,191 @@
+"""Controller: cluster spots in, table rows out. No UI code.
+
+  on_spot(spot)      enrich -> triggers -> SpotRow; returns alerts
+  visible_rows()     what the table should show right now:
+                     highlighted rows pinned on top for `pinned_minutes`,
+                     then everything else, newest first, after the view
+                     filters (bands, matched-only, LoTW-only)
+  dirty              set when the table needs redrawing; the UI redraws
+                     on a timer, not per spot, so contests don't choke it
+"""
+
+from __future__ import annotations
+
+import itertools
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Callable
+
+from engine import Alert, CtyDat, FilterEngine, NeedsProvider, Spot, Trigger, enrich
+from services.lotw_users import LotwUsers
+
+ALL_BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
+
+
+def text_color_for(bg: str | None) -> str | None:
+    """Black or white text, whichever reads better on `bg` ("#RRGGBB")."""
+    if not bg or not bg.startswith("#") or len(bg) != 7:
+        return None
+    r, g, b = (int(bg[i : i + 2], 16) for i in (1, 3, 5))
+    return "#000000" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "#FFFFFF"
+
+
+@dataclass
+class SpotRow:
+    key: int
+    spot: Spot
+    hits: tuple[str, ...]  # trigger ids, in trigger order
+    color: str | None  # row background from the first trigger with a highlight
+    text_color: str | None
+    bold: bool
+    show_always: bool  # ignores the band filter (watch / voice)
+    lotw: str | None  # "active" | "stale" | None
+    prefix: str  # DXCC column, e.g. "EY"
+    country: str
+    arrived: float = field(default_factory=time.monotonic)
+
+    @property
+    def highlighted(self) -> bool:
+        return self.color is not None
+
+
+class Controller:
+    MAX_ROWS = 500
+
+    def __init__(
+        self,
+        triggers: list[Trigger],
+        cty: CtyDat | None = None,
+        needs: NeedsProvider | None = None,
+        lotw_users: LotwUsers | None = None,
+        pinned_minutes: float = 15,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.cty = cty
+        self.needs = needs
+        self.lotw_users = lotw_users if lotw_users is not None else LotwUsers()  # an empty list is still THE list
+        self.pinned_s = pinned_minutes * 60
+        self._clock = clock
+        self._keys = itertools.count(1)
+        self.rows: deque[SpotRow] = deque(maxlen=self.MAX_ROWS)
+        self.pinned: list[SpotRow] = []
+        self._arrivals: deque[float] = deque()
+        self.dirty = False
+
+        # view filters
+        self.bands: set[str] = set(ALL_BANDS)
+        self.matched_only = False
+        self.lotw_only = False
+        self.search = ""  # substring of call, DXCC prefix or country
+
+        self.engine = FilterEngine(triggers, clock=clock)
+
+    # ------------------------------------------------------------ triggers
+
+    @property
+    def triggers(self) -> tuple[Trigger, ...]:
+        return self.engine.triggers
+
+    def set_trigger_enabled(self, trigger_id: str, enabled: bool) -> None:
+        ts = list(self.engine.triggers)
+        for t in ts:
+            if t.id == trigger_id:
+                t.enabled = enabled
+        self.engine.load(ts)
+        self.restyle()
+
+    def restyle(self) -> None:
+        """Re-run triggers on the rows already shown (after a trigger change)."""
+        for coll in (self.rows, self.pinned):
+            for i, r in enumerate(coll):
+                coll[i] = self._make_row(r.spot, [t for t in self.engine.matching(r.spot)], key=r.key)
+        self.pinned = [r for r in self.pinned if r.highlighted]
+        self.dirty = True
+
+    @staticmethod
+    def trigger_color(t: Trigger) -> str | None:
+        for a in t.actions:
+            if isinstance(a, dict) and a.get("type") == "highlight":
+                return a.get("color")
+        return None
+
+    # ------------------------------------------------------------ spots
+
+    def on_spot(self, spot: Spot) -> tuple[Alert, ...]:
+        enrich(spot, self.cty, self.needs)
+        result = self.engine.process(spot)
+        row = self._make_row(spot, list(result.hits))
+        self.rows.appendleft(row)
+        if row.highlighted:
+            # a newer spot of the same call/band replaces the pinned one
+            self.pinned = [p for p in self.pinned
+                           if not (p.spot.dx_call == spot.dx_call and p.spot.band == spot.band)]
+            self.pinned.insert(0, row)
+        self._arrivals.append(self._clock())
+        self.dirty = True
+        return result.alerts
+
+    def _make_row(self, spot: Spot, hits: list[Trigger], key: int | None = None) -> SpotRow:
+        color = next((c for t in hits if (c := self.trigger_color(t))), None)
+        acts = [a.get("type") for t in hits for a in t.actions if isinstance(a, dict)]
+        hit = self.cty.lookup(spot.dx_call) if self.cty else None
+        return SpotRow(
+            key=key or next(self._keys),
+            spot=spot,
+            hits=tuple(t.id for t in hits),
+            color=color,
+            text_color=text_color_for(color),
+            bold="bold" in acts,
+            show_always="show_always" in acts,
+            lotw=self.lotw_users.status(spot.dx_call),
+            prefix=hit.entity.primary if hit else "",
+            country=hit.entity.name if hit else "",
+            arrived=self._clock(),
+        )
+
+    def delete(self, key: int) -> None:
+        self.rows = deque((r for r in self.rows if r.key != key), maxlen=self.MAX_ROWS)
+        self.pinned = [r for r in self.pinned if r.key != key]
+        self.dirty = True
+
+    def clear(self) -> None:
+        self.rows.clear()
+        self.pinned.clear()
+        self.dirty = True
+
+    # ------------------------------------------------------------ view
+
+    def _passes(self, r: SpotRow) -> bool:
+        if not r.show_always and r.spot.band not in self.bands:
+            return False
+        if self.matched_only and not r.hits:
+            return False
+        if self.lotw_only and r.lotw is None and not r.show_always:
+            return False
+        if self.search:
+            q = self.search.upper()
+            if q not in r.spot.dx_call and q not in r.prefix.upper() and q not in r.country.upper():
+                return False
+        return True
+
+    def reset_filters(self) -> None:
+        self.bands = set(ALL_BANDS)
+        self.matched_only = self.lotw_only = False
+        self.search = ""
+        self.dirty = True
+
+    def visible_rows(self, limit: int = 200) -> list[SpotRow]:
+        now = self._clock()
+        self.pinned = [r for r in self.pinned if now - r.arrived < self.pinned_s]
+        pinned_keys = {r.key for r in self.pinned}
+        top = [r for r in self.pinned if self._passes(r)]
+        rest = [r for r in self.rows if r.key not in pinned_keys and self._passes(r)]
+        return (top + rest)[:limit]
+
+    def rate_per_min(self) -> int:
+        now = self._clock()
+        while self._arrivals and now - self._arrivals[0] > 60:
+            self._arrivals.popleft()
+        return len(self._arrivals)

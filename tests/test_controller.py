@@ -1,0 +1,148 @@
+from pathlib import Path
+
+import pytest
+
+from app.controller import Controller, text_color_for
+from app.starter_triggers import AMBER_200, RED_400, starter_triggers
+from engine import CtyDat, Logbook, NeedsProvider, Spot
+from services.lotw_users import LotwUsers
+
+DATA = Path(__file__).with_name("data")
+
+
+class Clock:
+    t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+@pytest.fixture(scope="module")
+def cty():
+    return CtyDat(DATA / "cty_sample.dat")
+
+
+@pytest.fixture
+def ctl(cty):
+    lb = Logbook()
+    lb.add_qso(dxcc=339, band="20m", mode_group="CW", confirmed=True)  # JA confirmed on 20m only
+    lb.add_qso(dxcc=291, band="20m", mode_group="CW", confirmed=True)  # USA confirmed on 20m
+    users = LotwUsers()
+    users.parse("CALL,DATE,TIME\nJA1ABC,2026-11-30,00:00:00\n")
+    clock = Clock()
+    c = Controller(starter_triggers(watch=["3W9A", "W5UE"], voice=["RI1FJL"]), cty, NeedsProvider(lb),
+                   users, pinned_minutes=15, clock=clock)
+    c.clock = clock
+    return c
+
+
+def sp(call, freq, comment="CW 10 dB"):
+    return Spot(dx_call=call, freq_khz=freq, spotter="W3LPL-#", comment=comment)
+
+
+def test_text_color():
+    assert text_color_for(AMBER_200) == "#000000"
+    assert text_color_for(RED_400) == "#FFFFFF"
+    assert text_color_for(None) is None
+
+
+def test_plain_spot(ctl):
+    ctl.on_spot(sp("JA1ABC", 14025))  # confirmed slot: no highlight
+    r = ctl.visible_rows()[0]
+    assert r.hits == () and r.color is None and r.prefix == "JA" and r.lotw is not None
+
+
+def test_challenge_spot_amber_and_pinned(ctl):
+    ctl.on_spot(sp("JA1ABC", 21025))  # 15m not confirmed
+    ctl.on_spot(sp("W1AW", 14025))
+    rows = ctl.visible_rows()
+    assert rows[0].spot.dx_call == "JA1ABC" and rows[0].color == AMBER_200 and rows[0].bold
+    assert rows[1].spot.dx_call == "W1AW"
+
+
+def test_watch_beats_challenge_and_ignores_band_filter(ctl):
+    ctl.bands = {"20m"}
+    ctl.on_spot(sp("3W9A", 7025))
+    r = ctl.visible_rows()[0]
+    assert r.color == RED_400 and r.show_always and r.hits[0] == "watch"
+
+
+def test_band_filter(ctl):
+    ctl.on_spot(sp("W1AW", 7025))
+    ctl.bands = {"20m"}
+    assert ctl.visible_rows() == []
+
+
+def test_matched_only_and_lotw_only(ctl):
+    ctl.on_spot(sp("W1AW", 14025))
+    ctl.on_spot(sp("JA1ABC", 14025))
+    ctl.lotw_only = True
+    assert [r.spot.dx_call for r in ctl.visible_rows()] == ["JA1ABC"]
+    ctl.lotw_only = False
+    ctl.matched_only = True
+    assert ctl.visible_rows() == []  # both are confirmed slots: nothing matched
+
+
+def test_pin_expires(ctl):
+    ctl.on_spot(sp("JA1ABC", 21025))
+    for i in range(5):
+        ctl.on_spot(sp(f"W{i}AA", 14025))
+    assert ctl.visible_rows()[0].spot.dx_call == "JA1ABC"
+    ctl.clock.t += 16 * 60
+    assert ctl.visible_rows()[0].spot.dx_call == "W4AA"  # back in time order
+
+
+def test_newer_spot_replaces_pinned(ctl):
+    ctl.on_spot(sp("JA1ABC", 21025))
+    ctl.on_spot(sp("JA1ABC", 21030))
+    assert len(ctl.pinned) == 1 and ctl.pinned[0].spot.freq_khz == 21030
+
+
+def test_voice_alert_and_cooldown(ctl):
+    alerts = ctl.on_spot(sp("RI1FJL", 14025))
+    assert any(a.trigger.id == "voice" for a in alerts)
+    assert not any(a.trigger.id == "voice" for a in ctl.on_spot(sp("RI1FJL", 14026)))
+
+
+def test_toggle_trigger_restyles(ctl):
+    ctl.on_spot(sp("JA1ABC", 21025))
+    ctl.set_trigger_enabled("challenge", False)
+    assert ctl.visible_rows()[0].color is None and not ctl.pinned
+
+
+def test_empty_watch_list_is_disabled(cty):
+    c = Controller(starter_triggers(), cty)
+    c.on_spot(sp("W1AW", 14025))
+    assert "watch" not in c.visible_rows()[0].hits
+
+
+def test_delete_and_rate(ctl):
+    ctl.on_spot(sp("W1AW", 14025))
+    ctl.on_spot(sp("K1AB", 14025))
+    assert ctl.rate_per_min() == 2
+    ctl.delete(ctl.visible_rows()[0].key)
+    assert len(ctl.visible_rows()) == 1
+    ctl.clock.t += 61
+    assert ctl.rate_per_min() == 0
+
+
+def test_search_and_reset(ctl):
+    ctl.on_spot(sp("JA1ABC", 14025))
+    ctl.on_spot(sp("W1AW", 14025))
+    ctl.search = "ja"
+    assert [r.spot.dx_call for r in ctl.visible_rows()] == ["JA1ABC"]
+    ctl.search = "japan"  # country name works too
+    assert len(ctl.visible_rows()) == 1
+    ctl.bands = set()
+    ctl.reset_filters()
+    assert len(ctl.visible_rows()) == 2
+
+
+def test_lotw_list_loaded_after_start_is_used(cty):
+    users = LotwUsers()  # empty at start-up, filled later in the background
+    c = Controller(starter_triggers(), cty, lotw_users=users)
+    c.on_spot(sp("EY7BP", 7074))
+    assert c.visible_rows()[0].lotw is None
+    users.parse("CALL,DATE,TIME\nEY7BP,2026-11-30,00:00:00\n")
+    c.restyle()
+    assert c.visible_rows()[0].lotw == "active"

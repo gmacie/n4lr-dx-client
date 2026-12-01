@@ -1,6 +1,6 @@
 [project]
 name = "n4lr-dx-client"
-version = "0.1.0"
+version = "0.2.0"
 description = "DX cluster spot client with HamAlert-style triggers, DXCC/grid tracking and voice alerts"
 readme = "README.md"
 license = "MIT"
@@ -14,6 +14,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8",
+    # desktop window + `flet` command, for running and building on your PC
+    "flet[all]>=1.0,<2",
 ]
 
 [tool.flet]

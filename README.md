@@ -4,7 +4,8 @@ A DX cluster spot client for Windows with HamAlert-style triggers, correct DXCC 
 (340 current entities, ARRL numbering, same as LoTW), grid tracking and voice alerts.
 It's built in Python and [Flet](https://flet.dev).
 
-**Status:** early rebuild. The filter engine is done and tested. The UI is a placeholder.
+**Status:** early rebuild. Engine, LoTW sync and cluster client are done and tested. The Live Spots
+screen works; the Challenge/FFMA/VUCC tabs show totals for now.
 
 ## For testers
 
@@ -38,6 +39,8 @@ src/
     cluster.py       telnet cluster client: CC11 + "DX de" lines, auto-reconnect
     settings.py      settings in %APPDATA%\N4LR-DX-Client
 tests/               pytest suite
+src/app/             controller (spots -> table rows), start-up loading, starter triggers
+src/ui/              Flet screens
 tools/watch.py       live spots through the engine, in the terminal
 tools/lotw_sync.py   download LoTW into the logbook
 tools/build_dxcc.py  rebuilds the DXCC table from the ARRL list
@@ -51,14 +54,16 @@ Needs [uv](https://docs.astral.sh/uv/). It installs Python and every dependency 
 
 ```
 uv run --group dev pytest        # run the tests
-uv run flet run src/main.py      # run the app
+uv run python src/main.py        # run the app
 uv run python bench.py           # engine speed test
 
 # download your LoTW data (first time: full download)
 uv run python tools/lotw_sync.py --call N4LR --home-grid EM50 --cty path\to\cty.dat --full
 
 # watch live spots, tagged and matched against triggers.example.json
-uv run python tools/watch.py --call N4LR-22 --cty path\to\cty.dat
+uv run python src/app/             controller (spots -> table rows), start-up loading, starter triggers
+src/ui/              Flet screens
+tools/watch.py --call N4LR-22 --cty path\to\cty.dat
 ```
 
 ## Making a release
@@ -133,10 +138,15 @@ were in, so switching accounts needs no new download. LoTW has no download for V
 grids confirmed only by paper can be imported from text copied off LoTW's VUCC Account Credits page. Paper cards are a CSV: `callsign,prefix,band,date`
 plus optional `mode` and `dxcc` columns. Grids only count from your home grid if one is set.
 
+## App data folder
+
+`%APPDATA%\N4LR-DX-Client` holds `settings.json`, `triggers.json`, `logbook.json`, `cty.dat`
+(copy the current one here) and the cached LoTW user list. None of it is in the repo.
+
 ## Next pieces
 
-1. Flet UI: spot table (batched redraws), trigger editor, LoTW setup, Challenge/FFMA views
-2. Voice alerts, LoTW-user indicator, solar data, sunrise/sunset (ported from the old app)
+1. Voice alerts (speech), trigger editor, LoTW sync button in the app
+2. Challenge / FFMA / VUCC views, solar data, sunrise/sunset (ported from the old app)
 
 ## Data credits
 
