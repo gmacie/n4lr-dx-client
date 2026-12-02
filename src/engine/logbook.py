@@ -117,6 +117,12 @@ class Logbook:
     # LoTW bookmarks for incremental downloads
     lotw_last_qsl: str | None = None
     lotw_last_qso_rx: str | None = None
+    last_sync: str | None = None  # when LoTW was last synced, for display
+
+    # who confirmed each grid, for the FFMA/VUCC lists:
+    # {my_grid4 or "": {band: {grid4: [call, "YYYY-MM-DD"]}}}, earliest QSO kept
+    grid_credit: dict[str, dict[str, dict[str, list]]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(dict)))
 
     # ------------------------------------------------------------ grids per account
 
@@ -170,6 +176,18 @@ class Logbook:
 
         return self._cached("worked_grids", build)
 
+    def grid_details(self, band: str) -> dict[str, tuple[str, str]]:
+        """{grid: (call, "YYYY-MM-DD")} of the earliest confirming QSO on
+        `band`, for the current account."""
+        out: dict[str, tuple[str, str]] = {}
+        for loc, bands in self.grid_credit.items():
+            if self.account is not None and not self.account.includes(loc):
+                continue
+            for g, (c, d) in bands.get(band, {}).items():
+                if g not in out or (d and (not out[g][1] or d < out[g][1])):
+                    out[g] = (c, d)
+        return out
+
     def import_grid_credits(self, account_name: str, band: str, text: str) -> int:
         """Add grid credits from pasted text (e.g. LoTW's VUCC Account Credits
         page). Every 4-char grid found in the text is added. Returns how many
@@ -196,6 +214,7 @@ class Logbook:
         my_grid: str | None = None,
         cq_zone: int | None = None,
         dxcc_confirmed: bool | None = None,
+        call: str | None = None,
     ) -> None:
         """`confirmed` covers grids and DXCC; `dxcc_confirmed`, if given,
         overrides it for DXCC only (QSL from a location outside your entity)."""
@@ -228,6 +247,11 @@ class Logbook:
                 self.grids_worked_by_loc[loc][band].add(g4)
                 if confirmed:
                     self.grids_confirmed_by_loc[loc][band].add(g4)
+                    if call:
+                        when = qso_date.isoformat() if qso_date else ""
+                        have = self.grid_credit[loc][band].get(g4)
+                        if have is None or (when and (not have[1] or when < have[1])):
+                            self.grid_credit[loc][band][g4] = [call.upper(), when]
             self.touch()
 
     def add_lotw_adif(self, text: str) -> int:
@@ -251,6 +275,7 @@ class Logbook:
             if confirmed and self.dxcc_entity and my_dxcc and my_dxcc.isdigit():
                 dxcc_ok = int(my_dxcc) == self.dxcc_entity
             self.add_qso(
+                call=r.get("CALL"),
                 dxcc=dxcc,
                 band=r.get("BAND"),
                 mode_group=mode_group_of(r.get("MODE"), r.get("APP_LOTW_MODEGROUP")),
@@ -351,9 +376,11 @@ class Logbook:
             m: len({d for d, mm in self.confirmed_mode if mm == m and self.dxcc_list.is_current(d)})
             for m in ("CW", "PHONE", "DIGI")
         }
+        slots_60 = {d for d, b in self.confirmed_band if b == "60m" and self.dxcc_list.is_current(d)}
         return {
             "dxcc_confirmed": len(conf),
             "dxcc_by_mode": by_mode,
+            "slots_60m": len(slots_60),
             "dxcc_worked": len(self._current(self.worked_dxcc)),
             "dxcc_total": len(self.dxcc_list.current()),
             "challenge_slots": len(slots),
@@ -363,6 +390,15 @@ class Logbook:
             "ffma_total": len(_ffma()),
             "account": self.account.name if self.account else None,
         }
+
+    def band_matrix(self) -> dict[int, set[str]]:
+        """{entity code: bands confirmed} for every *current* entity
+        (entities with nothing confirmed get an empty set)."""
+        out: dict[int, set[str]] = {e.code: set() for e in self.dxcc_list.current()}
+        for d, b in self.confirmed_band:
+            if d in out:
+                out[d].add(b)
+        return out
 
     # ------------------------------------------------------------ save / load
 
@@ -384,6 +420,8 @@ class Logbook:
             "marathon_zones": {str(y): sorted(s) for y, s in self.marathon_zones.items()},
             "lotw_last_qsl": self.lotw_last_qsl,
             "lotw_last_qso_rx": self.lotw_last_qso_rx,
+            "last_sync": self.last_sync,
+            "grid_credit": {k: {b: g for b, g in bands.items() if g} for k, bands in self.grid_credit.items()},
         }
 
     @classmethod
@@ -411,6 +449,10 @@ class Logbook:
             lb.marathon_zones[int(y)] = set(s)
         lb.lotw_last_qsl = d.get("lotw_last_qsl")
         lb.lotw_last_qso_rx = d.get("lotw_last_qso_rx")
+        lb.last_sync = d.get("last_sync")
+        for loc, bands in d.get("grid_credit", {}).items():
+            for b, gs in bands.items():
+                lb.grid_credit[loc][b].update(gs)
         return lb
 
     def save(self, path: str | Path) -> None:

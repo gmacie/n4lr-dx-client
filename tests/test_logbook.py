@@ -292,3 +292,47 @@ def test_qsl_from_outside_your_entity_does_not_count_for_dxcc():
     log.add_lotw_adif("<eoh>" + rec(CALL="JA1ABC", BAND="20M", MODE="CW", DXCC="339", QSO_DATE="20260102",
                                     QSL_RCVD="Y", MY_DXCC="291"))
     assert 339 in log.confirmed_dxcc
+
+
+def test_band_matrix_and_60m(cty):
+    log = Logbook()
+    log.add_qso(dxcc=339, band="20m", confirmed=True)
+    log.add_qso(dxcc=339, band="60m", confirmed=True)
+    log.add_qso(dxcc=488, band="20m", confirmed=True)  # deleted entity: not in the matrix
+    m = log.band_matrix()
+    assert len(m) == 340 and m[339] == {"20m", "60m"} and m[1] == set() and 488 not in m
+    st = log.stats()
+    assert st["slots_60m"] == 1 and st["challenge_slots"] == 1  # 60m kept out of Challenge
+
+
+def test_cty_prefix_for(cty):
+    assert cty.prefix_for(247) == "1S"  # Spratly: ARRL lists no prefix
+    assert cty.prefix_for(339) == "JA"
+    assert cty.prefix_for(248) == "I"  # Italy, not the WAE Sicily entry
+
+
+def test_grid_details_keep_earliest_confirming_qso():
+    log = Logbook(account=Account.simple("N4LR", "EM50"))
+    log.add_lotw_adif("<eoh>"
+        + rec(CALL="W5LATE", BAND="6M", MODE="FT8", DXCC="291", QSO_DATE="20250701", QSL_RCVD="Y",
+              GRIDSQUARE="EM12", MY_GRIDSQUARE="EM50")
+        + rec(CALL="W5EARLY", BAND="6M", MODE="FT8", DXCC="291", QSO_DATE="20200601", QSL_RCVD="Y",
+              GRIDSQUARE="EM12aa", MY_GRIDSQUARE="EM50")
+        + rec(CALL="W5NOQSL", BAND="6M", MODE="FT8", DXCC="291", QSO_DATE="20190101", QSL_RCVD="N",
+              GRIDSQUARE="EM12", MY_GRIDSQUARE="EM50")
+        + rec(CALL="K1AWAY", BAND="6M", MODE="FT8", DXCC="291", QSO_DATE="20200101", QSL_RCVD="Y",
+              GRIDSQUARE="FN42", MY_GRIDSQUARE="EM73"))
+    det = log.grid_details("6m")
+    assert det == {"EM12": ("W5EARLY", "2020-06-01")}  # unconfirmed and other-account QSOs ignored
+
+
+def test_grid_details_survive_save(tmp_path):
+    log = Logbook()
+    log.add_qso(call="w5xyz", dxcc=291, band="6m", confirmed=True, grids=["EM12"],
+                qso_date=__import__("datetime").date(2024, 6, 30))
+    log.last_sync = "2026-12-01 20:00 UTC"
+    p = tmp_path / "l.json"
+    log.save(p)
+    back = Logbook.load(p)
+    assert back.grid_details("6m") == {"EM12": ("W5XYZ", "2024-06-30")}
+    assert back.last_sync == "2026-12-01 20:00 UTC"

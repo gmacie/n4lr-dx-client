@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -176,28 +177,44 @@ def _raise_not_adif(text: str):
     raise LotwError("LoTW sent something that isn't a report")
 
 
+# LoTW often answers "busy" under load; these are worth waiting out.
+RETRY_CODES = {502, 503, 504}
+RETRY_WAITS = (30, 60, 120)  # seconds between attempts
+
+
 def _download(url, params, what, timeout, progress, opener) -> str:
     req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params), headers={"User-Agent": USER_AGENT})
-    try:
-        with opener(req, timeout=timeout) as resp:
-            chunks, total, next_note = [], 0, 1 << 20
-            while True:
-                chunk = resp.read(65536)
-                if not chunk:
-                    break
-                chunks.append(chunk)
-                total += len(chunk)
-                if progress and total >= next_note:
-                    progress(f"Downloading LoTW {what}... {total / 1048576:.1f} MB")
-                    next_note += 1 << 20
-    except urllib.error.HTTPError as e:
-        raise LotwError(f"LoTW returned HTTP {e.code}") from None
-    except urllib.error.URLError as e:
-        raise LotwError(f"Can't reach LoTW ({e.reason})") from None
-    except TimeoutError:
-        raise LotwError("LoTW took too long to answer, try again later") from None
-
-    return b"".join(chunks).decode("utf-8", errors="replace")
+    for attempt in range(len(RETRY_WAITS) + 1):
+        try:
+            with opener(req, timeout=timeout) as resp:
+                chunks, total, next_note = [], 0, 1 << 20
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                    if progress and total >= next_note:
+                        progress(f"Downloading LoTW {what}... {total / 1048576:.1f} MB")
+                        next_note += 1 << 20
+            return b"".join(chunks).decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as e:
+            if e.code in RETRY_CODES and attempt < len(RETRY_WAITS):
+                wait = RETRY_WAITS[attempt]
+                log.warning("LoTW busy (HTTP %s), retrying in %ss", e.code, wait)
+                if progress:
+                    progress(f"LoTW is busy (HTTP {e.code}), trying again in {wait} seconds...")
+                time.sleep(wait)  # looked up at call time, so tests can stub it
+                continue
+            if e.code in RETRY_CODES:
+                raise LotwError(f"LoTW is busy (HTTP {e.code}) and still busy after "
+                                f"{len(RETRY_WAITS)} retries, try again later") from None
+            raise LotwError(f"LoTW returned HTTP {e.code}") from None
+        except urllib.error.URLError as e:
+            raise LotwError(f"Can't reach LoTW ({e.reason})") from None
+        except TimeoutError:
+            raise LotwError("LoTW took too long to answer, try again later") from None
+    raise AssertionError("unreachable")  # pragma: no cover
 
 
 def sync_logbook(
@@ -243,6 +260,9 @@ def sync_logbook(
         qsl_since=logbook.lotw_last_qsl, progress=progress, opener=opener,
     )
     n_qsls = logbook.add_lotw_adif(qsls)
+    from datetime import datetime, timezone  # noqa: PLC0415
+
+    logbook.last_sync = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     if progress:
         st = logbook.stats()

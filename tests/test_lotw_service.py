@@ -102,7 +102,7 @@ def test_worked_query_uses_rx_since():
     [
         (LOGIN_PAGE, "login failed"),
         ("something else entirely", "isn't a report"),
-        (urllib.error.HTTPError("https://x/?password=" + SECRET, 503, "busy", {}, None), "HTTP 503"),
+        (urllib.error.HTTPError("https://x/?password=" + SECRET, 500, "oops", {}, None), "HTTP 500"),
         (urllib.error.URLError("no route"), "Can't reach"),
         (TimeoutError(), "too long"),
     ],
@@ -227,3 +227,29 @@ def test_sync_other_callsign_account():
 def test_sync_no_matching_account_asks():
     with pytest.raises(DxccAccountChoice):
         sync_logbook(Logbook(), "n4lr", SECRET, owncall="W1AW", opener=FakeOpener(TWO_ACCOUNTS))
+
+
+def busy(code=503):
+    return urllib.error.HTTPError("https://x/?password=" + SECRET, code, "busy", {}, None)
+
+
+def test_busy_lotw_is_retried(monkeypatch):
+    import services.lotw as L
+
+    waits = []
+    monkeypatch.setattr(L.time, "sleep", waits.append)
+    notes = []
+    op = FakeOpener(busy(503), busy(504), QSLS)
+    text = fetch_report("n4lr", SECRET, progress=notes.append, opener=op)
+    assert "<eoh>" in text and waits == [30, 60] and len(op.urls) == 3
+    assert any("busy" in n and "30 seconds" in n for n in notes)
+    assert not any(SECRET in n for n in notes)
+
+
+def test_busy_lotw_gives_up_cleanly(monkeypatch):
+    import services.lotw as L
+
+    monkeypatch.setattr(L.time, "sleep", lambda s: None)
+    with pytest.raises(LotwError, match="still busy") as ei:
+        fetch_report("n4lr", SECRET, opener=FakeOpener(busy(), busy(), busy(), busy()))
+    assert SECRET not in str(ei.value)

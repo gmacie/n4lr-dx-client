@@ -13,10 +13,12 @@ from app.controller import Controller
 from app.runtime import load_runtime
 from services.cluster import ClusterClient, ClusterConfig
 
+from .challenge import ChallengeView
+from .grids import ffma_view
 from .live_spots import LiveSpots
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 REFRESH_S = 0.5
 
 
@@ -119,9 +121,10 @@ async def main(page: ft.Page):
 
     tab_defs = [
         ("Live Spots", ft.Icons.CELL_TOWER, ft.Container(live.control, padding=ft.Padding(0, 8, 0, 0))),
-        ("Challenge", ft.Icons.EMOJI_EVENTS, placeholder("Challenge / DXCC", stats_text())),
-        ("FFMA", ft.Icons.GRID_ON, placeholder("FFMA", "Grid map comes next. Totals are on the Challenge tab.")),
-        ("VUCC", ft.Icons.MAP, placeholder("VUCC", "Grid list comes next. Totals are on the Challenge tab.")),
+        ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(ChallengeView(rt.logbook, rt.cty).control,
+                                                          padding=ft.Padding(0, 8, 0, 0))),
+        ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma_view(rt.logbook).control, padding=ft.Padding(0, 8, 0, 0))),
+        ("VUCC", ft.Icons.MAP, placeholder("VUCC", stats_text())),
         ("Cluster Log", ft.Icons.TERMINAL, ft.Container(log_view.list, padding=10)),
         ("Settings", ft.Icons.SETTINGS, settings_tab),
     ]

@@ -182,6 +182,13 @@ class CtyDat:
                 return r
         return None
 
+    def prefix_for(self, dxcc: int) -> str | None:
+        """The usual prefix for an entity, from CTY.DAT (e.g. 247 -> "1S")."""
+        for e in self.entities:
+            if e.dxcc == dxcc and not e.wae_only:
+                return e.primary
+        return None
+
     # ------------------------------------------------------------ counting
 
     def dxcc_codes(self) -> set[int]:
