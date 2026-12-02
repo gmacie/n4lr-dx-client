@@ -38,6 +38,8 @@ src/
     credentials.py   LoTW login in Windows Credential Manager (keyring)
     cluster.py       telnet cluster client: CC11 + "DX de" lines, auto-reconnect
     settings.py      settings in %APPDATA%\N4LR-DX-Client
+    clusters.py      CC Cluster servers for Settings, refreshed weekly from dxcluster.info
+    sun.py, solar.py sunrise/sunset at your grid; SFI/SN/A/K from N0NBH
 tests/               pytest suite
 src/app/             controller (spots -> table rows), start-up loading, starter triggers
 src/ui/              Flet screens

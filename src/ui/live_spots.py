@@ -7,6 +7,7 @@ rebuild, and it's only rebuilt on the refresh timer when something changed.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Callable
 
 import flet as ft
@@ -17,9 +18,41 @@ GREEN = ft.Colors.GREEN
 ORANGE = ft.Colors.ORANGE
 DIVIDER = ft.Colors.with_opacity(0.15, ft.Colors.ON_SURFACE)
 
-# (header, width); None = take the rest
-COLUMNS = [("Time", 90), ("Band", 80), ("Freq", 95), ("Call", 140), ("DXCC", 80),
-           ("Grid", 80), ("Spotter", 140), ("Comment", None), ("", 36)]
+KM_PER_MILE = 1.609344
+
+
+@dataclass(frozen=True)
+class Column:
+    key: str
+    header: str  # table heading
+    label: str  # name in the Settings check list
+    width: int | None  # None = takes the remaining width
+
+
+# Every column the table can show, in display order. Settings picks which.
+COLUMNS: tuple[Column, ...] = (
+    Column("time", "Time", "Time (UTC)", 70),
+    Column("band", "Band", "Band", 60),
+    Column("freq", "Freq", "Frequency", 85),
+    Column("dx_call", "DX Call", "DX Call", 130),
+    Column("dxcc", "DXCC", "DXCC prefix", 60),
+    Column("country", "Country", "Country name", 160),
+    Column("dx_state", "St", "DX state / province", 40),
+    Column("dx_cq", "CQ", "DX CQ zone", 40),
+    Column("dx_itu", "ITU", "DX ITU zone", 40),
+    Column("dx_grid", "Grid", "DX grid", 60),
+    Column("deg", "Deg", "Deg (azimuth from my grid)", 50),
+    Column("dist", "Dist", "Distance (mi or km)", 70),
+    Column("mode", "Mode", "Mode", 60),
+    Column("spotter", "Spotter", "Spotter", 115),
+    Column("spotter_state", "Sp St", "Spotter state", 50),
+    Column("spotter_grid", "Sp Grid", "Spotter grid", 70),
+    Column("node", "Node", "Cluster node", 105),
+    Column("comment", "Comment", "Comment", None),
+)
+BY_KEY = {c.key: c for c in COLUMNS}
+DEFAULT_COLUMNS = ["time", "band", "freq", "dx_call", "dxcc", "dx_grid", "deg", "dist", "spotter", "comment"]
+DELETE_W = 36
 
 
 def fmt_freq(f: float) -> str:
@@ -27,8 +60,11 @@ def fmt_freq(f: float) -> str:
 
 
 class LiveSpots:
-    def __init__(self, ctl: Controller, send_command: Callable[[str], None], on_triggers_changed: Callable[[], None]):
+    def __init__(self, ctl: Controller, send_command: Callable[[str], None], on_triggers_changed: Callable[[], None],
+                 columns: list[str] | None = None, distance_unit: str = "mi"):
         self.ctl = ctl
+        self.columns: list[Column] = []
+        self.distance_unit = distance_unit
         self.send_command = send_command
         self.on_triggers_changed = on_triggers_changed
 
@@ -53,9 +89,9 @@ class LiveSpots:
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
         # --- table
-        header = ft.Container(
-            ft.Row([self._cell(ft.Text(h, weight=ft.FontWeight.BOLD), w) for h, w in COLUMNS], spacing=0),
-            padding=ft.Padding(left=10, right=10, top=6, bottom=6))
+        self.header_row = ft.Row(spacing=0)
+        header = ft.Container(self.header_row, padding=ft.Padding(left=10, right=10, top=6, bottom=6))
+        self.set_columns(columns or DEFAULT_COLUMNS, distance_unit)
         self.list = ft.ListView(expand=True, spacing=0, item_extent=32)
         table = ft.Column([header, ft.Divider(height=1, color=DIVIDER), self.list], spacing=0, expand=True)
 
@@ -82,27 +118,87 @@ class LiveSpots:
     def _cell(content, width):
         return ft.Container(content, width=width, expand=width is None)
 
+    def set_columns(self, keys: list[str], distance_unit: str | None = None) -> None:
+        """Show these columns (unknown keys ignored), always in the standard order."""
+        if distance_unit:
+            self.distance_unit = distance_unit
+        wanted = set(keys)
+        self.columns = [c for c in COLUMNS if c.key in wanted] or [BY_KEY["dx_call"]]
+        heads = []
+        for c in self.columns:
+            title = self.distance_unit if c.key == "dist" else c.header
+            heads.append(self._cell(ft.Text(title, weight=ft.FontWeight.BOLD, tooltip=c.label), c.width))
+        self.header_row.controls = heads + [self._cell(ft.Text(""), DELETE_W)]
+        self.ctl.dirty = True
+
+    def _value(self, key: str, r: SpotRow) -> str:
+        s = r.spot
+        if key == "time":
+            return f"{s.time:%H%M}Z"
+        if key == "band":
+            return s.band or ""
+        if key == "freq":
+            return fmt_freq(s.freq_khz)
+        if key == "dxcc":
+            return r.prefix
+        if key == "country":
+            return r.country
+        if key == "dx_state":
+            return s.dx_state or ""
+        if key == "dx_cq":
+            return str(s.dx_cq or "")
+        if key == "dx_itu":
+            return str(s.dx_itu or "")
+        if key == "dx_grid":
+            return s.dx_grid or ""
+        if key == "deg":
+            return f"{r.deg:.0f}" if r.deg is not None else ""
+        if key == "dist":
+            if r.km is None:
+                return ""
+            return f"{r.km:.0f}" if self.distance_unit == "km" else f"{r.km / KM_PER_MILE:.0f}"
+        if key == "mode":
+            return s.mode or ""
+        if key == "spotter":
+            return s.spotter + ("-#" if s.source == "rbn" else "")
+        if key == "spotter_state":
+            return s.spotter_state or ""
+        if key == "spotter_grid":
+            return s.spotter_grid or ""
+        if key == "node":
+            return s.node or ""
+        if key == "comment":
+            return s.comment
+        return ""
+
     def _row(self, r: SpotRow) -> ft.Control:
         s = r.spot
         tc = r.text_color
         bold = ft.FontWeight.BOLD if r.bold else None
 
-        def t(v, weight=None):
-            return ft.Text(v, color=tc, weight=weight, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS)
+        def t(v, weight=None, tooltip=None):
+            return ft.Text(v, color=tc, weight=weight, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS,
+                           tooltip=tooltip)
 
-        call = t(s.dx_call, bold)
-        if r.lotw:
-            call = ft.Row([ft.Text("+", color=GREEN if r.lotw == "active" else ORANGE, weight=ft.FontWeight.BOLD),
-                           call], spacing=2, tight=True)
-        cells = [t(f"{s.time:%H%M}Z"), t(s.band or ""), t(fmt_freq(s.freq_khz)), call,
-                 ft.Text(r.prefix, color=tc, weight=bold, tooltip=r.country or None),
-                 t(s.dx_grid or ""), t(s.spotter), t(s.comment),
-                 ft.IconButton(icon=ft.Icons.CLOSE, icon_size=16, tooltip="Delete spot",
-                               icon_color=ft.Colors.WHITE if tc == "#FFFFFF" else ft.Colors.RED_400,
-                               on_click=lambda e, k=r.key: self._delete(k))]
+        cells = []
+        for c in self.columns:
+            if c.key == "dx_call":
+                cell = t(s.dx_call, bold)
+                if r.lotw:
+                    cell = ft.Row([ft.Text("+", color=GREEN if r.lotw == "active" else ORANGE,
+                                           weight=ft.FontWeight.BOLD), cell], spacing=2, tight=True)
+            elif c.key == "dxcc":
+                cell = t(r.prefix, bold, tooltip=r.country or None)
+            else:
+                cell = t(self._value(c.key, r))
+            cells.append(self._cell(cell, c.width))
+        cells.append(self._cell(ft.IconButton(
+            icon=ft.Icons.CLOSE, icon_size=16, tooltip="Delete spot",
+            icon_color=ft.Colors.WHITE if tc == "#FFFFFF" else ft.Colors.RED_400,
+            on_click=lambda e, k=r.key: self._delete(k)), DELETE_W))
         tip = ", ".join(r.hits) if r.hits else None
         return ft.Container(
-            ft.Row([self._cell(c, w) for c, (_, w) in zip(cells, COLUMNS)], spacing=0),
+            ft.Row(cells, spacing=0),
             bgcolor=r.color, height=32, tooltip=tip,
             padding=ft.Padding(left=10, right=10, top=0, bottom=0),
             border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))

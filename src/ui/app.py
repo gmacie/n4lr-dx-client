@@ -11,14 +11,16 @@ import flet as ft
 
 from app.controller import Controller
 from app.runtime import load_runtime
+from services import clusters, solar
 from services.cluster import ClusterClient, ClusterConfig
+from services.sun import countdown
 
 from .challenge import ChallengeView
-from .grids import ffma_view
-from .live_spots import LiveSpots
+from .grids import ffma_view, vucc_view
+from .live_spots import COLUMNS, LiveSpots
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.4.0"
 REFRESH_S = 0.5
 
 
@@ -29,7 +31,7 @@ async def main(page: ft.Page):
     page.window.height = 900
 
     rt = await asyncio.to_thread(load_runtime)
-    ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users)
+    ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users, home_grid=rt.settings.home_grid())
     client: ClusterClient | None = None
     cluster_log: deque[str] = deque(maxlen=1000)
 
@@ -38,8 +40,34 @@ async def main(page: ft.Page):
     rate = ft.Text("Rate: 0/min", color=ft.Colors.GREEN_300, weight=ft.FontWeight.BOLD)
     utc = ft.Text("", color=ft.Colors.BLUE_200, weight=ft.FontWeight.BOLD)
     lotw_note = ft.Text("", color=ft.Colors.GREY_400, size=12)
+
+    # sunrise / sunset at the home grid (default award account), and solar numbers
+    acct = rt.settings.get_default_account()
+    home_grid = acct.grids[0] if acct and acct.grids else None
+    sunrise_t = ft.Text("--:--", color=ft.Colors.AMBER_100)
+    sunset_t = ft.Text("--:--", color=ft.Colors.INDIGO_100)
+    sun_note = ft.Text("", color=ft.Colors.GREEN_300, weight=ft.FontWeight.BOLD)
+    sun_box = ft.Row([ft.Icon(ft.Icons.WB_SUNNY, color=ft.Colors.AMBER, size=20), sunrise_t,
+                      ft.Icon(ft.Icons.NIGHTLIGHT_ROUND, color=ft.Colors.INDIGO_200, size=20), sunset_t,
+                      sun_note], spacing=6, visible=home_grid is not None,
+                     tooltip=f"At {home_grid} (local time)" if home_grid else None)
+    solar_t = ft.Text("SFI:— SN:— A:— K:—", color=ft.Colors.ORANGE_400, weight=ft.FontWeight.BOLD)
+
+    def update_sun() -> None:
+        if not home_grid:
+            return
+        try:
+            times, note = countdown(home_grid, datetime.now().astimezone())
+        except ValueError:
+            sun_box.visible = False
+            return
+        sunrise_t.value = times.sunrise.strftime("%H:%M")
+        sunset_t.value = times.sunset.strftime("%H:%M")
+        sun_note.value = f"({note})"
+
     status_bar = ft.Row([conn, ft.Container(width=30), rate, ft.Container(expand=True), lotw_note,
-                         ft.Container(width=20), utc])
+                         ft.Container(width=20), sun_box, ft.Container(width=20), solar_t,
+                         ft.Container(width=20), utc], vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
     def set_status(msg: str) -> None:
         ok = msg.startswith("Connected")
@@ -58,7 +86,8 @@ async def main(page: ft.Page):
     def triggers_changed() -> None:
         rt.save_triggers(ctl.triggers)
 
-    live = LiveSpots(ctl, send_command, triggers_changed)
+    live = LiveSpots(ctl, send_command, triggers_changed, columns=rt.settings.columns,
+                     distance_unit=rt.settings.distance_unit)
 
     class LogView:
         dirty = False
@@ -96,8 +125,30 @@ async def main(page: ft.Page):
     # settings tab
     s = rt.settings
     f_call = ft.TextField(label="Cluster login (callsign-SSID)", value=s.callsign, width=300)
-    f_host = ft.TextField(label="Cluster host", value=s.cluster_host, width=300)
-    f_port = ft.TextField(label="Port", value=str(s.cluster_port), width=120)
+    CUSTOM = "__custom__"
+    clusters_cache = rt.folder / "clusters.json"
+    clusters.load(clusters_cache)
+    current = clusters.find(s.cluster_host, s.cluster_port)
+
+    def pick_server(e):
+        srv = clusters.by_node(e.control.value)
+        if srv:
+            f_host.value, f_port.value = srv.host, str(srv.port)
+
+    def typed_server(e):
+        srv = clusters.find(f_host.value or "", int(f_port.value) if (f_port.value or "").isdigit() else -1)
+        f_server.value = srv.node if srv else CUSTOM
+
+    def server_options():
+        return ([ft.DropdownOption(key=x.node, text=x.label) for x in clusters.servers()]
+                + [ft.DropdownOption(key=CUSTOM, text="Other server... (type host and port below)")])
+
+    f_server = ft.Dropdown(
+        label="Cluster server (CC Cluster nodes)", width=520, menu_height=420, enable_filter=True, editable=True,
+        value=current.node if current else CUSTOM, on_select=pick_server, options=server_options())
+    server_note = ft.Text("", size=12, color=ft.Colors.GREY_400)
+    f_host = ft.TextField(label="Cluster host", value=s.cluster_host, width=300, on_change=typed_server)
+    f_port = ft.TextField(label="Port", value=str(s.cluster_port), width=120, on_change=typed_server)
     settings_note = ft.Text("")
 
     async def save_settings(e):
@@ -112,10 +163,62 @@ async def main(page: ft.Page):
         settings_note.value = "Saved. Reconnecting..."
         await start_cluster()
 
+    # ---- spot table: my grid, units, columns (applied at once, saved at once)
+    display_note = ft.Text("", size=12, color=ft.Colors.GREY_400)
+
+    def save_display():
+        s.save(rt.folder / "settings.json")
+
+    def on_my_grid(e):
+        g = (f_my_grid.value or "").strip().upper()
+        try:
+            if g:
+                from engine.geo import grid_to_latlon
+
+                grid_to_latlon(g)
+        except ValueError:
+            display_note.value = f"{g} isn't a grid square"
+            return
+        s.my_grid = g
+        ctl.set_home_grid(s.home_grid())
+        ctl.restyle()
+        display_note.value = f"Bearings and distances from {s.home_grid() or '(no grid set)'}"
+        save_display()
+
+    def on_unit(e):
+        s.distance_unit = e.control.value
+        live.set_columns(s.columns, s.distance_unit)
+        save_display()
+
+    def on_column(e):
+        s.columns = [c.key for c in COLUMNS if col_boxes[c.key].value]
+        live.set_columns(s.columns, s.distance_unit)
+        save_display()
+
+    acct_grid = (rt.settings.get_default_account().grids[0]
+                 if rt.settings.get_default_account() and rt.settings.get_default_account().grids else "")
+    f_my_grid = ft.TextField(label="My grid (4 or 6 characters)", value=s.my_grid, width=240,
+                             hint_text=f"blank = {acct_grid}" if acct_grid else "e.g. EM50xx",
+                             on_blur=on_my_grid, on_submit=on_my_grid)
+    f_unit = ft.RadioGroup(value=s.distance_unit, on_change=on_unit,
+                           content=ft.Row([ft.Radio(value="mi", label="Miles"), ft.Radio(value="km", label="Kilometres")]))
+    col_boxes = {c.key: ft.Checkbox(label=c.label, value=c.key in s.columns, on_change=on_column) for c in COLUMNS}
+    display_section = ft.Column([
+        ft.Text("Spot table", size=16, weight=ft.FontWeight.BOLD),
+        ft.Row([f_my_grid, ft.Container(width=20), ft.Text("Distance in:"), f_unit],
+               vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        display_note,
+        ft.Text("Columns to show:"),
+        ft.Row([ft.Column(list(col_boxes.values())[i:i + 6], spacing=0) for i in range(0, len(col_boxes), 6)],
+               vertical_alignment=ft.CrossAxisAlignment.START, spacing=30),
+    ], spacing=8)
+
     problems = ft.Column([ft.Text(p, color=ft.Colors.AMBER_300) for p in rt.problems])
     settings_tab = ft.Container(ft.Column(
-        [ft.Text("Settings", size=20, weight=ft.FontWeight.BOLD), f_call, ft.Row([f_host, f_port]),
+        [ft.Text("Settings", size=20, weight=ft.FontWeight.BOLD), f_call, f_server, ft.Row([f_host, f_port]),
+         server_note,
          ft.Button(content=ft.Text("Save and reconnect"), on_click=save_settings), settings_note,
+         ft.Divider(), display_section,
          ft.Divider(), ft.Text(f"Data folder: {rt.folder}", selectable=True), problems],
         spacing=12, scroll=ft.ScrollMode.AUTO), padding=20)
 
@@ -124,7 +227,7 @@ async def main(page: ft.Page):
         ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(ChallengeView(rt.logbook, rt.cty).control,
                                                           padding=ft.Padding(0, 8, 0, 0))),
         ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma_view(rt.logbook).control, padding=ft.Padding(0, 8, 0, 0))),
-        ("VUCC", ft.Icons.MAP, placeholder("VUCC", stats_text())),
+        ("VUCC", ft.Icons.MAP, ft.Container(vucc_view(rt.logbook).control, padding=ft.Padding(0, 8, 0, 0))),
         ("Cluster Log", ft.Icons.TERMINAL, ft.Container(log_view.list, padding=10)),
         ("Settings", ft.Icons.SETTINGS, settings_tab),
     ]
@@ -175,6 +278,8 @@ async def main(page: ft.Page):
                 rate.value = f"Rate: {ctl.rate_per_min()}/min"
                 utc.value = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
                 changed = True
+            if tick % 60 == 1:  # every 30 s is plenty for an "h m" countdown
+                update_sun()
             if changed:
                 page.update()
             await asyncio.sleep(REFRESH_S)
@@ -186,6 +291,25 @@ async def main(page: ft.Page):
             await asyncio.sleep(24 * 3600)
 
     page.run_task(refresh_loop)
+    async def solar_loop():
+        while True:  # N0NBH updates every few hours; once an hour, like the old app
+            data = await asyncio.to_thread(solar.fetch)
+            if data is not None:
+                solar_t.value = data.line()
+                solar_t.tooltip = f"N0NBH, updated {data.updated}"
+            await asyncio.sleep(3600)
+
+    async def cluster_list_loop():
+        while True:  # weekly, from dxcluster.info; CC Cluster nodes with no error only
+            msg = await asyncio.to_thread(clusters.refresh_if_old, clusters_cache)
+            server_note.value = f"{msg}, from dxcluster.info. Updated weekly; servers that failed their check are left out."
+            keep = f_server.value
+            f_server.options = server_options()
+            f_server.value = keep if keep == CUSTOM or clusters.by_node(keep) else CUSTOM
+            await asyncio.sleep(6 * 3600)  # look again every 6 h; it only downloads when a week old
+
     page.run_task(lotw_users_loop)
+    page.run_task(cluster_list_loop)
+    page.run_task(solar_loop)
     await start_cluster()
     page.update()

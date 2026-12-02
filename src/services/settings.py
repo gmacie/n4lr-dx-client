@@ -30,6 +30,19 @@ class Settings:
     cluster_host: str = "dxc.n4zkf.com"
     cluster_port: int = 7373
     cluster_init: list[str] = field(default_factory=lambda: ["set/ve7cc"])
+    # bearings / distances: your grid (6 chars is more precise); blank = default account's grid
+    my_grid: str = ""
+    distance_unit: str = "mi"  # "mi" | "km"
+    # spot table columns, in display order (keys from ui/live_spots.COLUMNS)
+    columns: list[str] = field(default_factory=lambda: [
+        "time", "band", "freq", "dx_call", "dxcc", "dx_grid", "deg", "dist", "spotter", "comment"])
+
+    def home_grid(self) -> str | None:
+        if self.my_grid.strip():
+            return self.my_grid.strip().upper()
+        acct = self.get_default_account()
+        return acct.grids[0] if acct and acct.grids else None
+
     # award accounts for grid credit (the GUI drop-down), and the one used by default
     accounts: list[dict] = field(default_factory=list)
     default_account: str = ""

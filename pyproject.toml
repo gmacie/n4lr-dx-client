@@ -1,6 +1,6 @@
 [project]
 name = "n4lr-dx-client"
-version = "0.3.0"
+version = "0.4.0"
 description = "DX cluster spot client with HamAlert-style triggers, DXCC/grid tracking and voice alerts"
 readme = "README.md"
 license = "MIT"
@@ -9,6 +9,7 @@ requires-python = ">=3.12"
 dependencies = [
     "flet>=1.0,<2",
     "keyring>=25",
+    "astral>=3.2",
 ]
 
 [dependency-groups]

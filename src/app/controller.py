@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from engine import Alert, CtyDat, FilterEngine, NeedsProvider, Spot, Trigger, enrich
+from engine.geo import bearing_distance, grid_to_latlon
 from services.lotw_users import LotwUsers
 
 ALL_BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
@@ -45,6 +46,8 @@ class SpotRow:
     prefix: str  # DXCC column, e.g. "EY"
     country: str
     arrived: float = field(default_factory=time.monotonic)
+    deg: float | None = None  # short-path bearing from your grid
+    km: float | None = None  # distance from your grid
 
     @property
     def highlighted(self) -> bool:
@@ -62,6 +65,7 @@ class Controller:
         lotw_users: LotwUsers | None = None,
         pinned_minutes: float = 15,
         clock: Callable[[], float] = time.monotonic,
+        home_grid: str | None = None,
     ):
         self.cty = cty
         self.needs = needs
@@ -81,6 +85,15 @@ class Controller:
         self.search = ""  # substring of call, DXCC prefix or country
 
         self.engine = FilterEngine(triggers, clock=clock)
+        self.home: tuple[float, float] | None = None
+        self.set_home_grid(home_grid)
+
+    def set_home_grid(self, grid: str | None) -> None:
+        """Where bearings and distances are measured from."""
+        try:
+            self.home = grid_to_latlon(grid) if grid else None
+        except ValueError:
+            self.home = None
 
     # ------------------------------------------------------------ triggers
 
@@ -131,6 +144,18 @@ class Controller:
         color = next((c for t in hits if (c := self.trigger_color(t))), None)
         acts = [a.get("type") for t in hits for a in t.actions if isinstance(a, dict)]
         hit = self.cty.lookup(spot.dx_call) if self.cty else None
+        deg = km = None
+        if self.home is not None:
+            where = None
+            if spot.dx_grid:  # the spot's grid is more precise than the country's centre
+                try:
+                    where = grid_to_latlon(spot.dx_grid)
+                except ValueError:
+                    pass
+            if where is None and hit is not None:
+                where = (hit.lat, hit.lon)
+            if where is not None:
+                deg, km = bearing_distance(*self.home, *where)
         return SpotRow(
             key=key or next(self._keys),
             spot=spot,
@@ -143,6 +168,8 @@ class Controller:
             prefix=hit.entity.primary if hit else "",
             country=hit.entity.name if hit else "",
             arrived=self._clock(),
+            deg=deg,
+            km=km,
         )
 
     def delete(self, key: int) -> None:

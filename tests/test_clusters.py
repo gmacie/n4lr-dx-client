@@ -1,0 +1,112 @@
+import io
+import json
+import os
+import time
+
+import pytest
+
+from services import clusters
+from services.clusters import ClusterServer, parse_page
+
+# Rows as the page shows them: node, host[:port], software, last seen, status.
+ROWS = [
+    ("N4ZKF-1", "dxc.n4zkf.com:7373", "CC Cluster", "2026-12-01", ""),
+    ("VE7CC-1", "ve7cc.net", "CC Cluster", "2026-12-01", ""),  # no port -> 23
+    ("AE5E", "dxspots.com:7300", "CC Cluster", "2026-12-01", ""),
+    ("W8AEF", "w8aef.ddns.net:7373", "CC Cluster", "", "unknown remote host: w8aef.ddns.net"),
+    ("KI5T-2", "98.181.43.23:7300", "CC Cluster", "",
+     'problem connecting to "98.181.43.23", port 7300: Connection refused'),
+    ("N3HYM-4", "n3hym.ddns.net:7373", "CC Cluster", "2026-11-17",
+     'problem connecting to "n3hym.ddns.net", port 7373: connect timed-out'),
+    ("7N4TWL-7", "7n4twl.homeip.net:7300", "DX Spider", "2026-12-01", ""),
+    ("6L0NJ", "dxc.dx.or.kr", "AR-Cluster", "2026-12-01", ""),
+]
+EXPECT = [ClusterServer("AE5E", "dxspots.com", 7300), ClusterServer("N4ZKF-1", "dxc.n4zkf.com", 7373),
+          ClusterServer("VE7CC-1", "ve7cc.net", 23)]
+
+
+def as_list_items(rows):
+    li = "".join(f'<li><a href="https://www.qrz.com/db/{n}">{n}</a> <a href="telnet://{h}">{h}</a> '
+                 f"{sw} {seen} {st}</li>\n" for n, h, sw, seen, st in rows)
+    return f"<html><body><p>Node Address Software Last Seen Status</p><ul>\n{li}</ul></body></html>"
+
+
+def as_table(rows):
+    tr = "".join(f"<tr><td>{n}</td><td><a href='telnet://{h}'>{h}</a></td><td>{sw}</td><td>{seen}</td>"
+                 f"<td>{st.replace(chr(34), '&quot;')}</td></tr>" for n, h, sw, seen, st in rows)
+    return f"<table><tr><th>Node</th><th>Address</th></tr>{tr}</table>"
+
+
+def as_preformatted(rows):
+    return "<pre>\n" + "\n".join(f"{n}  {h}  {sw}  {seen}  {st}" for n, h, sw, seen, st in rows) + "\n</pre>"
+
+
+@pytest.mark.parametrize("layout", [as_list_items, as_table, as_preformatted])
+def test_parse_keeps_only_working_cc_cluster(layout):
+    assert parse_page(layout(ROWS)) == EXPECT
+
+
+def test_bundled_list():
+    clusters.load()
+    s = clusters.servers()
+    assert len(s) >= clusters.MIN_SERVERS and len({x.node for x in s}) == len(s)
+    z = clusters.by_node(clusters.DEFAULT_NODE)
+    assert (z.host, z.port) == ("dxc.n4zkf.com", 7373)
+    assert clusters.find("DXC.N4ZKF.COM", 7373) == z
+    assert clusters.by_node("W8AEF") is None  # had an error on the page
+    assert clusters.by_node("VE7CC-1").port == 23
+
+
+def test_default_settings_point_at_the_default_node():
+    from services.settings import Settings
+
+    st = Settings()
+    assert clusters.find(st.cluster_host, st.cluster_port).node == clusters.DEFAULT_NODE
+
+
+class Resp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+
+def big_page():
+    rows = ROWS + [(f"W{i}ABC", f"dxc{i}.example.net:7373", "CC Cluster", "2026-12-01", "") for i in range(12)]
+    return as_list_items(rows)
+
+
+def test_weekly_refresh_writes_cache(tmp_path):
+    cache = tmp_path / "clusters.json"
+    msg = clusters.refresh_if_old(cache, opener=lambda r, timeout: Resp(big_page().encode()))
+    assert cache.exists() and "15 CC Cluster servers" in msg
+    assert clusters.by_node("W3ABC").host == "dxc3.example.net"
+
+    def boom(*a, **k):
+        raise AssertionError("fresh cache: should not download")
+
+    clusters.refresh_if_old(cache, opener=boom)  # less than a week old
+
+
+def test_broken_download_keeps_old_list(tmp_path):
+    cache = tmp_path / "clusters.json"
+    clusters.refresh_if_old(cache, opener=lambda r, timeout: Resp(big_page().encode()))
+    old = time.time() - 8 * 86400
+    os.utime(cache, (old, old))
+    msg = clusters.refresh_if_old(cache, opener=lambda r, timeout: Resp(b"<html>Site maintenance</html>"))
+    assert "skipped" in msg and clusters.by_node("W3ABC") is not None
+    assert json.loads(cache.read_text())["clusters"]  # cache untouched
+
+    def down(*a, **k):
+        raise OSError("no network")
+
+    assert "CC Cluster servers" in clusters.refresh_if_old(cache, opener=down)
+
+
+def test_no_cache_and_no_network_uses_bundled(tmp_path):
+    def down(*a, **k):
+        raise OSError("no network")
+
+    msg = clusters.refresh_if_old(tmp_path / "none.json", opener=down)
+    assert clusters.by_node("N4ZKF-1") is not None and "2026-12-01" in msg

@@ -1,0 +1,163 @@
+"""CC Cluster server list for the Settings drop-down.
+
+Source: https://dxcluster.info/telnet/DXCLUSTER.htm, a list that is checked
+automatically and shows, per node, the software and whether the last
+connection attempt failed. We keep only nodes that:
+  * run CC Cluster (the app asks for CC11 spots, which carry the DX grid), and
+  * have no error in the status column.
+A node shown without a port uses telnet port 23 (the page's own checker
+does the same).
+
+The list ships with the app (data/clusters.json) and is refreshed once a
+week in the background into the app data folder. A download is only
+accepted if it parses into a sensible number of servers; otherwise the
+last good list stays.
+"""
+
+from __future__ import annotations
+
+import html as htmllib
+import json
+import logging
+import re
+import time
+import urllib.error
+import urllib.request
+from dataclasses import asdict, dataclass
+from datetime import date
+from pathlib import Path
+from typing import Callable
+
+log = logging.getLogger(__name__)
+
+URL = "https://dxcluster.info/telnet/DXCLUSTER.htm"
+BUNDLED = Path(__file__).with_name("data") / "clusters.json"
+DEFAULT_NODE = "N4ZKF-1"
+REFRESH_DAYS = 7
+MIN_SERVERS = 10  # a download that yields fewer is treated as broken
+
+_ERROR_WORDS = ("unknown remote host", "problem connecting", "refused", "timed out", "timed-out",
+                "error", "failed", "unreachable")
+
+
+@dataclass(frozen=True)
+class ClusterServer:
+    node: str
+    host: str
+    port: int
+
+    @property
+    def label(self) -> str:
+        return f"{self.node}   {self.host}:{self.port}"
+
+
+# ---------------------------------------------------------------- parsing
+
+_ROW_SPLIT = re.compile(r"<(?:li|tr|br|p|div)\b[^>]*>", re.IGNORECASE)
+_TAG = re.compile(r"<[^>]+>")
+_TELNET = re.compile(r"""telnet://([A-Za-z0-9.\-]+)(?::(\d+))?""", re.IGNORECASE)
+_CALL = re.compile(r"^[A-Z0-9]{1,3}[0-9][A-Z0-9]*[A-Z](?:-\d{1,2})?$|^[A-Z0-9]+(?:-\d{1,2})?$")
+_HOSTPORT = re.compile(r"^([A-Za-z0-9.\-]+\.[A-Za-z0-9\-]+)(?::(\d+))?$")
+
+
+def _chunks(page: str) -> list[str]:
+    """One chunk per listed node. Works whether the page uses list items,
+    table rows, <br> lines or plain preformatted lines."""
+    parts = _ROW_SPLIT.split(page)
+    if len(parts) < 5:
+        parts = page.splitlines()
+    return parts
+
+
+def parse_page(page: str) -> list[ClusterServer]:
+    out: dict[str, ClusterServer] = {}
+    for chunk in _chunks(page):
+        text = htmllib.unescape(_TAG.sub(" ", chunk))
+        words = text.split()
+        if len(words) < 3 or "cc cluster" not in " ".join(words).lower().replace("-", " "):
+            continue
+        low = text.lower()
+        if any(w in low for w in _ERROR_WORDS):
+            continue  # last check failed: leave it out
+        node = words[0].upper()
+        if not _CALL.match(node):
+            continue
+        m = _TELNET.search(chunk)
+        if m:
+            host, port = m.group(1), m.group(2)
+        else:
+            hp = next((_HOSTPORT.match(w) for w in words[1:4] if _HOSTPORT.match(w)), None)
+            if not hp:
+                continue
+            host, port = hp.group(1), hp.group(2)
+        out[node] = ClusterServer(node=node, host=host.lower(), port=int(port) if port else 23)
+    return sorted(out.values(), key=lambda s: s.node)
+
+
+# ---------------------------------------------------------------- the list
+
+_servers: tuple[ClusterServer, ...] = ()
+_fetched: str = ""
+
+
+def _read(path: Path) -> tuple[tuple[ClusterServer, ...], str]:
+    d = json.loads(path.read_text(encoding="utf-8"))
+    return tuple(ClusterServer(r["node"], r["host"], int(r["port"])) for r in d["clusters"]), d.get("fetched", "")
+
+
+def load(cache: Path | None = None) -> str:
+    """Use the cached weekly list if there is a good one, else the bundled copy."""
+    global _servers, _fetched
+    for path in ([cache] if cache else []) + [BUNDLED]:
+        try:
+            if path and path.exists():
+                s, f = _read(path)
+                if len(s) >= MIN_SERVERS:
+                    _servers, _fetched = s, f
+                    return f"{len(s)} CC Cluster servers (list from {f})"
+        except (OSError, ValueError, KeyError) as e:
+            log.warning("cluster list %s unreadable: %s", path, e)
+    return "no cluster list"
+
+
+def servers() -> tuple[ClusterServer, ...]:
+    if not _servers:
+        load()
+    return _servers
+
+
+def fetched() -> str:
+    return _fetched
+
+
+def refresh_if_old(cache: Path, opener: Callable = urllib.request.urlopen, force: bool = False) -> str:
+    """Download a new list if the cache is a week old (or missing). Never
+    raises; on any problem the current list stays."""
+    fresh = cache.exists() and (time.time() - cache.stat().st_mtime) < REFRESH_DAYS * 86400
+    if fresh and not force:
+        return load(cache)
+    try:
+        req = urllib.request.Request(URL, headers={"User-Agent": "N4LR-DX-Client"})
+        with opener(req, timeout=30) as resp:
+            page = resp.read().decode("utf-8", errors="replace")
+        found = parse_page(page)
+        if len(found) < MIN_SERVERS:
+            log.warning("cluster list download gave only %d servers; keeping the old list", len(found))
+            return load(cache) + " (update skipped: page looked wrong)"
+        data = {"source": URL, "fetched": date.today().isoformat(), "clusters": [asdict(s) for s in found]}
+        tmp = cache.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        tmp.replace(cache)
+        return load(cache)
+    except (urllib.error.URLError, OSError, TimeoutError) as e:
+        log.warning("cluster list download failed: %s", e)
+        return load(cache)
+
+
+def find(host: str, port: int) -> ClusterServer | None:
+    h = host.strip().lower()
+    return next((s for s in servers() if s.host == h and s.port == port), None)
+
+
+def by_node(node: str) -> ClusterServer | None:
+    return next((s for s in servers() if s.node == node), None)

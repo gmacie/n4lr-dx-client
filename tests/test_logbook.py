@@ -336,3 +336,4 @@ def test_grid_details_survive_save(tmp_path):
     back = Logbook.load(p)
     assert back.grid_details("6m") == {"EM12": ("W5XYZ", "2024-06-30")}
     assert back.last_sync == "2026-12-01 20:00 UTC"
+

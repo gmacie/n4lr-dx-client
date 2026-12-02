@@ -37,6 +37,13 @@ class Spot:
     dx_itu: int | None = None
     dx_grid: str | None = None
 
+    dx_state: str | None = None  # US state / VE province (CC11)
+
+    # --- from the cluster (CC11) ---
+    node: str | None = None  # cluster node the spot came through
+    spotter_state: str | None = None
+    spotter_grid: str | None = None
+
     # --- enriched: spotter ---
     spotter_dxcc: int | None = None
     spotter_cont: str | None = None

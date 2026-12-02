@@ -19,6 +19,7 @@ def test_cc11():
     assert (s.dx_call, s.freq_khz, s.spotter, s.source) == ("JA1ABC", 14025.0, "W3LPL", "rbn")
     assert s.comment == "CW 18 dB 28 WPM CQ"
     assert s.dx_grid == "PM95"
+    assert (s.node, s.dx_state, s.spotter_state, s.spotter_grid) == ("N4ZKF-2", None, "MD", "FM19")
     assert s.time == datetime(2026, 11, 30, 22, 13, tzinfo=timezone.utc)
 
 

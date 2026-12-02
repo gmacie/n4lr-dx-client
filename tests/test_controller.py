@@ -146,3 +146,23 @@ def test_lotw_list_loaded_after_start_is_used(cty):
     users.parse("CALL,DATE,TIME\nEY7BP,2026-11-30,00:00:00\n")
     c.restyle()
     assert c.visible_rows()[0].lotw == "active"
+
+
+def test_bearing_and_distance(cty):
+    c = Controller(starter_triggers(), cty, home_grid="EM50")
+    s = sp("JA1ABC", 14025)
+    s.dx_grid = "PM95"
+    c.on_spot(s)
+    r = c.visible_rows()[0]
+    assert 318 < r.deg < 326 and 10500 < r.km < 11500  # EM50 -> Tokyo is about 322 degrees
+    c.on_spot(sp("VP8LP", 14025))  # no grid: uses CTY.DAT position for the Falklands
+    r = c.visible_rows()[0]
+    assert r.deg is not None and 150 < r.deg < 190
+
+
+def test_no_home_no_bearing(cty):
+    c = Controller(starter_triggers(), cty)
+    c.on_spot(sp("JA1ABC", 14025))
+    assert c.visible_rows()[0].deg is None
+    c.set_home_grid("XX99")  # bad grid: ignored, not a crash
+    assert c.home is None

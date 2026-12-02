@@ -1,0 +1,227 @@
+{
+ "source": "https://dxcluster.info/telnet/DXCLUSTER.htm",
+ "fetched": "2026-12-01",
+ "note": "Starting copy. The app refreshes this weekly into the app data folder.",
+ "clusters": [
+  {
+   "node": "AE5E",
+   "host": "dxspots.com",
+   "port": 7300
+  },
+  {
+   "node": "AI9T",
+   "host": "dxc.ai9t.com",
+   "port": 7300
+  },
+  {
+   "node": "K0XM-5",
+   "host": "dxc.k0xm.net",
+   "port": 7300
+  },
+  {
+   "node": "K2CAN",
+   "host": "k2can.us",
+   "port": 7373
+  },
+  {
+   "node": "K3NC",
+   "host": "dxc.k3nc.com",
+   "port": 23
+  },
+  {
+   "node": "K9LC",
+   "host": "k9lc.ddns.net",
+   "port": 7300
+  },
+  {
+   "node": "KF4LLF-8",
+   "host": "kf4llf.no-ip.org",
+   "port": 7300
+  },
+  {
+   "node": "KM3T-3",
+   "host": "dxcc.km3t.net",
+   "port": 7373
+  },
+  {
+   "node": "KN2M",
+   "host": "kn2m.d2g.com",
+   "port": 7373
+  },
+  {
+   "node": "N2WQ-1",
+   "host": "cluster.n2wq.com",
+   "port": 7373
+  },
+  {
+   "node": "N4ZKF-1",
+   "host": "dxc.n4zkf.com",
+   "port": 7373
+  },
+  {
+   "node": "N8UX",
+   "host": "n8ux.ddns.net",
+   "port": 7373
+  },
+  {
+   "node": "ND4X",
+   "host": "nd4x.com",
+   "port": 7373
+  },
+  {
+   "node": "VE3EID-1",
+   "host": "cluster.ve3eid.com",
+   "port": 9000
+  },
+  {
+   "node": "VE7CC-1",
+   "host": "ve7cc.net",
+   "port": 23
+  },
+  {
+   "node": "W0MU-1",
+   "host": "w0mu.net",
+   "port": 7373
+  },
+  {
+   "node": "W3GQ",
+   "host": "w3gq.no-ip.com",
+   "port": 7373
+  },
+  {
+   "node": "W4MYA",
+   "host": "dxc.w4mya.us",
+   "port": 7373
+  },
+  {
+   "node": "W8WTS-3",
+   "host": "dxc.w8wts.net",
+   "port": 7373
+  },
+  {
+   "node": "W9DP",
+   "host": "206.71.220.150",
+   "port": 7373
+  },
+  {
+   "node": "WB4QOJ-8",
+   "host": "wb4qoj.no-ip.org",
+   "port": 7373
+  },
+  {
+   "node": "WD4IXD",
+   "host": "dxc.wd4ixd.net",
+   "port": 23
+  },
+  {
+   "node": "DH8WR-1",
+   "host": "ccc.dh8wr.com",
+   "port": 8000
+  },
+  {
+   "node": "DL2ND-10",
+   "host": "202.61.242.215",
+   "port": 23
+  },
+  {
+   "node": "EA2CW-1",
+   "host": "cluster.gautxori.com",
+   "port": 7300
+  },
+  {
+   "node": "EA7JXH",
+   "host": "dx.ea7jxh.eu",
+   "port": 7300
+  },
+  {
+   "node": "F4BPO-1",
+   "host": "cluster.f4bpo.com",
+   "port": 7300
+  },
+  {
+   "node": "GB7DXG",
+   "host": "gb7dxg.lebs.org.uk",
+   "port": 7373
+  },
+  {
+   "node": "GB7DXS",
+   "host": "81.149.0.149",
+   "port": 7300
+  },
+  {
+   "node": "IK2XDE-6",
+   "host": "ik2xde.ddns.net",
+   "port": 8000
+  },
+  {
+   "node": "IK4ICZ-5",
+   "host": "ik4icz.dyndns.org",
+   "port": 7300
+  },
+  {
+   "node": "JG1VGX-7",
+   "host": "5925.jp",
+   "port": 7373
+  },
+  {
+   "node": "LA3C-6",
+   "host": "la3c.ddns.net",
+   "port": 7388
+  },
+  {
+   "node": "LA3WAA-6",
+   "host": "la3waa.ddns.net",
+   "port": 8000
+  },
+  {
+   "node": "LA7Q-6",
+   "host": "la7q.ddns.net",
+   "port": 9000
+  },
+  {
+   "node": "LZ7A",
+   "host": "lz7aa.com",
+   "port": 7300
+  },
+  {
+   "node": "OE9XFP",
+   "host": "cluster.oe9.oevsv.at",
+   "port": 7373
+  },
+  {
+   "node": "ON0DXK-5",
+   "host": "on0dxk.dyndns.org",
+   "port": 8000
+  },
+  {
+   "node": "ON0LLV-6",
+   "host": "on0llv-6.on6ll.be",
+   "port": 7373
+  },
+  {
+   "node": "OP0P",
+   "host": "op0p.no-ip.org",
+   "port": 8000
+  },
+  {
+   "node": "PI1ZTM-7",
+   "host": "pi1ztm.ddns.net",
+   "port": 7373
+  },
+  {
+   "node": "SM7IUN-2",
+   "host": "dxc.sm7iun.se",
+   "port": 23
+  },
+  {
+   "node": "YO3FCA-5",
+   "host": "dxnode.ddns.net",
+   "port": 8888
+  },
+  {
+   "node": "ZS2EZ-3",
+   "host": "cluster.zs2ez.co.za",
+   "port": 7373
+  }
+ ]
+}

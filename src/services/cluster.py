@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 
 # CC11 fields (VE7CC CC-Cluster format)
 _CC_FREQ, _CC_CALL, _CC_DATE, _CC_TIME, _CC_COMMENT, _CC_SPOTTER = 1, 2, 3, 4, 5, 6
+_CC_NODE, _CC_DX_STATE, _CC_SPOTTER_STATE = 9, 14, 15
 _CC_DX_GRID, _CC_SPOTTER_GRID = 18, 19
 
 _DX_DE = re.compile(
@@ -69,7 +70,12 @@ def parse_cc11(line: str, now: datetime | None = None) -> Spot | None:
         pass
     when = _spot_time(parts[_CC_TIME].strip().rstrip("Z"), now, day)
 
-    grid = parts[_CC_DX_GRID].strip() if len(parts) > _CC_DX_GRID else ""
+    def field(i: int) -> str | None:
+        v = parts[i].strip() if len(parts) > i else ""
+        return v or None
+
+    grid = field(_CC_DX_GRID) or ""
+    sgrid = field(_CC_SPOTTER_GRID) or ""
     return Spot(
         dx_call=call,
         freq_khz=freq,
@@ -77,6 +83,10 @@ def parse_cc11(line: str, now: datetime | None = None) -> Spot | None:
         time=when,
         comment=parts[_CC_COMMENT].strip(),
         dx_grid=grid if _GRID.match(grid) else None,
+        node=field(_CC_NODE),
+        dx_state=field(_CC_DX_STATE),
+        spotter_state=field(_CC_SPOTTER_STATE),
+        spotter_grid=sgrid.upper() if _GRID.match(sgrid) else None,
     )
 
 

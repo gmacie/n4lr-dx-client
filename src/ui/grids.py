@@ -1,7 +1,8 @@
-"""Grid award tabs (FFMA, and VUCC next): header card + grid list.
+"""Grid award tabs: header card + grid list.
 
 FFMA lists all 488 grids: confirmed ones as a green badge with the call
 and date of the earliest confirming QSO, needed ones in red.
+VUCC lists every confirmed 6m grid, with a search box.
 Counts and lists are for the current award account (e.g. N4LR-EM50).
 """
 
@@ -30,11 +31,15 @@ def short_date(iso: str) -> str:
 
 class GridAwardView:
     def __init__(self, logbook: Logbook | None, *, title: str, subtitle: str, band: str = "6m",
-                 universe: frozenset[str] | None = None):
+                 universe: frozenset[str] | None = None, search: bool = False):
         self.logbook = logbook
         self.title, self.subtitle, self.band = title, subtitle, band
         self.universe = universe  # None = list the confirmed grids only (VUCC)
         self.needed_only = False
+        self.query = ""
+        self.search_box = ft.TextField(hint_text="Search Grid", width=300, dense=True, on_change=self._on_search,
+                                       suffix=ft.IconButton(icon=ft.Icons.CLOSE, icon_size=16, tooltip="Clear",
+                                                            on_click=self._clear_search)) if search else None
 
         self.card = ft.Column(spacing=8)
         self.list = ft.ListView(expand=True, spacing=0, item_extent=32)
@@ -46,8 +51,10 @@ class GridAwardView:
             padding=ft.Padding(16, 10, 16, 10), bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.ON_SURFACE))
         table = ft.Container(ft.Column([header, self.list], spacing=0, expand=True),
                              border=ft.Border.all(1, DIVIDER), border_radius=6, expand=True)
-        self.control = ft.Column([ft.Container(self.card, bgcolor=CARD, border_radius=10, padding=20),
-                                  self.count_text, table], spacing=10, expand=True)
+        top = [ft.Container(self.card, bgcolor=CARD, border_radius=10, padding=20)]
+        if self.search_box is not None:
+            top.append(self.search_box)
+        self.control = ft.Column(top + [self.count_text, table], spacing=10, expand=True)
         self.reload()
 
     def reload(self) -> None:
@@ -87,6 +94,8 @@ class GridAwardView:
         ]
 
         rows = [g for g in grids if not (self.needed_only and g in have)]
+        if self.query:
+            rows = [g for g in rows if g.startswith(self.query)]
         self.list.controls = [self._row(g, g in have, details.get(g)) for g in rows]
         self.count_text.value = f"Showing {len(rows)} grids" + (f" ({total - len(have)} needed)"
                                                                  if self.universe is not None else "")
@@ -105,6 +114,15 @@ class GridAwardView:
                    spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             height=32, padding=ft.Padding(16, 0, 16, 0), border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
 
+    def _on_search(self, e) -> None:
+        self.query = (e.control.value or "").strip().upper()
+        self.reload()
+
+    def _clear_search(self, e) -> None:
+        self.query = ""
+        self.search_box.value = ""
+        self.reload()
+
     def _on_needed(self, e) -> None:
         self.needed_only = bool(e.control.value)
         self.reload()
@@ -113,3 +131,8 @@ class GridAwardView:
 def ffma_view(logbook: Logbook | None) -> GridAwardView:
     return GridAwardView(logbook, title="ARRL FFMA Progress (6 Meters)",
                          subtitle="Fred Fish Memorial Award - 488 Grid Squares", universe=ffma_grids())
+
+
+def vucc_view(logbook: Logbook | None) -> GridAwardView:
+    return GridAwardView(logbook, title="VUCC Progress (6 Meters)",
+                         subtitle="VHF/UHF Century Club - all confirmed grid squares", search=True)
