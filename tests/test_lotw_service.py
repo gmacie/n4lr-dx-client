@@ -103,7 +103,7 @@ def test_worked_query_uses_rx_since():
         (LOGIN_PAGE, "login failed"),
         ("something else entirely", "isn't a report"),
         (urllib.error.HTTPError("https://x/?password=" + SECRET, 500, "oops", {}, None), "HTTP 500"),
-        (urllib.error.URLError("no route"), "Can't reach"),
+        (urllib.error.URLError("no route"), "can't reach"),
         (TimeoutError(), "too long"),
     ],
 )

@@ -110,9 +110,11 @@ class Controller:
         self.restyle()
 
     def restyle(self) -> None:
-        """Re-run triggers on the rows already shown (after a trigger change)."""
+        """Re-check the rows already shown: after a trigger change, a LoTW
+        sync (new needs), a new CTY.DAT or a new home grid."""
         for coll in (self.rows, self.pinned):
             for i, r in enumerate(coll):
+                enrich(r.spot, self.cty, self.needs)
                 coll[i] = self._make_row(r.spot, [t for t in self.engine.matching(r.spot)], key=r.key)
         self.pinned = [r for r in self.pinned if r.highlighted]
         self.dirty = True

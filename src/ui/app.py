@@ -11,16 +11,18 @@ import flet as ft
 
 from app.controller import Controller
 from app.runtime import load_runtime
-from services import clusters, solar
+from engine import CtyDat, NeedsProvider
+from services import clusters, cty_update, solar
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
 from .challenge import ChallengeView
 from .grids import ffma_view, vucc_view
 from .live_spots import COLUMNS, LiveSpots
+from .setup import first_run_dialog, lotw_sync_dialog
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 REFRESH_S = 0.5
 
 
@@ -41,19 +43,18 @@ async def main(page: ft.Page):
     utc = ft.Text("", color=ft.Colors.BLUE_200, weight=ft.FontWeight.BOLD)
     lotw_note = ft.Text("", color=ft.Colors.GREY_400, size=12)
 
-    # sunrise / sunset at the home grid (default award account), and solar numbers
-    acct = rt.settings.get_default_account()
-    home_grid = acct.grids[0] if acct and acct.grids else None
+    # sunrise / sunset at your grid, and solar numbers
     sunrise_t = ft.Text("--:--", color=ft.Colors.AMBER_100)
     sunset_t = ft.Text("--:--", color=ft.Colors.INDIGO_100)
     sun_note = ft.Text("", color=ft.Colors.GREEN_300, weight=ft.FontWeight.BOLD)
     sun_box = ft.Row([ft.Icon(ft.Icons.WB_SUNNY, color=ft.Colors.AMBER, size=20), sunrise_t,
                       ft.Icon(ft.Icons.NIGHTLIGHT_ROUND, color=ft.Colors.INDIGO_200, size=20), sunset_t,
-                      sun_note], spacing=6, visible=home_grid is not None,
-                     tooltip=f"At {home_grid} (local time)" if home_grid else None)
+                      sun_note], spacing=6, visible=False)
     solar_t = ft.Text("SFI:— SN:— A:— K:—", color=ft.Colors.ORANGE_400, weight=ft.FontWeight.BOLD)
 
     def update_sun() -> None:
+        home_grid = rt.settings.home_grid()
+        sun_box.visible = bool(home_grid)
         if not home_grid:
             return
         try:
@@ -61,6 +62,7 @@ async def main(page: ft.Page):
         except ValueError:
             sun_box.visible = False
             return
+        sun_box.tooltip = f"At {home_grid} (local time)"
         sunrise_t.value = times.sunrise.strftime("%H:%M")
         sunset_t.value = times.sunset.strftime("%H:%M")
         sun_note.value = f"({note})"
@@ -105,7 +107,7 @@ async def main(page: ft.Page):
 
     def stats_text() -> str:
         if not rt.logbook:
-            return "No LoTW logbook yet. Run tools/lotw_sync.py first."
+            return "No LoTW logbook yet: use Settings > Sync LoTW."
         st = rt.logbook.stats()
         lines = [f"DXCC confirmed: {st['dxcc_confirmed']} of {st['dxcc_total']} current entities",
                  f"CW {st['dxcc_by_mode']['CW']}   Phone {st['dxcc_by_mode']['PHONE']}   "
@@ -213,21 +215,90 @@ async def main(page: ft.Page):
                vertical_alignment=ft.CrossAxisAlignment.START, spacing=30),
     ], spacing=8)
 
+    # ---- data: CTY.DAT and LoTW
+    challenge = ChallengeView(rt.logbook, rt.cty)
+    ffma = ffma_view(rt.logbook)
+    vucc = vucc_view(rt.logbook)
+    cty_path = rt.folder / "cty.dat"
+    logbook_path = rt.folder / "logbook.json"
+
+    def cty_text() -> str:
+        v = cty_update.installed_version(cty_path)
+        return f"CTY.DAT: {cty_update.nice_version(v)}" if cty_path.exists() else "CTY.DAT: not installed"
+
+    def lotw_text() -> str:
+        lb = rt.logbook
+        if lb is None:
+            return "LoTW: not synced yet"
+        st = lb.stats()
+        return (f"LoTW: last sync {lb.last_sync or 'unknown'}. DXCC {st['dxcc_confirmed']}/{st['dxcc_total']}, "
+                f"Challenge {st['challenge_slots']}, FFMA {st['ffma_confirmed']}/{st['ffma_total']}")
+
+    cty_status = ft.Text(cty_text())
+    lotw_status = ft.Text(lotw_text())
+    cty_btn = ft.Button(content=ft.Text("Get latest CTY.DAT"), icon=ft.Icons.DOWNLOAD)
+
+    def apply_cty() -> None:
+        rt.cty = CtyDat(cty_path)
+        ctl.cty = challenge.cty = rt.cty
+        rt.problems = [p for p in rt.problems if "cty.dat" not in p.lower()]
+        problems.controls = [ft.Text(p, color=ft.Colors.AMBER_300) for p in rt.problems]
+        challenge.reload()
+        ctl.restyle()
+
+    async def get_cty(e=None) -> None:
+        cty_btn.disabled = True
+        cty_status.value = "CTY.DAT: downloading from country-files.com..."
+        page.update()
+        try:
+            msg = await asyncio.to_thread(cty_update.download, cty_path)
+            apply_cty()
+            cty_status.value = msg
+        except cty_update.CtyUpdateError as err:
+            cty_status.value = f"CTY.DAT not updated: {err}"
+        finally:
+            cty_btn.disabled = False
+            page.update()
+
+    cty_btn.on_click = get_cty
+
+    def apply_logbook(lb) -> None:
+        lb.account = rt.settings.get_default_account() or lb.account
+        rt.logbook, rt.needs = lb, NeedsProvider(lb)
+        ctl.needs = rt.needs
+        for v in (challenge, ffma, vucc):
+            v.logbook = lb
+            v.reload()
+        rt.problems = [p for p in rt.problems if "logbook" not in p.lower()]
+        problems.controls = [ft.Text(p, color=ft.Colors.AMBER_300) for p in rt.problems]
+        lotw_status.value = lotw_text()
+        ctl.restyle()
+
+    def open_lotw(e=None) -> None:
+        page.show_dialog(lotw_sync_dialog(page, rt.settings, logbook_path, rt.logbook, apply_logbook))
+
+    data_section = ft.Column([
+        ft.Text("Data", size=16, weight=ft.FontWeight.BOLD),
+        ft.Row([cty_btn, cty_status], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
+        ft.Row([ft.Button(content=ft.Text("Sync LoTW..."), icon=ft.Icons.SYNC, on_click=open_lotw), lotw_status],
+               vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
+    ], spacing=10)
+
     problems = ft.Column([ft.Text(p, color=ft.Colors.AMBER_300) for p in rt.problems])
     settings_tab = ft.Container(ft.Column(
         [ft.Text("Settings", size=20, weight=ft.FontWeight.BOLD), f_call, f_server, ft.Row([f_host, f_port]),
          server_note,
          ft.Button(content=ft.Text("Save and reconnect"), on_click=save_settings), settings_note,
+         ft.Divider(), data_section,
          ft.Divider(), display_section,
          ft.Divider(), ft.Text(f"Data folder: {rt.folder}", selectable=True), problems],
         spacing=12, scroll=ft.ScrollMode.AUTO), padding=20)
 
     tab_defs = [
         ("Live Spots", ft.Icons.CELL_TOWER, ft.Container(live.control, padding=ft.Padding(0, 8, 0, 0))),
-        ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(ChallengeView(rt.logbook, rt.cty).control,
-                                                          padding=ft.Padding(0, 8, 0, 0))),
-        ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma_view(rt.logbook).control, padding=ft.Padding(0, 8, 0, 0))),
-        ("VUCC", ft.Icons.MAP, ft.Container(vucc_view(rt.logbook).control, padding=ft.Padding(0, 8, 0, 0))),
+        ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(challenge.control, padding=ft.Padding(0, 8, 0, 0))),
+        ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma.control, padding=ft.Padding(0, 8, 0, 0))),
+        ("VUCC", ft.Icons.MAP, ft.Container(vucc.control, padding=ft.Padding(0, 8, 0, 0))),
         ("Cluster Log", ft.Icons.TERMINAL, ft.Container(log_view.list, padding=10)),
         ("Settings", ft.Icons.SETTINGS, settings_tab),
     ]
@@ -299,6 +370,9 @@ async def main(page: ft.Page):
                 solar_t.tooltip = f"N0NBH, updated {data.updated}"
             await asyncio.sleep(3600)
 
+    async def clusters_ready():
+        await asyncio.to_thread(clusters.load, clusters_cache)
+
     async def cluster_list_loop():
         while True:  # weekly, from dxcluster.info; CC Cluster nodes with no error only
             msg = await asyncio.to_thread(clusters.refresh_if_old, clusters_cache)
@@ -311,5 +385,30 @@ async def main(page: ft.Page):
     page.run_task(lotw_users_loop)
     page.run_task(cluster_list_loop)
     page.run_task(solar_loop)
-    await start_cluster()
+
+    async def after_first_run() -> None:
+        s.save(rt.folder / "settings.json")
+        f_call.value = s.callsign
+        cur = clusters.find(s.cluster_host, s.cluster_port)
+        f_server.value = cur.node if cur else CUSTOM
+        f_host.value, f_port.value = s.cluster_host, str(s.cluster_port)
+        f_my_grid.value = s.my_grid
+        ctl.set_home_grid(s.home_grid())
+        update_sun()
+        if rt.logbook:
+            apply_logbook(rt.logbook)  # picks up the new account
+        tabs.selected_index = 0
+        await start_cluster()
+        if rt.logbook is None:  # offer LoTW right away
+            open_lotw()
+        page.update()
+
+    if not cty_path.exists():
+        page.run_task(get_cty)  # no country file yet: fetch it without asking
+    if not s.callsign:
+        await clusters_ready()
+        page.show_dialog(first_run_dialog(page, s, after_first_run))
+    else:
+        update_sun()
+        await start_cluster()
     page.update()

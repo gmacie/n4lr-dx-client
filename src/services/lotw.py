@@ -211,7 +211,8 @@ def _download(url, params, what, timeout, progress, opener) -> str:
                                 f"{len(RETRY_WAITS)} retries, try again later") from None
             raise LotwError(f"LoTW returned HTTP {e.code}") from None
         except urllib.error.URLError as e:
-            raise LotwError(f"Can't reach LoTW ({e.reason})") from None
+            log.warning("LoTW unreachable: %s", e.reason)  # details in the log, short message on screen
+            raise LotwError("can't reach LoTW; check the internet connection and try again") from None
         except TimeoutError:
             raise LotwError("LoTW took too long to answer, try again later") from None
     raise AssertionError("unreachable")  # pragma: no cover

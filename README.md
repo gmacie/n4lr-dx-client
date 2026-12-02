@@ -12,6 +12,9 @@ screen works; the Challenge/FFMA/VUCC tabs show totals for now.
 Download the latest `N4LR-DX-Client-...-windows.zip` from the
 [Releases](../../releases) page. Unzip it anywhere and run the `.exe` inside the folder.
 
+On first start the app asks for your callsign, grid and cluster server, downloads CTY.DAT, and offers
+to sync with LoTW. Later: **Settings > Get latest CTY.DAT** and **Settings > Sync LoTW**.
+
 Windows may show a blue "Windows protected your PC" box because the app isn't code-signed.
 Click **More info**, then **Run anyway**.
 
@@ -40,6 +43,7 @@ src/
     settings.py      settings in %APPDATA%\N4LR-DX-Client
     clusters.py      CC Cluster servers for Settings, refreshed weekly from dxcluster.info
     sun.py, solar.py sunrise/sunset at your grid; SFI/SN/A/K from N0NBH
+    cty_update.py    downloads and checks the current CTY.DAT
 tests/               pytest suite
 src/app/             controller (spots -> table rows), start-up loading, starter triggers
 src/ui/              Flet screens

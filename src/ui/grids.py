@@ -70,9 +70,9 @@ class GridAwardView:
         if lb is not None:
             info.append(f"Last updated: {lb.last_sync or 'not since this version, run a LoTW sync'}")
         if lb is None:
-            info.append("No LoTW logbook yet: run tools/lotw_sync.py first.")
+            info.append("No LoTW logbook yet: use Settings > Sync LoTW.")
         elif confirmed and not details:
-            info.append("Run tools/lotw_sync.py --full once to fill in callsigns and dates.")
+            info.append("Do a full LoTW sync once (Settings > Sync LoTW) to fill in callsigns and dates.")
 
         count = (ft.Text(spans=[
             ft.TextSpan(f"Confirmed: {len(have)}/{total}", style=ft.TextStyle(size=18, weight=ft.FontWeight.BOLD)),

@@ -64,7 +64,7 @@ def load_runtime(folder: Path | None = None) -> Runtime:
         except Exception as e:  # a corrupt file shouldn't stop the app
             problems.append(f"cty.dat couldn't be read ({type(e).__name__})")
     else:
-        problems.append(f"No cty.dat in {folder}: DXCC columns and needs will be empty")
+        problems.append("No CTY.DAT yet: use Settings > Get latest CTY.DAT")
 
     logbook = needs = None
     lb_path = folder / "logbook.json"
@@ -76,7 +76,7 @@ def load_runtime(folder: Path | None = None) -> Runtime:
         except Exception as e:
             problems.append(f"logbook.json couldn't be read ({type(e).__name__})")
     else:
-        problems.append("No LoTW logbook yet: run tools/lotw_sync.py (needed-spot colours stay off)")
+        problems.append("No LoTW logbook yet: use Settings > Sync LoTW (needed-spot colours stay off)")
 
     tpath = folder / "triggers.json"
     if tpath.exists():

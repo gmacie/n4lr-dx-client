@@ -72,7 +72,7 @@ class ChallengeView:
     def _build_summary(self) -> None:
         if not self.logbook:
             self.summary.controls = [ft.Text("DXCC Challenge Progress", size=22, weight=ft.FontWeight.BOLD),
-                                     ft.Text("No LoTW logbook yet: run tools/lotw_sync.py first.")]
+                                     ft.Text("No LoTW logbook yet: use Settings > Sync LoTW.")]
             return
         st = self.logbook.stats()
         total = st["dxcc_total"]
