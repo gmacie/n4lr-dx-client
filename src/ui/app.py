@@ -12,7 +12,7 @@ import flet as ft
 from app.controller import Controller
 from app.runtime import load_runtime
 from engine import CtyDat, NeedsProvider
-from services import clusters, cty_update, solar
+from services import clusters, cty_update, solar, wwv
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
@@ -20,9 +20,10 @@ from .challenge import ChallengeView
 from .grids import ffma_view, vucc_view
 from .live_spots import COLUMNS, LiveSpots
 from .setup import first_run_dialog, lotw_sync_dialog
+from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.6.0"
 REFRESH_S = 0.5
 
 
@@ -104,6 +105,8 @@ async def main(page: ft.Page):
             return True
 
     log_view = LogView()
+    wwv_log = wwv.WwvLog()
+    wwv_tab = WwvTab(wwv_log, send_command)
 
     def stats_text() -> str:
         if not rt.logbook:
@@ -299,6 +302,7 @@ async def main(page: ft.Page):
         ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(challenge.control, padding=ft.Padding(0, 8, 0, 0))),
         ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma.control, padding=ft.Padding(0, 8, 0, 0))),
         ("VUCC", ft.Icons.MAP, ft.Container(vucc.control, padding=ft.Padding(0, 8, 0, 0))),
+        ("WWV", ft.Icons.WAVES, ft.Container(wwv_tab.control, padding=ft.Padding(0, 8, 0, 0))),
         ("Cluster Log", ft.Icons.TERMINAL, ft.Container(log_view.list, padding=10)),
         ("Settings", ft.Icons.SETTINGS, settings_tab),
     ]
@@ -322,6 +326,9 @@ async def main(page: ft.Page):
     def on_text(line: str):
         cluster_log.append(line)
         log_view.dirty = True
+        report = wwv.parse_line(line)
+        if report is not None:
+            wwv_log.add(report)
 
     cluster_task: list = []
 
@@ -343,7 +350,7 @@ async def main(page: ft.Page):
     async def refresh_loop():
         tick = 0
         while True:
-            changed = live.refresh() | log_view.refresh()
+            changed = live.refresh() | log_view.refresh() | wwv_tab.refresh()
             tick += 1
             if tick % 2 == 0:  # once a second
                 rate.value = f"Rate: {ctl.rate_per_min()}/min"

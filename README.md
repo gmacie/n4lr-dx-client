@@ -44,6 +44,7 @@ src/
     clusters.py      CC Cluster servers for Settings, refreshed weekly from dxcluster.info
     sun.py, solar.py sunrise/sunset at your grid; SFI/SN/A/K from N0NBH
     cty_update.py    downloads and checks the current CTY.DAT
+    wwv.py           WWV reports from the cluster (SH/WWV replies and broadcasts)
 tests/               pytest suite
 src/app/             controller (spots -> table rows), start-up loading, starter triggers
 src/ui/              Flet screens
