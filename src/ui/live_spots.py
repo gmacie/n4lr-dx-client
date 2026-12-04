@@ -225,6 +225,9 @@ class LiveSpots:
                 tooltip=f"{trig.name}: click to turn {'off' if trig.enabled else 'on'}",
                 on_select=lambda e, tid=trig.id: self._toggle(tid, e.control.selected)))
 
+    def rebuild_chips(self) -> None:
+        self._build_chips()
+
     def _toggle(self, trigger_id: str, on: bool) -> None:
         self.ctl.set_trigger_enabled(trigger_id, on)
         self._build_chips()

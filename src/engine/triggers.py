@@ -56,6 +56,7 @@ _PATTERN = "pattern"  # wildcard: VP8*, J?1*, [JK]A*
 _RANGE = "range"  # [[lo, hi], ...]
 _REGEX = "regex"  # case-insensitive search in text
 _TAGS = "tags"  # spot value is a set
+_WATCH = "watch"  # list of {"call": pattern, "bands": [...]}: call AND (no bands = all bands)
 
 FIELDS: dict[str, str] = {
     "dx_call": _PATTERN,
@@ -76,10 +77,13 @@ FIELDS: dict[str, str] = {
     "freq_khz": _RANGE,
     "comment": _REGEX,
     "needs": _TAGS,
+    # Watch-list style: each entry is a call pattern with its own bands.
+    # {"watch_list": {"any": [{"call": "3W9A"}, {"call": "VP8*", "bands": ["20m", "17m"]}]}}
+    "watch_list": _WATCH,
 }
 
 # Fields that make sense in a cooldown key (single, hashable values).
-_KEYABLE = {f for f, k in FIELDS.items() if k not in (_REGEX, _TAGS, _RANGE)}
+_KEYABLE = {f for f, k in FIELDS.items() if k not in (_REGEX, _TAGS, _RANGE, _WATCH)}
 DEFAULT_COOLDOWN_KEY = ("dx_call", "band", "mode")
 
 
@@ -142,10 +146,49 @@ def _build_tester(fname: str, kind: str, values: list[Any]) -> Callable[[Any], b
     raise AssertionError(kind)  # pragma: no cover
 
 
+def _compile_watch(fname: str, entries: list[Any]) -> Callable[[Spot], bool]:
+    compiled = []
+    for ent in entries:
+        if not isinstance(ent, dict) or not isinstance(ent.get("call"), str) or not ent["call"].strip():
+            raise TriggerError(f"{fname}: each entry needs a call, got {ent!r}")
+        extra = set(ent) - {"call", "bands"}
+        if extra:
+            raise TriggerError(f"{fname}: unknown keys {sorted(extra)} in {ent!r}")
+        bands = ent.get("bands") or []
+        if not isinstance(bands, list):
+            raise TriggerError(f"{fname}: bands must be a list in {ent!r}")
+        rx = re.compile(fnmatch.translate(ent["call"].strip().upper()))
+        compiled.append((rx, frozenset(str(b).strip().lower() for b in bands)))
+
+    def test(spot: Spot) -> bool:
+        call = spot.dx_call.upper()
+        for rx, bands in compiled:
+            if rx.match(call) and (not bands or (spot.band or "") in bands):
+                return True
+        return False
+
+    return test
+
+
 def _compile_condition(fname: str, spec: Any) -> Predicate | None:
     kind = FIELDS.get(fname)
     if kind is None:
         raise TriggerError(f"unknown field {fname!r}")
+    if kind == _WATCH:
+        if not isinstance(spec, dict) or set(spec) - {"any", "none"}:
+            raise TriggerError(f"{fname}: expected {{'any': [...], 'none': [...]}}, got {spec!r}")
+        any_e, none_e = spec.get("any") or [], spec.get("none") or []
+        if not any_e and not none_e:
+            return None
+        any_t = _compile_watch(fname, any_e) if any_e else None
+        none_t = _compile_watch(fname, none_e) if none_e else None
+
+        def watch_pred(spot: Spot) -> bool:
+            if any_t is not None and not any_t(spot):
+                return False
+            return not (none_t is not None and none_t(spot))
+
+        return watch_pred
     if not isinstance(spec, dict):
         raise TriggerError(f"{fname}: expected {{'any': [...], 'none': [...]}}, got {spec!r}")
     extra = set(spec) - {"any", "none"}

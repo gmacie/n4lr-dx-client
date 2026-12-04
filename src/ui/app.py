@@ -20,10 +20,11 @@ from .challenge import ChallengeView
 from .grids import ffma_view, vucc_view
 from .live_spots import COLUMNS, LiveSpots
 from .setup import first_run_dialog, lotw_sync_dialog
+from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 REFRESH_S = 0.5
 
 
@@ -88,6 +89,11 @@ async def main(page: ft.Page):
 
     def triggers_changed() -> None:
         rt.save_triggers(ctl.triggers)
+        watch_tab.rebuild()  # a chip turned on/off on Live Spots shows on the Watch tab
+
+    def watch_changed() -> None:
+        rt.save_triggers(ctl.triggers)
+        live.rebuild_chips()  # a list going empty/non-empty turns its chip off/on
 
     live = LiveSpots(ctl, send_command, triggers_changed, columns=rt.settings.columns,
                      distance_unit=rt.settings.distance_unit)
@@ -105,6 +111,7 @@ async def main(page: ft.Page):
             return True
 
     log_view = LogView()
+    watch_tab = WatchTab(ctl, watch_changed)
     wwv_log = wwv.WwvLog()
     wwv_tab = WwvTab(wwv_log, send_command)
 
@@ -302,6 +309,7 @@ async def main(page: ft.Page):
         ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(challenge.control, padding=ft.Padding(0, 8, 0, 0))),
         ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma.control, padding=ft.Padding(0, 8, 0, 0))),
         ("VUCC", ft.Icons.MAP, ft.Container(vucc.control, padding=ft.Padding(0, 8, 0, 0))),
+        ("Watch", ft.Icons.VISIBILITY, ft.Container(watch_tab.control, padding=ft.Padding(0, 8, 0, 0))),
         ("WWV", ft.Icons.WAVES, ft.Container(wwv_tab.control, padding=ft.Padding(0, 8, 0, 0))),
         ("Cluster Log", ft.Icons.TERMINAL, ft.Container(log_view.list, padding=10)),
         ("Settings", ft.Icons.SETTINGS, settings_tab),

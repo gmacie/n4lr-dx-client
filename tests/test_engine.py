@@ -308,3 +308,34 @@ def test_example_file_loads():
     ts = load_triggers(ROOT / "triggers.example.json")
     assert ts and all(isinstance(t, Trigger) for t in ts)
     FilterEngine(ts)
+
+
+# ------------------------------------------------------------ watch-list condition
+
+
+def test_watch_list_per_call_bands():
+    t = trig({"watch_list": {"any": [{"call": "3W9A"}, {"call": "VP8*", "bands": ["20m", "17M"]}]}})
+    assert t.matches(spot(call="3W9A", freq=7025))  # no bands = all bands
+    assert t.matches(spot(call="3W9A", freq=50313, comment=""))
+    assert t.matches(spot(call="VP8PJ", freq=14025))
+    assert t.matches(spot(call="VP8PJ", freq=18080))
+    assert not t.matches(spot(call="VP8PJ", freq=7025))  # not on 40m
+    assert not t.matches(spot(call="W1AW", freq=14025))
+
+
+def test_watch_list_round_trip_and_empty():
+    t = trig({"watch_list": {"any": [{"call": "KZ5DX", "bands": ["6m"]}]}})
+    assert Trigger.from_dict(t.to_dict()).matches(spot(call="KZ5DX", freq=50313, comment=""))
+    assert trig({"watch_list": {"any": []}}).matches(spot())  # empty = no restriction (like other fields)
+
+
+@pytest.mark.parametrize("bad", [
+    {"watch_list": {"any": ["3W9A"]}},  # entry must be an object
+    {"watch_list": {"any": [{"call": ""}]}},
+    {"watch_list": {"any": [{"call": "3W9A", "bands": "20m"}]}},
+    {"watch_list": {"any": [{"call": "3W9A", "colour": "red"}]}},
+    {"watch_list": {"some": []}},
+])
+def test_watch_list_rejects_bad_entries(bad):
+    with pytest.raises(TriggerError):
+        trig(bad)

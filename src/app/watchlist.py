@@ -1,0 +1,108 @@
+"""Edit the call lists behind the Watch and Voice triggers.
+
+Each list is the trigger's "watch_list" condition: entries of
+{"call": pattern, "bands": [...]} where no bands means all bands.
+Older trigger files kept a plain {"dx_call": {"any": [calls]}}; those are
+read as all-bands entries and written back in the new form.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from engine import Trigger
+
+BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
+
+
+def entries_of(trigger: Trigger) -> list[dict]:
+    cond = trigger.conditions
+    if "watch_list" in cond:
+        return [{"call": e["call"].upper(), "bands": list(e.get("bands") or [])}
+                for e in cond["watch_list"].get("any") or []]
+    calls = (cond.get("dx_call") or {}).get("any") or []
+    return [{"call": c.upper(), "bands": []} for c in calls]
+
+
+def with_entries(trigger: Trigger, entries: list[dict]) -> Trigger:
+    """A copy of the trigger using these entries. An empty list turns the
+    trigger off (empty would otherwise mean "every call"); adding the first
+    entry turns it on; otherwise the user's on/off choice is kept."""
+    had = bool(entries_of(trigger))
+    cond = {k: v for k, v in trigger.conditions.items() if k not in ("dx_call", "watch_list")}
+    clean = []
+    for e in entries:
+        ent = {"call": e["call"].strip().upper()}
+        bands = [b for b in BANDS if b in set(e.get("bands") or [])]
+        if bands and len(bands) < len(BANDS):
+            ent["bands"] = bands
+        clean.append(ent)
+    if clean:
+        cond["watch_list"] = {"any": clean}
+    enabled = False if not clean else (True if not had else trigger.enabled)
+    return Trigger(id=trigger.id, name=trigger.name, enabled=enabled, conditions=cond,
+                   actions=list(trigger.actions), cooldown_min=trigger.cooldown_min,
+                   cooldown_key=trigger.cooldown_key)
+
+
+def normalise_call(text: str) -> str | None:
+    """Upper-case, no spaces; letters, digits, / and the wildcards * ? only."""
+    c = (text or "").strip().upper()
+    if not c or any(ch not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/*?" for ch in c):
+        return None
+    return c
+
+
+def add(entries: list[dict], call: str, bands: list[str]) -> list[dict]:
+    """Add or replace `call` (no bands / all bands = every band)."""
+    out = [e for e in entries if e["call"] != call]
+    out.append({"call": call, "bands": [b for b in BANDS if b in set(bands)]})
+    return sorted(out, key=lambda e: e["call"])
+
+
+def remove(entries: list[dict], call: str) -> list[dict]:
+    return [e for e in entries if e["call"] != call]
+
+
+def set_band(entries: list[dict], call: str, band: str, on: bool) -> list[dict]:
+    out = []
+    for e in entries:
+        if e["call"] == call:
+            cur = set(e["bands"]) if e["bands"] else set(BANDS)  # [] means all
+            cur = cur | {band} if on else cur - {band}
+            if not cur:  # unticking the last band: keep it on that band rather than "all"
+                cur = {band}
+            e = {**e, "call": call, "bands": [] if cur == set(BANDS) else [b for b in BANDS if b in cur]}
+        out.append(e)
+    return out
+
+
+# ---------------------------------------------------------------- one list, Voice per call
+# The Watch tab shows a single list. Calls with Voice ticked live in the
+# Voice trigger (purple + spoken), the rest in the Watch trigger (red).
+
+
+def unified(watch: Trigger, voice: Trigger) -> list[dict]:
+    """[{"call", "bands", "voice"}] from both triggers, sorted by call.
+    A call found in both (old files) counts as voice."""
+    out = {e["call"]: {**e, "voice": False} for e in entries_of(watch)}
+    for e in entries_of(voice):
+        out[e["call"]] = {**e, "voice": True}
+    return [out[c] for c in sorted(out)]
+
+
+def split(entries: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Back into (watch entries, voice entries)."""
+    strip = lambda e: {"call": e["call"], "bands": e.get("bands") or []}  # noqa: E731
+    return ([strip(e) for e in entries if not e.get("voice")],
+            [strip(e) for e in entries if e.get("voice")])
+
+
+def add_entry(entries: list[dict], call: str, bands: list[str], voice: bool) -> list[dict]:
+    out = [e for e in entries if e["call"] != call]
+    out.append({"call": call, "bands": [b for b in BANDS if b in set(bands)], "voice": voice})
+    return sorted(out, key=lambda e: e["call"])
+
+
+def set_voice(entries: list[dict], call: str, on: bool) -> list[dict]:
+    return [{**e, "voice": on} if e["call"] == call else e for e in entries]

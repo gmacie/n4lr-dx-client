@@ -109,6 +109,11 @@ class Controller:
         self.engine.load(ts)
         self.restyle()
 
+    def replace_trigger(self, new: Trigger) -> None:
+        """Swap in an edited trigger (same id), keep its place in the order."""
+        self.engine.load([new if t.id == new.id else t for t in self.engine.triggers])
+        self.restyle()
+
     def restyle(self) -> None:
         """Re-check the rows already shown: after a trigger change, a LoTW
         sync (new needs), a new CTY.DAT or a new home grid."""

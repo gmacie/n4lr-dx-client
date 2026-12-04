@@ -1,0 +1,105 @@
+from app.controller import Controller
+from app.starter_triggers import starter_triggers
+from app import watchlist as W
+from engine import Spot, Trigger
+
+
+def watch(ts):
+    return next(t for t in ts if t.id == "watch")
+
+
+def sp(call, freq):
+    return Spot(dx_call=call, freq_khz=freq, spotter="W3LPL-#", comment="CW 10 dB")
+
+
+def test_reads_old_style_trigger():
+    old = Trigger(id="watch", name="Watch", conditions={"dx_call": {"any": ["3w9a", "KZ5DX"]}})
+    assert W.entries_of(old) == [{"call": "3W9A", "bands": []}, {"call": "KZ5DX", "bands": []}]
+    new = W.with_entries(old, W.entries_of(old))
+    assert "dx_call" not in new.conditions and new.conditions["watch_list"]["any"][0] == {"call": "3W9A"}
+
+
+def test_add_remove_bands():
+    e = W.add([], "VP8*", ["20m", "17m"])
+    e = W.add(e, "3W9A", [])
+    assert e == [{"call": "3W9A", "bands": []}, {"call": "VP8*", "bands": ["20m", "17m"]}]  # band-plan order
+    e = W.add(e, "3W9A", ["6m"])  # re-adding replaces
+    assert e[0] == {"call": "3W9A", "bands": ["6m"]}
+    e = W.set_band(e, "VP8*", "20m", False)
+    assert e[1]["bands"] == ["17m"]
+    e = W.set_band(e, "VP8*", "17m", False)  # last band stays rather than becoming "all"
+    assert e[1]["bands"] == ["17m"]
+    e = W.set_band(e, "3W9A", "160m", True)
+    assert e[0]["bands"] == ["160m", "6m"]
+    assert W.remove(e, "3W9A") == [e[1]]
+
+
+def test_all_bands_ticked_means_all():
+    e = [{"call": "3W9A", "bands": [b for b in W.BANDS if b != "6m"]}]
+    assert W.set_band(e, "3W9A", "6m", True) == [{"call": "3W9A", "bands": []}]
+
+
+def test_enable_rules():
+    t = watch(starter_triggers())
+    assert not t.enabled
+    t = W.with_entries(t, [{"call": "3W9A", "bands": []}])
+    assert t.enabled  # first entry switches it on
+    t.enabled = False  # user turned the chip off
+    t = W.with_entries(t, [{"call": "3W9A", "bands": []}, {"call": "W5UE", "bands": []}])
+    assert not t.enabled  # stays off
+    t = W.with_entries(t, [])
+    assert not t.enabled and "watch_list" not in t.conditions
+
+
+def test_normalise_call():
+    assert W.normalise_call(" vp8* ") == "VP8*"
+    assert W.normalise_call("KH6/W1AW") == "KH6/W1AW"
+    for bad in ("", "  ", "VP8 PJ", "W1AW;"):
+        assert W.normalise_call(bad) is None
+
+
+def test_controller_uses_edited_list():
+    ctl = Controller(starter_triggers(watch=["3W9A"]))
+    ctl.on_spot(sp("VP8PJ", 14025))
+    assert "watch" not in ctl.visible_rows()[0].hits
+    new = W.with_entries(watch(ctl.triggers), W.add(W.entries_of(watch(ctl.triggers)), "VP8*", ["20m"]))
+    ctl.replace_trigger(new)
+    assert "watch" in ctl.visible_rows()[0].hits  # existing row recoloured
+    ctl.on_spot(sp("VP8PJ", 7025))
+    assert "watch" not in ctl.visible_rows()[0].hits  # not on 40m
+    assert [t.id for t in ctl.triggers][:2] == ["watch", "voice"]  # order kept
+
+
+def voice(ts):
+    return next(t for t in ts if t.id == "voice")
+
+
+def test_unified_list_and_split():
+    ts = starter_triggers(watch=["3W9A", "W5UE"], voice=["RI1FJL"])
+    u = W.unified(watch(ts), voice(ts))
+    assert u == [{"call": "3W9A", "bands": [], "voice": False}, {"call": "RI1FJL", "bands": [], "voice": True},
+                 {"call": "W5UE", "bands": [], "voice": False}]
+    u = W.set_voice(u, "W5UE", True)
+    u = W.set_band(u, "W5UE", "6m", False)
+    assert u[2]["voice"] is True  # band change keeps the voice tick
+    w, v = W.split(u)
+    assert [e["call"] for e in w] == ["3W9A"] and [e["call"] for e in v] == ["RI1FJL", "W5UE"]
+    assert "6m" not in v[1]["bands"]
+
+
+def test_call_in_both_old_lists_counts_as_voice():
+    ts = starter_triggers(watch=["RI1FJL"], voice=["RI1FJL"])
+    assert W.unified(watch(ts), voice(ts)) == [{"call": "RI1FJL", "bands": [], "voice": True}]
+
+
+def test_voice_tick_moves_call_between_colours():
+    ctl = Controller(starter_triggers(watch=["W5UE"]))
+    ctl.on_spot(sp("W5UE", 14025))
+    assert ctl.visible_rows()[0].hits[0] == "watch"
+    u = W.set_voice(W.unified(watch(ctl.triggers), voice(ctl.triggers)), "W5UE", True)
+    w_e, v_e = W.split(u)
+    ctl.replace_trigger(W.with_entries(watch(ctl.triggers), w_e))
+    ctl.replace_trigger(W.with_entries(voice(ctl.triggers), v_e))
+    r = ctl.visible_rows()[0]
+    assert r.hits == ("voice",) and r.color == "#AB47BC"  # purple now
+    assert not watch(ctl.triggers).enabled and voice(ctl.triggers).enabled

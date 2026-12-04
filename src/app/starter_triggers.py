@@ -25,12 +25,12 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
     return [
         Trigger(
             id="watch", name="Watch", enabled=bool(watch),
-            conditions={"dx_call": {"any": watch}},
+            conditions={"watch_list": {"any": [{"call": c} for c in watch]}},
             actions=[{"type": "highlight", "color": RED_400}, {"type": "show_always"}],
         ),
         Trigger(
             id="voice", name="Voice", enabled=bool(voice),
-            conditions={"dx_call": {"any": voice}},
+            conditions={"watch_list": {"any": [{"call": c} for c in voice]}},
             actions=[{"type": "highlight", "color": PURPLE_400}, {"type": "show_always"},
                      {"type": "voice", "text": "{call} on {band}"}],
             cooldown_min=10,
