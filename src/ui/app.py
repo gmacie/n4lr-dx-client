@@ -12,7 +12,7 @@ import flet as ft
 from app.controller import Controller
 from app.runtime import load_runtime
 from engine import CtyDat, NeedsProvider
-from services import clusters, cty_update, solar, wwv
+from services import clusters, cty_update, solar, speech, wwv
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
@@ -24,7 +24,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.7.1"
 REFRESH_S = 0.5
 
 
@@ -111,7 +111,8 @@ async def main(page: ft.Page):
             return True
 
     log_view = LogView()
-    watch_tab = WatchTab(ctl, watch_changed)
+    speaker = speech.Speaker()
+    watch_tab = WatchTab(ctl, watch_changed, speaker)
     wwv_log = wwv.WwvLog()
     wwv_tab = WwvTab(wwv_log, send_command)
 
@@ -328,8 +329,9 @@ async def main(page: ft.Page):
     def on_spot(spot):
         alerts = ctl.on_spot(spot)
         for a in alerts:
-            if any(isinstance(x, dict) and x.get("type") == "voice" for x in a.trigger.actions):
-                log.info("voice alert: %s", spot.dx_call)  # speech comes in the next step
+            for x in a.trigger.actions:
+                if isinstance(x, dict) and x.get("type") == "voice":
+                    speaker.say(speech.alert_text(x.get("text") or "{call} on {band}", spot))
 
     def on_text(line: str):
         cluster_log.append(line)
