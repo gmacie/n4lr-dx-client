@@ -16,6 +16,8 @@ from services import clusters, cty_update, solar, speech, wwv
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
+from app.starter_triggers import apply_switches
+
 from .challenge import ChallengeView
 from .grids import ffma_view, vucc_view
 from .live_spots import COLUMNS, LiveSpots
@@ -24,7 +26,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.7.1"
+APP_VERSION = "0.7.3"
 REFRESH_S = 0.5
 
 
@@ -35,6 +37,8 @@ async def main(page: ft.Page):
     page.window.height = 900
 
     rt = await asyncio.to_thread(load_runtime)
+    rt.triggers = apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc)
+    rt.save_triggers(rt.triggers)
     ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users, home_grid=rt.settings.home_grid())
     client: ClusterClient | None = None
     cluster_log: deque[str] = deque(maxlen=1000)
@@ -95,8 +99,14 @@ async def main(page: ft.Page):
         rt.save_triggers(ctl.triggers)
         live.rebuild_chips()  # a list going empty/non-empty turns its chip off/on
 
+    def command_sent(cmd: str) -> list[str]:
+        rt.settings.remember_command(cmd)
+        rt.settings.save()
+        return rt.settings.command_history
+
     live = LiveSpots(ctl, send_command, triggers_changed, columns=rt.settings.columns,
-                     distance_unit=rt.settings.distance_unit)
+                     distance_unit=rt.settings.distance_unit,
+                     history=rt.settings.command_history, on_command=command_sent)
 
     class LogView:
         dirty = False
@@ -242,8 +252,9 @@ async def main(page: ft.Page):
         if lb is None:
             return "LoTW: not synced yet"
         st = lb.stats()
+        ffma_part = f", FFMA {st['ffma_confirmed']}/{st['ffma_total']}" if s.show_ffma else ""
         return (f"LoTW: last sync {lb.last_sync or 'unknown'}. DXCC {st['dxcc_confirmed']}/{st['dxcc_total']}, "
-                f"Challenge {st['challenge_slots']}, FFMA {st['ffma_confirmed']}/{st['ffma_total']}")
+                f"Challenge {st['challenge_slots']}{ffma_part}")
 
     cty_status = ft.Text(cty_text())
     lotw_status = ft.Text(lotw_text())
@@ -288,6 +299,24 @@ async def main(page: ft.Page):
     def open_lotw(e=None) -> None:
         page.show_dialog(lotw_sync_dialog(page, rt.settings, logbook_path, rt.logbook, apply_logbook))
 
+    def on_optional(e):
+        s.show_ffma, s.show_vucc = bool(sw_ffma.value), bool(sw_vucc.value)
+        s.save()
+        for t in apply_switches(list(ctl.triggers), s.show_ffma, s.show_vucc):
+            ctl.set_trigger_enabled(t.id, t.enabled)
+        rt.save_triggers(ctl.triggers)
+        live.rebuild_chips()
+        build_tabs(keep="Settings")
+        lotw_status.value = lotw_text()
+
+    sw_ffma = ft.Switch(label="FFMA tab (Fred Fish Memorial Award: 488 grids on 6m)", value=s.show_ffma,
+                        on_change=on_optional)
+    sw_vucc = ft.Switch(label="VUCC tab (6m grids)", value=s.show_vucc, on_change=on_optional)
+    optional_section = ft.Column([
+        ft.Text("Grid awards", size=16, weight=ft.FontWeight.BOLD),
+        ft.Text("Turn on to show the tab and highlight spots in needed grids.", size=12, color=ft.Colors.GREY_400),
+        sw_ffma, sw_vucc], spacing=6)
+
     data_section = ft.Column([
         ft.Text("Data", size=16, weight=ft.FontWeight.BOLD),
         ft.Row([cty_btn, cty_status], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
@@ -302,26 +331,38 @@ async def main(page: ft.Page):
          ft.Button(content=ft.Text("Save and reconnect"), on_click=save_settings), settings_note,
          ft.Divider(), data_section,
          ft.Divider(), display_section,
+         ft.Divider(), optional_section,
          ft.Divider(), ft.Text(f"Data folder: {rt.folder}", selectable=True), problems],
         spacing=12, scroll=ft.ScrollMode.AUTO), padding=20)
 
-    tab_defs = [
-        ("Live Spots", ft.Icons.CELL_TOWER, ft.Container(live.control, padding=ft.Padding(0, 8, 0, 0))),
-        ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(challenge.control, padding=ft.Padding(0, 8, 0, 0))),
-        ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma.control, padding=ft.Padding(0, 8, 0, 0))),
-        ("VUCC", ft.Icons.MAP, ft.Container(vucc.control, padding=ft.Padding(0, 8, 0, 0))),
-        ("Watch", ft.Icons.VISIBILITY, ft.Container(watch_tab.control, padding=ft.Padding(0, 8, 0, 0))),
-        ("WWV", ft.Icons.WAVES, ft.Container(wwv_tab.control, padding=ft.Padding(0, 8, 0, 0))),
+    pad = ft.Padding(0, 8, 0, 0)
+    all_tabs = [
+        ("Live Spots", ft.Icons.CELL_TOWER, ft.Container(live.control, padding=pad)),
+        ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(challenge.control, padding=pad)),
+        ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma.control, padding=pad)),
+        ("VUCC", ft.Icons.MAP, ft.Container(vucc.control, padding=pad)),
+        ("Watch", ft.Icons.VISIBILITY, ft.Container(watch_tab.control, padding=pad)),
+        ("WWV", ft.Icons.WAVES, ft.Container(wwv_tab.control, padding=pad)),
         ("Cluster Log", ft.Icons.TERMINAL, ft.Container(log_view.list, padding=10)),
         ("Settings", ft.Icons.SETTINGS, settings_tab),
     ]
-    tabs = ft.Tabs(
-        length=len(tab_defs), selected_index=0, expand=True,
-        content=ft.Column([
-            ft.TabBar(tabs=[ft.Tab(label=n, icon=i) for n, i, _ in tab_defs], tab_alignment=ft.TabAlignment.START,
-                      scrollable=True),
-            ft.TabBarView(controls=[c for _, _, c in tab_defs], expand=True),
-        ], expand=True, spacing=0))
+    tab_defs: list = []
+    tab_bar = ft.TabBar(tabs=[], tab_alignment=ft.TabAlignment.START, scrollable=True)
+    tab_view = ft.TabBarView(controls=[], expand=True)
+    tabs = ft.Tabs(length=1, selected_index=0, expand=True,
+                   content=ft.Column([tab_bar, tab_view], expand=True, spacing=0))
+
+    def build_tabs(keep: str | None = None) -> None:
+        """Show the tabs, leaving out FFMA / VUCC when they're turned off."""
+        hidden = {n for n, on in (("FFMA", s.show_ffma), ("VUCC", s.show_vucc)) if not on}
+        tab_defs[:] = [t for t in all_tabs if t[0] not in hidden]
+        tab_bar.tabs = [ft.Tab(label=n, icon=i) for n, i, _ in tab_defs]
+        tab_view.controls = [c for _, _, c in tab_defs]
+        tabs.length = len(tab_defs)
+        names = [n for n, _, _ in tab_defs]
+        tabs.selected_index = names.index(keep) if keep in names else 0
+
+    build_tabs()
 
     page.add(ft.Container(ft.Column([status_bar, tabs], expand=True, spacing=4), padding=10, expand=True))
 

@@ -24,12 +24,12 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
     voice = [c.upper() for c in (voice or [])]
     return [
         Trigger(
-            id="watch", name="Watch", enabled=bool(watch),
+            id="watch", name="Watch",
             conditions={"watch_list": {"any": [{"call": c} for c in watch]}},
             actions=[{"type": "highlight", "color": RED_400}, {"type": "show_always"}],
         ),
         Trigger(
-            id="voice", name="Voice", enabled=bool(voice),
+            id="voice", name="Voice",
             conditions={"watch_list": {"any": [{"call": c} for c in voice]}},
             actions=[{"type": "highlight", "color": PURPLE_400}, {"type": "show_always"},
                      {"type": "voice", "text": "{call} on {band}"}],
@@ -51,3 +51,23 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
             actions=[{"type": "highlight", "color": BLUE_700}],
         ),
     ]
+
+
+OPTIONAL = {"ffma": "show_ffma", "vucc": "show_vucc"}  # trigger id -> Settings switch
+
+
+def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool) -> list[Trigger]:
+    """The colour labels on Live Spots are labels, not switches, so every
+    trigger is on, except FFMA / VUCC when those are turned off in Settings.
+    Also repairs older files: a Watch / Voice trigger left with no call list
+    (it used to be switched off instead) gets an empty one, which matches no
+    spots rather than every spot."""
+    want = {"ffma": show_ffma, "vucc": show_vucc}
+    out = []
+    for t in triggers:
+        cond = dict(t.conditions)
+        if t.id in ("watch", "voice") and "watch_list" not in cond and "dx_call" not in cond:
+            cond["watch_list"] = {"any": []}
+        out.append(Trigger(id=t.id, name=t.name, enabled=want.get(t.id, True), conditions=cond,
+                           actions=list(t.actions), cooldown_min=t.cooldown_min, cooldown_key=t.cooldown_key))
+    return out

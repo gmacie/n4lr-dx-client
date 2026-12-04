@@ -61,8 +61,10 @@ def fmt_freq(f: float) -> str:
 
 class LiveSpots:
     def __init__(self, ctl: Controller, send_command: Callable[[str], None], on_triggers_changed: Callable[[], None],
-                 columns: list[str] | None = None, distance_unit: str = "mi"):
+                 columns: list[str] | None = None, distance_unit: str = "mi",
+                 history: list[str] | None = None, on_command: Callable[[str], list[str]] | None = None):
         self.ctl = ctl
+        self.on_command = on_command  # remembers a sent command, returns the new history
         self.columns: list[Column] = []
         self.distance_unit = distance_unit
         self.send_command = send_command
@@ -71,7 +73,7 @@ class LiveSpots:
         # --- filter row
         self.search = ft.TextField(hint_text="Call / DXCC / country", width=220, dense=True,
                                    on_change=self._on_search)
-        self.matched_btn = ft.Chip(label=ft.Text("Matched only"), selected=False, on_select=self._on_matched)
+        self.matched_btn = ft.Chip(label=ft.Text("Highlighted only"), selected=False, on_select=self._on_matched)
         self.lotw_btn = ft.Chip(label=ft.Text("LoTW only"), selected=False, on_select=self._on_lotw)
         filter_row = ft.Row(
             [ft.Text("Filters:", weight=ft.FontWeight.BOLD), self.search, self.matched_btn, self.lotw_btn,
@@ -80,10 +82,13 @@ class LiveSpots:
 
         # --- command row + trigger chips
         self.command = ft.TextField(hint_text="Cluster Command", width=400, dense=True, on_submit=self._on_send)
+        self.history_btn = ft.PopupMenuButton(icon=ft.Icons.ARROW_DROP_DOWN, tooltip="Last 10 commands")
+        self._set_history(history or [])
         self.chips = ft.Row(spacing=6, wrap=True)
         self._build_chips()
         command_row = ft.Row(
-            [ft.Text("Command:", weight=ft.FontWeight.BOLD), self.command,
+            [ft.Text("Command:", weight=ft.FontWeight.BOLD),
+             ft.Row([self.command, self.history_btn], spacing=0, tight=True),
              ft.TextButton(content=ft.Text("Send"), on_click=self._on_send),
              ft.Container(width=12), self.chips],
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
@@ -183,10 +188,11 @@ class LiveSpots:
         cells = []
         for c in self.columns:
             if c.key == "dx_call":
-                cell = t(s.dx_call, bold)
-                if r.lotw:
-                    cell = ft.Row([ft.Text("+", color=GREEN if r.lotw == "active" else ORANGE,
-                                           weight=ft.FontWeight.BOLD), cell], spacing=2, tight=True)
+                # the LoTW "+" sits in a slot of its own, kept empty for non-LoTW
+                # calls, so every call starts in the same place
+                mark = ft.Text("+", color=GREEN if r.lotw == "active" else ORANGE,
+                               weight=ft.FontWeight.BOLD) if r.lotw else None
+                cell = ft.Row([ft.Container(mark, width=12), t(s.dx_call, bold)], spacing=2, tight=True)
             elif c.key == "dxcc":
                 cell = t(r.prefix, bold, tooltip=r.country or None)
             else:
@@ -214,24 +220,24 @@ class LiveSpots:
     # ------------------------------------------------------------ chips
 
     def _build_chips(self) -> None:
+        """Colour key: one label per trigger that is on. Labels, not switches;
+        FFMA and VUCC are turned on and off in Settings."""
+        tips = {"watch": "Watch list call", "voice": "Watch list call with voice",
+                "challenge": "Needed band for DXCC Challenge", "ffma": "Needed FFMA grid",
+                "vucc": "Needed 6m grid (VUCC)"}
         self.chips.controls = []
         for trig in self.ctl.triggers:
+            if not trig.enabled:
+                continue
             color = Controller.trigger_color(trig) or ft.Colors.GREY_600
-            self.chips.controls.append(ft.Chip(
-                label=ft.Text(trig.name, size=12, weight=ft.FontWeight.BOLD,
-                              color="#000000" if _light(color) else "#FFFFFF"),
-                selected=trig.enabled, show_checkmark=False,
-                bgcolor=ft.Colors.with_opacity(0.25, color), selected_color=color,
-                tooltip=f"{trig.name}: click to turn {'off' if trig.enabled else 'on'}",
-                on_select=lambda e, tid=trig.id: self._toggle(tid, e.control.selected)))
+            self.chips.controls.append(ft.Container(
+                ft.Text(trig.name, size=12, weight=ft.FontWeight.BOLD,
+                        color="#000000" if _light(color) else "#FFFFFF"),
+                bgcolor=color, border_radius=6, padding=ft.Padding(12, 5, 12, 5),
+                tooltip=tips.get(trig.id, trig.name)))
 
     def rebuild_chips(self) -> None:
         self._build_chips()
-
-    def _toggle(self, trigger_id: str, on: bool) -> None:
-        self.ctl.set_trigger_enabled(trigger_id, on)
-        self._build_chips()
-        self.on_triggers_changed()
 
     # ------------------------------------------------------------ events
 
@@ -268,6 +274,19 @@ class LiveSpots:
         if cmd:
             self.send_command(cmd)
             self.command.value = ""
+            if self.on_command is not None:
+                self._set_history(self.on_command(cmd))
+
+    def _set_history(self, history: list[str]) -> None:
+        items = [ft.PopupMenuItem(content=ft.Text(c, font_family="Consolas"),
+                                  on_click=lambda e, c=c: self._pick_command(c)) for c in history]
+        self.history_btn.items = items or [ft.PopupMenuItem(content=ft.Text("No commands yet"), disabled=True)]
+
+    async def _pick_command(self, cmd: str) -> None:
+        """Put a remembered command in the box; Enter or Send sends it."""
+        self.command.value = cmd
+        self.command.update()
+        await self.command.focus()
 
     def _delete(self, key: int):
         self.ctl.delete(key)

@@ -25,10 +25,8 @@ def entries_of(trigger: Trigger) -> list[dict]:
 
 
 def with_entries(trigger: Trigger, entries: list[dict]) -> Trigger:
-    """A copy of the trigger using these entries. An empty list turns the
-    trigger off (empty would otherwise mean "every call"); adding the first
-    entry turns it on; otherwise the user's on/off choice is kept."""
-    had = bool(entries_of(trigger))
+    """A copy of the trigger using these entries. The list is kept even when
+    empty: an empty watch list matches no spots, so the trigger stays on."""
     cond = {k: v for k, v in trigger.conditions.items() if k not in ("dx_call", "watch_list")}
     clean = []
     for e in entries:
@@ -37,10 +35,8 @@ def with_entries(trigger: Trigger, entries: list[dict]) -> Trigger:
         if bands and len(bands) < len(BANDS):
             ent["bands"] = bands
         clean.append(ent)
-    if clean:
-        cond["watch_list"] = {"any": clean}
-    enabled = False if not clean else (True if not had else trigger.enabled)
-    return Trigger(id=trigger.id, name=trigger.name, enabled=enabled, conditions=cond,
+    cond["watch_list"] = {"any": clean}
+    return Trigger(id=trigger.id, name=trigger.name, enabled=True, conditions=cond,
                    actions=list(trigger.actions), cooldown_min=trigger.cooldown_min,
                    cooldown_key=trigger.cooldown_key)
 

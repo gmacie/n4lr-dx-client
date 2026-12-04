@@ -326,7 +326,8 @@ def test_watch_list_per_call_bands():
 def test_watch_list_round_trip_and_empty():
     t = trig({"watch_list": {"any": [{"call": "KZ5DX", "bands": ["6m"]}]}})
     assert Trigger.from_dict(t.to_dict()).matches(spot(call="KZ5DX", freq=50313, comment=""))
-    assert trig({"watch_list": {"any": []}}).matches(spot())  # empty = no restriction (like other fields)
+    # an empty call list matches nothing (never "every call", unlike other fields)
+    assert not trig({"watch_list": {"any": []}}).matches(spot())
 
 
 @pytest.mark.parametrize("bad", [

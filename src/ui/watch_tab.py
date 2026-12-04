@@ -113,10 +113,7 @@ class WatchTab:
 
     def _update_count(self, entries: list[dict]) -> None:
         n_voice = sum(e["voice"] for e in entries)
-        off = [t.name for t in (self._trigger("watch"), self._trigger("voice"))
-               if not t.enabled and W.entries_of(t)]
-        self.count.value = (f"{len(entries)} call{'s' if len(entries) != 1 else ''}, {n_voice} with voice"
-                            + (f"  ({' and '.join(off)} turned off on Live Spots)" if off else ""))
+        self.count.value = f"{len(entries)} call{'s' if len(entries) != 1 else ''}, {n_voice} with voice"
 
     def rebuild(self) -> None:
         entries = self._entries()

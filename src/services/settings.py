@@ -33,6 +33,11 @@ class Settings:
     # bearings / distances: your grid (6 chars is more precise); blank = default account's grid
     my_grid: str = ""
     distance_unit: str = "mi"  # "mi" | "km"
+    # optional award tabs (and their spot highlights); most users won't want them
+    show_ffma: bool = False
+    show_vucc: bool = False
+    # last cluster commands typed on Live Spots, newest first
+    command_history: list[str] = field(default_factory=list)
     # spot table columns, in display order (keys from ui/live_spots.COLUMNS)
     columns: list[str] = field(default_factory=lambda: [
         "time", "band", "freq", "dx_call", "dxcc", "dx_grid", "deg", "dist", "spotter", "comment"])
@@ -61,6 +66,13 @@ class Settings:
         self.accounts = [a for a in self.accounts if a.get("name") != account.name] + [account.to_dict()]
         if make_default or not self.default_account:
             self.default_account = account.name
+
+    def remember_command(self, cmd: str, keep: int = 10) -> None:
+        """Newest first, no repeats (case-insensitive), at most `keep`."""
+        cmd = cmd.strip()
+        if cmd:
+            rest = [c for c in self.command_history if c.upper() != cmd.upper()]
+            self.command_history = ([cmd] + rest)[:keep]
 
     @property
     def base_call(self) -> str:

@@ -39,16 +39,34 @@ def test_all_bands_ticked_means_all():
     assert W.set_band(e, "3W9A", "6m", True) == [{"call": "3W9A", "bands": []}]
 
 
-def test_enable_rules():
+def test_empty_list_stays_on_but_matches_nothing():
+    """The bug behind the whole screen turning purple: an emptied Voice list
+    was switched off with no call list left, and switching it back on
+    matched every spot."""
     t = watch(starter_triggers())
-    assert not t.enabled
-    t = W.with_entries(t, [{"call": "3W9A", "bands": []}])
-    assert t.enabled  # first entry switches it on
-    t.enabled = False  # user turned the chip off
-    t = W.with_entries(t, [{"call": "3W9A", "bands": []}, {"call": "W5UE", "bands": []}])
-    assert not t.enabled  # stays off
-    t = W.with_entries(t, [])
-    assert not t.enabled and "watch_list" not in t.conditions
+    assert t.enabled and t.conditions["watch_list"] == {"any": []}
+    t = W.with_entries(W.with_entries(t, [{"call": "3W9A", "bands": []}]), [])
+    assert t.enabled and t.conditions["watch_list"] == {"any": []}
+    ctl = Controller([t])
+    ctl.on_spot(sp("VP8PJ", 14025))
+    assert ctl.visible_rows()[0].hits == ()
+
+
+def test_apply_switches_repairs_old_files_and_hides_ffma_vucc():
+    from app.starter_triggers import apply_switches
+    old = starter_triggers()
+    v = voice(old)
+    v.conditions, v.enabled = {}, False  # how an emptied list used to be saved
+    for t in old:
+        if t.id == "challenge":
+            t.enabled = False  # an old chip switched off
+    out = {t.id: t for t in apply_switches(old, show_ffma=False, show_vucc=True)}
+    assert out["voice"].enabled and out["voice"].conditions == {"watch_list": {"any": []}}
+    assert out["challenge"].enabled and out["watch"].enabled
+    assert not out["ffma"].enabled and out["vucc"].enabled
+    ctl = Controller(list(out.values()))
+    ctl.on_spot(sp("VP8PJ", 14025))
+    assert "voice" not in ctl.visible_rows()[0].hits
 
 
 def test_normalise_call():
@@ -102,4 +120,4 @@ def test_voice_tick_moves_call_between_colours():
     ctl.replace_trigger(W.with_entries(voice(ctl.triggers), v_e))
     r = ctl.visible_rows()[0]
     assert r.hits == ("voice",) and r.color == "#AB47BC"  # purple now
-    assert not watch(ctl.triggers).enabled and voice(ctl.triggers).enabled
+    assert watch(ctl.triggers).conditions["watch_list"] == {"any": []}

@@ -179,7 +179,9 @@ def _compile_condition(fname: str, spec: Any) -> Predicate | None:
             raise TriggerError(f"{fname}: expected {{'any': [...], 'none': [...]}}, got {spec!r}")
         any_e, none_e = spec.get("any") or [], spec.get("none") or []
         if not any_e and not none_e:
-            return None
+            # an empty call list matches no spots: unlike other fields, "no calls
+            # listed" must never mean "every call" (a whole screen of alerts)
+            return lambda spot: False
         any_t = _compile_watch(fname, any_e) if any_e else None
         none_t = _compile_watch(fname, none_e) if none_e else None
 

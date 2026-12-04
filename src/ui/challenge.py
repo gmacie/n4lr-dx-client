@@ -163,6 +163,9 @@ class ChallengeView:
             cb.value = on
         self._on_band(None)
 
-    def _on_needed(self, e) -> None:
+    async def _on_needed(self, e) -> None:
         self.needed_only = bool(e.control.value)
         self._build_table()
+        self.list.update()
+        self.count_text.update()
+        await self.list.scroll_to(offset=0, duration=0)  # back to the top of the new list
