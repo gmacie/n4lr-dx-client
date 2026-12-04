@@ -48,10 +48,12 @@ COLUMNS: tuple[Column, ...] = (
     Column("spotter_state", "Sp St", "Spotter state", 50),
     Column("spotter_grid", "Sp Grid", "Spotter grid", 70),
     Column("node", "Node", "Cluster node", 105),
+    Column("alerts", "Alerts", "Alerts (names of matching alerts)", 140),
     Column("comment", "Comment", "Comment", None),
 )
 BY_KEY = {c.key: c for c in COLUMNS}
-DEFAULT_COLUMNS = ["time", "band", "freq", "dx_call", "dxcc", "dx_grid", "deg", "dist", "spotter", "comment"]
+DEFAULT_COLUMNS = ["time", "band", "freq", "dx_call", "dxcc", "dx_grid", "deg", "dist", "spotter", "alerts",
+                   "comment"]
 DELETE_W = 36
 
 
@@ -140,6 +142,9 @@ class LiveSpots:
         s = r.spot
         if key == "time":
             return f"{s.time:%H%M}Z"
+        if key == "alerts":
+            names = {t.id: t.name for t in self.ctl.triggers}
+            return ", ".join(names.get(h, h) for h in r.hits)
         if key == "band":
             return s.band or ""
         if key == "freq":

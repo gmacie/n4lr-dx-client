@@ -68,6 +68,7 @@ def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool) ->
         cond = dict(t.conditions)
         if t.id in ("watch", "voice") and "watch_list" not in cond and "dx_call" not in cond:
             cond["watch_list"] = {"any": []}
-        out.append(Trigger(id=t.id, name=t.name, enabled=want.get(t.id, True), conditions=cond,
+        on = t.enabled if t.id.startswith("user-") else want.get(t.id, True)  # user alerts keep their switch
+        out.append(Trigger(id=t.id, name=t.name, enabled=on, conditions=cond,
                            actions=list(t.actions), cooldown_min=t.cooldown_min, cooldown_key=t.cooldown_key))
     return out

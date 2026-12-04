@@ -1,0 +1,74 @@
+from app import alerts as A
+from app.controller import Controller
+from app.starter_triggers import starter_triggers
+from engine import Spot, Trigger, enrich_basic
+
+
+def sp(call, freq, spotter="W3LPL-#", comment="", **kw):
+    s = Spot(dx_call=call, freq_khz=freq, spotter=spotter, comment=comment)
+    enrich_basic(s)
+    for k, v in kw.items():
+        setattr(s, k, v)
+    return s
+
+
+def test_round_trip_keeps_every_field():
+    f = A.AlertForm(name="VP8 on CW", calls=["VP8*"], entities=[240], dx_cont=["SA"], spotter_cont=["NA"],
+                    bands=["20m", "17m"], modes=["CW", "Other digital"], needs=["new_band_dxcc"], source="rbn",
+                    comment_words=["UP", "QSX"], color=A.PALETTE["Teal"], bold=True, show_always=False,
+                    voice=True, voice_text="{call} {band}", repeat_min=5)
+    t = f.to_trigger()
+    assert t.id.startswith("user-")
+    back = A.AlertForm.from_trigger(Trigger.from_dict(t.to_dict()))
+    f.id = t.id
+    assert back == f
+
+
+def test_no_condition_is_refused():
+    assert "Choose at least one condition" in " ".join(A.validate(A.AlertForm()))
+    assert A.validate(A.AlertForm(bands=["6m"])) == []
+    assert A.validate(A.AlertForm(calls=["VP8 PJ"]))
+
+
+def test_conditions_match_as_expected():
+    t = A.AlertForm(calls=["VP8*"], bands=["20m"], modes=["CW"], comment_words=["UP"]).to_trigger()
+    assert t.matches(sp("VP8PJ", 14025, comment="CW 20 dB QSX UP 2"))
+    assert not t.matches(sp("VP8PJ", 14025, comment="CW 20 dB"))  # no UP
+    assert not t.matches(sp("VP8PJ", 14074, comment="FT8 UP"))  # mode
+    assert not t.matches(sp("VP8PJ", 14025, comment="SUPER"))  # word, not inside a word
+    phone = A.AlertForm(modes=["Phone"]).to_trigger()
+    assert phone.matches(sp("K1A", 14250, comment="SSB"))
+
+
+def test_order_puts_user_alerts_between_watch_voice_and_needs():
+    u1 = A.AlertForm(name="a", bands=["6m"]).to_trigger()
+    u2 = A.AlertForm(name="b", bands=["6m"]).to_trigger()
+    ts = A.order([u1] + starter_triggers(watch=["K1A"]) + [u2])
+    assert [t.id for t in ts] == ["watch", "voice", u1.id, u2.id, "challenge", "ffma", "vucc"]
+
+
+def test_row_colour_priority_and_alert_names():
+    user = A.AlertForm(name="Any 20m", bands=["20m"], color="#26A69A")
+    ts = A.with_user_alerts(starter_triggers(watch=["K1A"]), [user])
+    ctl = Controller(ts)
+    ctl.on_spot(sp("K1A", 14025))
+    r = ctl.visible_rows()[0]
+    assert r.hits[0] == "watch" and r.color == "#EF5350"  # watch list wins
+    assert user.id in r.hits  # but the alert is still listed
+    ctl.on_spot(sp("K2B", 14025))
+    assert ctl.visible_rows()[0].color == "#26A69A"
+
+
+def test_with_user_alerts_replaces_and_reorders():
+    a = A.AlertForm(name="a", bands=["6m"])
+    b = A.AlertForm(name="b", bands=["10m"])
+    ts = A.with_user_alerts(starter_triggers(), [a, b])
+    ts = A.with_user_alerts(ts, [b, a])  # moved up
+    assert [t.name for t in ts if A.is_user(t)] == ["b", "a"]
+    ts = A.with_user_alerts(ts, [a])  # deleted b
+    assert [t.name for t in ts if A.is_user(t)] == ["a"]
+    assert len(ts) == 6
+
+
+def test_split_words():
+    assert A.split_words(" vp8*, 3y0j  ft8;") == ["VP8*", "3Y0J", "FT8"]

@@ -40,7 +40,7 @@ class Settings:
     command_history: list[str] = field(default_factory=list)
     # spot table columns, in display order (keys from ui/live_spots.COLUMNS)
     columns: list[str] = field(default_factory=lambda: [
-        "time", "band", "freq", "dx_call", "dxcc", "dx_grid", "deg", "dist", "spotter", "comment"])
+        "time", "band", "freq", "dx_call", "dxcc", "dx_grid", "deg", "dist", "spotter", "alerts", "comment"])
 
     def home_grid(self) -> str | None:
         if self.my_grid.strip():

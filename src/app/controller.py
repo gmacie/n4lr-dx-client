@@ -109,6 +109,11 @@ class Controller:
         self.engine.load(ts)
         self.restyle()
 
+    def set_triggers(self, triggers: list[Trigger]) -> None:
+        """Swap in a whole new trigger list (the Alerts tab)."""
+        self.engine.load(list(triggers))
+        self.restyle()
+
     def replace_trigger(self, new: Trigger) -> None:
         """Swap in an edited trigger (same id), keep its place in the order."""
         self.engine.load([new if t.id == new.id else t for t in self.engine.triggers])

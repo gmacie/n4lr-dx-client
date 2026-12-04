@@ -16,8 +16,11 @@ from services import clusters, cty_update, solar, speech, wwv
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
+from app import alerts
 from app.starter_triggers import apply_switches
+from engine import default_list
 
+from .alerts_tab import AlertsTab
 from .challenge import ChallengeView
 from .grids import ffma_view, vucc_view
 from .live_spots import COLUMNS, LiveSpots
@@ -26,7 +29,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.7.3"
+APP_VERSION = "0.8.0"
 REFRESH_S = 0.5
 
 
@@ -37,7 +40,7 @@ async def main(page: ft.Page):
     page.window.height = 900
 
     rt = await asyncio.to_thread(load_runtime)
-    rt.triggers = apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc)
+    rt.triggers = alerts.order(apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc))
     rt.save_triggers(rt.triggers)
     ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users, home_grid=rt.settings.home_grid())
     client: ClusterClient | None = None
@@ -123,6 +126,19 @@ async def main(page: ft.Page):
     log_view = LogView()
     speaker = speech.Speaker()
     watch_tab = WatchTab(ctl, watch_changed, speaker)
+
+    def entity_options() -> list[tuple[int, str]]:
+        opts = []
+        for ent in default_list().current():
+            pfx = (rt.cty.prefix_for(ent.code) if rt.cty else None) or ent.prefix.split(",")[0].split("-")[0]
+            opts.append((ent.code, f"{pfx} {ent.name}"))
+        return sorted(opts, key=lambda o: o[1])
+
+    def alerts_changed() -> None:
+        rt.save_triggers(ctl.triggers)
+        live.rebuild_chips()
+
+    alerts_tab = AlertsTab(ctl, alerts_changed, entity_options(), speaker)
     wwv_log = wwv.WwvLog()
     wwv_tab = WwvTab(wwv_log, send_command)
 
@@ -341,6 +357,7 @@ async def main(page: ft.Page):
         ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(challenge.control, padding=pad)),
         ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma.control, padding=pad)),
         ("VUCC", ft.Icons.MAP, ft.Container(vucc.control, padding=pad)),
+        ("Alerts", ft.Icons.NOTIFICATIONS_ACTIVE, ft.Container(alerts_tab.control, padding=pad)),
         ("Watch", ft.Icons.VISIBILITY, ft.Container(watch_tab.control, padding=pad)),
         ("WWV", ft.Icons.WAVES, ft.Container(wwv_tab.control, padding=pad)),
         ("Cluster Log", ft.Icons.TERMINAL, ft.Container(log_view.list, padding=10)),

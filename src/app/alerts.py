@@ -1,0 +1,243 @@
+"""User alerts: the editor's form <-> engine Triggers.
+
+The Alerts tab edits AlertForm objects; they're stored as ordinary
+triggers in triggers.json, with ids starting "user-". The five built-in
+triggers (Watch, Voice, Challenge, FFMA, VUCC) are not shown there.
+
+Priority, used for a row's colour when a spot matches several: Watch,
+Voice, then the user's alerts in their Alerts-tab order, then Challenge,
+FFMA and VUCC. `order` keeps the trigger list in that order.
+
+Every condition in a form is ANDed with the others; inside one condition
+any ticked value matches (OR). Nothing ticked means "any".
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from dataclasses import dataclass, field
+
+from engine import Trigger, TriggerError
+
+USER_PREFIX = "user-"
+TOP = ("watch", "voice")
+BOTTOM = ("challenge", "ffma", "vucc")
+
+BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
+CONTINENTS = ("NA", "SA", "EU", "AF", "AS", "OC", "AN")
+
+# editor's mode choices -> the spot modes they cover
+MODE_CHOICES: dict[str, tuple[str, ...]] = {
+    "CW": ("CW",),
+    "Phone": ("SSB", "FM", "AM"),
+    "FT8": ("FT8",),
+    "FT4": ("FT4",),
+    "RTTY": ("RTTY",),
+    "Other digital": ("PSK", "JT65", "MSK144", "Q65", "DIGI"),
+}
+
+# editor's needs choices -> needs tags
+NEED_CHOICES: dict[str, str] = {
+    "New DXCC (never worked)": "new_dxcc",
+    "Unconfirmed DXCC": "unconfirmed_dxcc",
+    "New band DXCC": "new_band_dxcc",
+    "New mode DXCC": "new_mode_dxcc",
+}
+
+SOURCES = {"any": "Any spots", "cluster": "Human spots only", "rbn": "RBN (skimmer) only"}
+
+# alert colours: chosen not to look like the built-ins (red, purple, amber, cyan, blue)
+PALETTE: dict[str, str] = {
+    "Green": "#66BB6A",
+    "Teal": "#26A69A",
+    "Orange": "#FF7043",
+    "Pink": "#EC407A",
+    "Indigo": "#5C6BC0",
+    "Lime": "#D4E157",
+    "Brown": "#8D6E63",
+    "Grey": "#78909C",
+}
+
+
+@dataclass
+class AlertForm:
+    name: str = "New alert"
+    enabled: bool = True
+    calls: list[str] = field(default_factory=list)  # wildcards: VP8*, 3Y0?
+    entities: list[int] = field(default_factory=list)  # ARRL DXCC codes
+    dx_cont: list[str] = field(default_factory=list)
+    spotter_cont: list[str] = field(default_factory=list)
+    bands: list[str] = field(default_factory=list)
+    modes: list[str] = field(default_factory=list)  # keys of MODE_CHOICES
+    needs: list[str] = field(default_factory=list)  # needs tags
+    source: str = "any"  # any | cluster | rbn
+    comment_words: list[str] = field(default_factory=list)
+    color: str = PALETTE["Green"]
+    bold: bool = False
+    show_always: bool = True
+    voice: bool = False
+    voice_text: str = "{call} on {band}"
+    repeat_min: float = 10.0
+    id: str = ""
+
+    # ---------------------------------------------------------------- checks
+
+    def has_condition(self) -> bool:
+        return any([self.calls, self.entities, self.dx_cont, self.spotter_cont, self.bands, self.modes,
+                    self.needs, self.source != "any", self.comment_words])
+
+    def problems(self) -> list[str]:
+        out = []
+        if not self.name.strip():
+            out.append("Give the alert a name")
+        if not self.has_condition():
+            out.append("Choose at least one condition (otherwise every spot would match)")
+        for c in self.calls:
+            if not re.fullmatch(r"[A-Z0-9/*?]+", c):
+                out.append(f"'{c}' isn't a callsign or pattern (letters, digits, / * ?)")
+        if self.voice and not self.voice_text.strip():
+            out.append("Enter what to say, e.g. {call} on {band}")
+        if self.repeat_min < 0:
+            out.append("Repeat minutes can't be negative")
+        return out
+
+    # ---------------------------------------------------------------- convert
+
+    def to_trigger(self) -> Trigger:
+        cond: dict = {}
+        if self.calls:
+            cond["dx_call"] = {"any": list(self.calls)}
+        if self.entities:
+            cond["dx_dxcc"] = {"any": list(self.entities)}
+        if self.dx_cont:
+            cond["dx_cont"] = {"any": list(self.dx_cont)}
+        if self.spotter_cont:
+            cond["spotter_cont"] = {"any": list(self.spotter_cont)}
+        if self.bands:
+            cond["band"] = {"any": [b for b in BANDS if b in self.bands]}
+        if self.modes:
+            cond["mode"] = {"any": [m for k in MODE_CHOICES if k in self.modes for m in MODE_CHOICES[k]]}
+        if self.needs:
+            cond["needs"] = {"any": list(self.needs)}
+        if self.source in ("cluster", "rbn"):
+            cond["source"] = {"any": [self.source]}
+        if self.comment_words:
+            cond["comment"] = {"any": [r"\b" + re.escape(w) + r"\b" for w in self.comment_words]}
+        actions: list[dict] = [{"type": "highlight", "color": self.color}]
+        if self.bold:
+            actions.append({"type": "bold"})
+        if self.show_always:
+            actions.append({"type": "show_always"})
+        if self.voice:
+            actions.append({"type": "voice", "text": self.voice_text.strip()})
+        return Trigger(id=self.id or new_id(), name=self.name.strip(), enabled=self.enabled,
+                       conditions=cond, actions=actions, cooldown_min=float(self.repeat_min))
+
+    @classmethod
+    def from_trigger(cls, t: Trigger) -> "AlertForm":
+        c = t.conditions
+        anyof = lambda k: list((c.get(k) or {}).get("any") or [])  # noqa: E731
+        spot_modes = set(anyof("mode"))
+        modes = [k for k, ms in MODE_CHOICES.items() if spot_modes & set(ms)]
+        words = []
+        for rx in anyof("comment"):
+            m = re.fullmatch(r"\\b(.*)\\b", rx)
+            words.append(re.sub(r"\\(.)", r"\1", m.group(1) if m else rx))
+        src = anyof("source")
+        acts = {a.get("type"): a for a in t.actions if isinstance(a, dict)}
+        return cls(
+            id=t.id, name=t.name, enabled=t.enabled,
+            calls=[str(x).upper() for x in anyof("dx_call")],
+            entities=[int(x) for x in anyof("dx_dxcc")],
+            dx_cont=[str(x).upper() for x in anyof("dx_cont")],
+            spotter_cont=[str(x).upper() for x in anyof("spotter_cont")],
+            bands=[str(x).lower() for x in anyof("band")],
+            modes=modes,
+            needs=anyof("needs"),
+            source=src[0] if len(src) == 1 and src[0] in ("cluster", "rbn") else "any",
+            comment_words=words,
+            color=(acts.get("highlight") or {}).get("color") or PALETTE["Green"],
+            bold="bold" in acts,
+            show_always="show_always" in acts,
+            voice="voice" in acts,
+            voice_text=(acts.get("voice") or {}).get("text") or "{call} on {band}",
+            repeat_min=t.cooldown_min,
+        )
+
+    # ---------------------------------------------------------------- text
+
+    def summary(self, entity_label=lambda code: str(code)) -> str:
+        """One line for the alerts list: 'VP8* · 20m 17m · CW · New band DXCC'."""
+        parts = []
+        if self.calls:
+            parts.append(" ".join(self.calls))
+        if self.entities:
+            names = [entity_label(e) for e in self.entities[:4]]
+            parts.append(", ".join(names) + (f" +{len(self.entities) - 4}" if len(self.entities) > 4 else ""))
+        if self.dx_cont:
+            parts.append("DX in " + "/".join(self.dx_cont))
+        if self.spotter_cont:
+            parts.append("spotted in " + "/".join(self.spotter_cont))
+        if self.bands:
+            parts.append(" ".join(b for b in BANDS if b in self.bands))
+        if self.modes:
+            parts.append("/".join(self.modes))
+        if self.needs:
+            rev = {v: k for k, v in NEED_CHOICES.items()}
+            parts.append(", ".join(rev.get(n, n) for n in self.needs))
+        if self.source != "any":
+            parts.append(SOURCES[self.source])
+        if self.comment_words:
+            parts.append("comment: " + ", ".join(self.comment_words))
+        return " · ".join(parts) or "(no conditions)"
+
+
+def new_id() -> str:
+    return USER_PREFIX + uuid.uuid4().hex[:8]
+
+
+def is_user(t: Trigger) -> bool:
+    return t.id.startswith(USER_PREFIX)
+
+
+def split_words(text: str) -> list[str]:
+    """'VP8*, 3Y0J  ft8' -> ['VP8*', '3Y0J', 'FT8'] (commas or spaces)."""
+    return [w for w in re.split(r"[\s,;]+", (text or "").strip().upper()) if w]
+
+
+def order(triggers: list[Trigger]) -> list[Trigger]:
+    """Watch, Voice, user alerts (kept in their order), Challenge, FFMA, VUCC,
+    then anything else."""
+    by_id = {t.id: t for t in triggers}
+    top = [by_id[i] for i in TOP if i in by_id]
+    bottom = [by_id[i] for i in BOTTOM if i in by_id]
+    users = [t for t in triggers if is_user(t)]
+    rest = [t for t in triggers if t.id not in TOP + BOTTOM and not is_user(t)]
+    return top + users + bottom + rest
+
+
+def user_forms(triggers: list[Trigger]) -> list[AlertForm]:
+    return [AlertForm.from_trigger(t) for t in triggers if is_user(t)]
+
+
+def with_user_alerts(triggers: list[Trigger], forms: list[AlertForm]) -> list[Trigger]:
+    """Replace the user alerts with `forms` (in that order), keeping the built-ins."""
+    built_in = [t for t in triggers if not is_user(t)]
+    new = []
+    for f in forms:
+        t = f.to_trigger()
+        f.id = t.id
+        new.append(t)
+    return order(built_in + new)
+
+
+def validate(form: AlertForm) -> list[str]:
+    """Form problems, plus anything the engine itself rejects."""
+    problems = form.problems()
+    if not problems:
+        try:
+            form.to_trigger()  # Trigger compiles its conditions when made
+        except TriggerError as e:
+            problems.append(str(e))
+    return problems
