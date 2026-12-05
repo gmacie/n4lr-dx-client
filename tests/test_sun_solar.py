@@ -27,7 +27,8 @@ def test_em50_december_times():
 
 @pytest.mark.parametrize(
     "hh,mm,starts",
-    [(4, 0, "Sunrise in"), (12, 0, "Sunset in"), (20, 8, "Sunset +")],
+    [(4, 0, "Sunrise in"), (9, 0, "Sunrise +"), (15, 0, "Sunset in"), (20, 8, "Sunset +"),
+     (22, 0, "Sunset +"), (2, 0, "Sunrise in")],
 )
 def test_countdown_text(hh, mm, starts):
     _, note = countdown("EM50", datetime(2026, 12, 1, hh, mm, tzinfo=CST))
@@ -54,7 +55,7 @@ FEED = """<?xml version="1.0" encoding="utf-8"?>
 def test_parse_feed():
     s = solar.parse(FEED)
     assert (s.sfi, s.a, s.k, s.sunspots) == ("108", "3", "1", "94")
-    assert s.line() == "SFI:108 SN:94 A:3 K:1"
+    assert s.line() == "SFI:108 A:3 K:1"
     assert s.updated == "02 Dec 2026 0130 GMT"
 
 
@@ -96,3 +97,14 @@ def test_bearing_basics():
     assert bearing_distance(0, 0, 10, 0)[0] == pytest.approx(0)  # due north
     assert bearing_distance(0, 0, 0, 10)[0] == pytest.approx(90)
     assert bearing_distance(10, 10, 10, 10)[1] == 0
+
+
+def test_countdown_is_to_the_nearest_event():
+    t = sun_times("EM50", date(2026, 12, 1), CST)
+    _, note = countdown("EM50", t.sunrise + timedelta(hours=2, minutes=5))
+    assert note == "Sunrise +2h 05m"  # morning: still counting from sunrise
+    _, note = countdown("EM50", t.sunset - timedelta(hours=2))
+    assert note == "Sunset in 2h 00m"
+    mid = t.sunset + (sun_times("EM50", date(2026, 12, 2), CST).sunrise - t.sunset) * 0.6
+    _, note = countdown("EM50", mid)
+    assert note.startswith("Sunrise in")  # late night: next sunrise is nearer

@@ -13,7 +13,7 @@ def sp(call, freq, spotter="W3LPL-#", comment="", **kw):
 
 
 def test_round_trip_keeps_every_field():
-    f = A.AlertForm(name="VP8 on CW", calls=["VP8*"], entities=[240], dx_cont=["SA"], spotter_cont=["NA"],
+    f = A.AlertForm(name="VP8 on CW", calls=["VP8*"], not_calls=["D2UY"], not_prefixes=["EA8", "CT3"], entities=[240], dx_cont=["SA"], spotter_cont=["NA"],
                     bands=["20m", "17m"], modes=["CW", "Other digital"], needs=["new_band_dxcc"], source="rbn",
                     comment_words=["UP", "QSX"], color=A.PALETTE["Teal"], bold=True, show_always=False,
                     voice=True, voice_text="{call} {band}", repeat_min=5)
@@ -72,3 +72,28 @@ def test_with_user_alerts_replaces_and_reorders():
 
 def test_split_words():
     assert A.split_words(" vp8*, 3y0j  ft8;") == ["VP8*", "3Y0J", "FT8"]
+
+
+def test_africa_on_6m_example():
+    """Gordy's HamAlert trigger: 6m, DX in Africa, spotter in NA, not D2UY,
+    not 5H / CN / CT3 / EA8 (already worked)."""
+    f = A.AlertForm(name="AF on 6", bands=["6m"], dx_cont=["AF"], spotter_cont=["NA"],
+                    not_calls=["D2UY"], not_prefixes=["5H", "CN", "CT3", "EA8"])
+    assert A.validate(f) == []
+    t = f.to_trigger()
+
+    def spot(call, cont="AF", sp_cont="NA", f=50313):
+        return sp(call, f, dx_cont=cont, spotter_cont=sp_cont)
+
+    assert t.matches(spot("ZS6WN"))
+    assert t.matches(spot("D2AB"))
+    for c in ("D2UY", "D2UY/P", "EA8/D2UY", "EA8ABC", "CN8KD", "5H3EE", "CT3MD", "DL1ABC/EA8"):
+        assert not t.matches(spot(c)), c
+    assert not t.matches(spot("ZS6WN", sp_cont="EU"))
+    assert not t.matches(spot("ZS6WN", f=28074))
+    assert "not D2UY" in f.summary() and "not 5H CN CT3 EA8" in f.summary()
+
+
+def test_exclusions_alone_are_not_enough():
+    assert A.validate(A.AlertForm(not_calls=["D2UY"]))  # would match nearly every spot
+    assert A.validate(A.AlertForm(not_prefixes=["EA-8"]))

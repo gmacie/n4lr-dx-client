@@ -24,7 +24,7 @@ class Solar:
     updated: str  # as N0NBH reports it, e.g. "01 Dec 2026 2130 GMT"
 
     def line(self) -> str:
-        return f"SFI:{self.sfi} SN:{self.sunspots} A:{self.a} K:{self.k}"
+        return f"SFI:{self.sfi} A:{self.a} K:{self.k}"
 
 
 def parse(xml_text: str) -> Solar:

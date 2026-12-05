@@ -17,6 +17,7 @@ from typing import Callable
 import flet as ft
 
 from app import alerts as A
+from app import entity_search as ES
 from app.controller import Controller
 
 CARD = ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE)
@@ -48,10 +49,13 @@ class CheckGroup:
 
 class AlertsTab:
     def __init__(self, ctl: Controller, on_changed: Callable[[], None],
-                 entity_options: list[tuple[int, str]], speaker=None):
-        """entity_options: [(dxcc code, "VP8 Falkland Is."), ...] for the picker."""
+                 entity_items: list[ES.EntityItem], speaker=None,
+                 call_lookup: Callable[[str], int | None] | None = None):
+        """entity_items: the DXCC entities for the search box; call_lookup turns a
+        full callsign into its DXCC code (from CTY.DAT)."""
         self.ctl, self.on_changed, self.speaker = ctl, on_changed, speaker
-        self.entity_label = dict(entity_options)
+        self.entity_items, self.call_lookup = entity_items, call_lookup
+        self.entity_label = {i.code: i.label for i in entity_items}
         self.forms: list[A.AlertForm] = A.user_forms(list(ctl.triggers))
         self.selected: int | None = None  # index into self.forms; None = nothing open
         self.editing: A.AlertForm | None = None
@@ -72,10 +76,20 @@ class AlertsTab:
         self.f_enabled = ft.Switch(label="On", value=True)
         self.f_calls = ft.TextField(label="DX calls", hint_text="VP8*, 3Y0J, *ABC  (blank = any call)",
                                     width=420, dense=True, capitalization=ft.TextCapitalization.CHARACTERS)
-        self.f_entity = ft.Dropdown(label="Add a DXCC entity", width=420, enable_filter=True, editable=True,
-                                    options=[ft.DropdownOption(key=str(c), text=t) for c, t in entity_options],
-                                    on_select=self._add_entity, menu_height=320)
-        self.entity_chips = ft.Row(spacing=6, scroll=ft.ScrollMode.AUTO)
+        self.f_not_calls = ft.TextField(label="Not these calls", hint_text="D2UY  (also hides D2UY/P, EA8/D2UY)",
+                                        width=420, dense=True, capitalization=ft.TextCapitalization.CHARACTERS)
+        self.f_not_prefixes = ft.TextField(label="Not these prefixes", hint_text="5H, CN, CT3, EA8",
+                                           width=420, dense=True, capitalization=ft.TextCapitalization.CHARACTERS)
+        self.f_entity = ft.TextField(label="DXCC entities", width=420, dense=True,
+                                     hint_text="Type a prefix or country: VP8, Falk, 5H, VE3...",
+                                     prefix_icon=ft.Icons.SEARCH, on_change=self._entity_search,
+                                     on_submit=self._entity_first)
+        self.entity_count = ft.Text("", size=14, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_200)
+        self.entity_results = ft.Column(spacing=0)
+        self.entity_box = ft.Container(self.entity_results, width=420, visible=False, border_radius=6,
+                                       border=ft.Border.all(1, DIVIDER),
+                                       bgcolor=ft.Colors.with_opacity(0.05, ft.Colors.ON_SURFACE))
+        self.entity_chips = ft.Row(spacing=6, run_spacing=6, wrap=True, width=900)  # width lets it wrap
         self.g_dx_cont = CheckGroup(A.CONTINENTS)
         self.g_bands = CheckGroup(A.BANDS)
         self.g_modes = CheckGroup(list(A.MODE_CHOICES))
@@ -104,16 +118,20 @@ class AlertsTab:
                     "choice matches; nothing ticked means any.", size=12, color=HINT),
             _section("DX station"),
             self.f_calls,
-            ft.Row([self.f_entity], spacing=10),
+            ft.Row([self.f_entity, self.entity_count], spacing=14,
+                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            self.entity_box,
             self.entity_chips,
+            ft.Row([self.f_not_calls, self.f_not_prefixes], spacing=12, wrap=False),
+            _section("Continents"),
             ft.Text("DX continent", size=12, color=HINT), self.g_dx_cont.control,
+            ft.Text("Spotter continent (where it was heard)", size=12, color=HINT), self.g_sp_cont.control,
             _section("Band and mode"),
             self.g_bands.control,
             self.g_modes.control,
             _section("Needed for me (from your LoTW log)"),
             self.g_needs.control,
             _section("Spot"),
-            ft.Text("Spotted from (spotter's continent)", size=12, color=HINT), self.g_sp_cont.control,
             self.f_source,
             self.f_words,
             _section("When it matches"),
@@ -132,7 +150,7 @@ class AlertsTab:
             ft.Text("No alert selected", size=16, weight=ft.FontWeight.BOLD),
             ft.Text("Click an alert on the left to change it, or New alert to make one.\n\n"
                     "Examples: VP8* on any band; new band DXCC on 160m CW spotted from NA; "
-                    "any 6m spot from SA or AF; comment contains QSX.", color=HINT)], spacing=10)
+                    "6m, DX in Africa, spotter in NA, not D2UY, not prefixes 5H CN CT3 EA8; comment contains QSX.", color=HINT)], spacing=10)
         self.right = ft.Container(self.placeholder, bgcolor=CARD, border_radius=10, padding=16, expand=True)
 
         self.control = ft.Row([left, self.right], spacing=12, expand=True,
@@ -194,6 +212,8 @@ class AlertsTab:
         self._draw_swatches()
 
     def _draw_entities(self) -> None:
+        n = len(self.entities)
+        self.entity_count.value = f"{n} selected" if n else ""
         self.entity_chips.controls = [
             ft.Container(ft.Row([ft.Text(self.entity_label.get(c, str(c)), size=12),
                                  ft.IconButton(icon=ft.Icons.CLOSE, icon_size=14, tooltip="Remove",
@@ -203,26 +223,57 @@ class AlertsTab:
                          bgcolor=ft.Colors.with_opacity(0.15, ft.Colors.ON_SURFACE))
             for c in self.entities]
 
-    def _add_entity(self, e) -> None:
-        try:
-            code = int(e.control.value)
-        except (TypeError, ValueError):
+    def _entity_search(self, e=None) -> None:
+        """Show the matches, each with a tick box; ticking adds or removes it
+        and leaves the list open so several can be picked."""
+        found = ES.search(self.entity_items, self.f_entity.value or "", limit=10, lookup=self.call_lookup)
+        q = (self.f_entity.value or "").strip()
+        if not q:
+            self.entity_box.visible = False
             return
-        if code not in self.entities:
+        if not found:
+            self.entity_results.controls = [ft.Container(ft.Text("No entity matches", color=ft.Colors.GREY_500,
+                                                                 size=12), padding=10)]
+        else:
+            self.entity_results.controls = [
+                ft.Checkbox(label=it.label, value=it.code in self.entities,
+                            on_change=lambda ev, c=it.code: self._tick_entity(c, ev.control.value))
+                for it in found]
+        self.entity_box.visible = True
+
+    async def _entity_first(self, e) -> None:
+        """Enter adds the top match and clears the box, ready for the next one."""
+        found = ES.search(self.entity_items, self.f_entity.value or "", limit=1, lookup=self.call_lookup)
+        if found and found[0].code not in self.entities:
+            self.entities.append(found[0].code)
+            self._draw_entities()
+        self.f_entity.value = ""
+        self.entity_box.visible = False
+        self.control.update()
+        await self.f_entity.focus()
+
+    def _tick_entity(self, code: int, on) -> None:
+        if on and code not in self.entities:
             self.entities.append(code)
-        self.f_entity.value = None
+        elif not on:
+            self.entities = [c for c in self.entities if c != code]
         self._draw_entities()
 
     def _remove_entity(self, code: int) -> None:
         self.entities = [c for c in self.entities if c != code]
         self._draw_entities()
+        if self.entity_box.visible:
+            self._entity_search()  # untick it in the open list too
 
     def _load(self, f: A.AlertForm) -> None:
         self.editing = f
         self.f_name.value, self.f_enabled.value = f.name, f.enabled
         self.f_calls.value = ", ".join(f.calls)
+        self.f_not_calls.value = ", ".join(f.not_calls)
+        self.f_not_prefixes.value = ", ".join(f.not_prefixes)
         self.entities = list(f.entities)
         self._draw_entities()
+        self.f_entity.value, self.entity_box.visible = "", False
         self.g_dx_cont.set(f.dx_cont)
         self.g_bands.set(f.bands)
         self.g_modes.set(f.modes)
@@ -247,6 +298,7 @@ class AlertsTab:
             id=self.editing.id if self.editing else "",
             name=(self.f_name.value or "").strip(), enabled=bool(self.f_enabled.value),
             calls=A.split_words(self.f_calls.value), entities=list(self.entities),
+            not_calls=A.split_words(self.f_not_calls.value), not_prefixes=A.split_words(self.f_not_prefixes.value),
             dx_cont=self.g_dx_cont.get(), spotter_cont=self.g_sp_cont.get(), bands=self.g_bands.get(),
             modes=self.g_modes.get(), needs=self.g_needs.get(), source=self.f_source.value or "any",
             comment_words=A.split_words(self.f_words.value), color=self.color,

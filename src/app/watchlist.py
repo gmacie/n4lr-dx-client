@@ -79,19 +79,23 @@ def set_band(entries: list[dict], call: str, band: str, on: bool) -> list[dict]:
 
 
 def unified(watch: Trigger, voice: Trigger) -> list[dict]:
-    """[{"call", "bands", "voice"}] from both triggers, sorted by call.
-    A call found in both (old files) counts as voice."""
+    """[{"call", "bands", "voice"}] sorted by call. Every watched call is in
+    the Watch trigger (it gives the red highlight); the Voice trigger holds
+    the ones to speak. A call only in Voice (files from before 0.8.1) is
+    still listed, with voice on."""
     out = {e["call"]: {**e, "voice": False} for e in entries_of(watch)}
     for e in entries_of(voice):
-        out[e["call"]] = {**e, "voice": True}
+        if e["call"] in out:
+            out[e["call"]]["voice"] = True
+        else:
+            out[e["call"]] = {**e, "voice": True}
     return [out[c] for c in sorted(out)]
 
 
 def split(entries: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Back into (watch entries, voice entries)."""
+    """Back into (watch entries = every call, voice entries = the spoken ones)."""
     strip = lambda e: {"call": e["call"], "bands": e.get("bands") or []}  # noqa: E731
-    return ([strip(e) for e in entries if not e.get("voice")],
-            [strip(e) for e in entries if e.get("voice")])
+    return ([strip(e) for e in entries], [strip(e) for e in entries if e.get("voice")])
 
 
 def add_entry(entries: list[dict], call: str, bands: list[str], voice: bool) -> list[dict]:

@@ -57,9 +57,12 @@ _RANGE = "range"  # [[lo, hi], ...]
 _REGEX = "regex"  # case-insensitive search in text
 _TAGS = "tags"  # spot value is a set
 _WATCH = "watch"  # list of {"call": pattern, "bands": [...]}: call AND (no bands = all bands)
+_PREFIX = "prefix"  # call starts with: EA8 matches EA8ABC, EA8/DL1ABC and DL1ABC/EA8
 
 FIELDS: dict[str, str] = {
     "dx_call": _PATTERN,
+    "dx_prefix": _PREFIX,
+    "dx_base_call": _PATTERN,  # the call without /P, EA8/ etc.
     "spotter": _PATTERN,
     "dx_grid": _PATTERN,
     "band": _LOWER_SET,
@@ -83,7 +86,21 @@ FIELDS: dict[str, str] = {
 }
 
 # Fields that make sense in a cooldown key (single, hashable values).
-_KEYABLE = {f for f, k in FIELDS.items() if k not in (_REGEX, _TAGS, _RANGE, _WATCH)}
+_KEYABLE = {f for f, k in FIELDS.items() if k not in (_REGEX, _TAGS, _RANGE, _WATCH, _PREFIX)}
+_SUFFIXES = {"P", "M", "MM", "AM", "QRP", "A", "B", "LH"}
+
+
+def base_call(call: str) -> str:
+    """DL1ABC/P -> DL1ABC, EA8/DL1ABC -> DL1ABC: the longest part."""
+    parts = [p for p in (call or "").upper().split("/") if p]
+    return max(parts, key=len) if parts else ""
+
+
+# fields that test something derived from the spot
+_ATTR: dict[str, Callable[[Spot], Any]] = {
+    "dx_prefix": lambda s: s.dx_call,
+    "dx_base_call": lambda s: base_call(s.dx_call) if s.dx_call else None,
+}
 DEFAULT_COOLDOWN_KEY = ("dx_call", "band", "mode")
 
 
@@ -107,6 +124,19 @@ def _build_tester(fname: str, kind: str, values: list[Any]) -> Callable[[Any], b
         except (TypeError, ValueError):
             raise TriggerError(f"{fname}: values must be whole numbers, got {values!r}")
         return lambda v: v in s
+
+    if kind == _PREFIX:
+        pre = tuple(str(p).strip().upper() for p in values if str(p).strip())
+        if len(pre) != len(values):
+            raise TriggerError(f"{fname}: empty prefix in {values!r}")
+
+        def starts(v: str) -> bool:
+            v = v.upper()
+            if v.startswith(pre):
+                return True
+            # EA8/DL1ABC is caught above; DL1ABC/EA8 here (but not by /P, /M ...)
+            return "/" in v and any(p.startswith(pre) for p in v.split("/")[1:] if p not in _SUFFIXES)
+        return starts
 
     if kind == _PATTERN:
         parts = []
@@ -210,7 +240,7 @@ def _compile_condition(fname: str, spec: Any) -> Predicate | None:
     has_any = any_t is not None
 
     def pred(spot: Spot) -> bool:
-        v = getattr(spot, fname)
+        v = _ATTR[fname](spot) if fname in _ATTR else getattr(spot, fname)
         if v is None:
             return not has_any
         if any_t is not None and not any_t(v):

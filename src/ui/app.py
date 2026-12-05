@@ -16,7 +16,7 @@ from services import clusters, cty_update, solar, speech, wwv
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
-from app import alerts
+from app import alerts, entity_search
 from app.starter_triggers import apply_switches
 from engine import default_list
 
@@ -29,7 +29,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.8.0"
+APP_VERSION = "0.8.1"
 REFRESH_S = 0.5
 
 
@@ -59,7 +59,7 @@ async def main(page: ft.Page):
     sun_box = ft.Row([ft.Icon(ft.Icons.WB_SUNNY, color=ft.Colors.AMBER, size=20), sunrise_t,
                       ft.Icon(ft.Icons.NIGHTLIGHT_ROUND, color=ft.Colors.INDIGO_200, size=20), sunset_t,
                       sun_note], spacing=6, visible=False)
-    solar_t = ft.Text("SFI:— SN:— A:— K:—", color=ft.Colors.ORANGE_400, weight=ft.FontWeight.BOLD)
+    solar_t = ft.Text("SFI:— A:— K:—", color=ft.Colors.ORANGE_400, weight=ft.FontWeight.BOLD)
 
     def update_sun() -> None:
         home_grid = rt.settings.home_grid()
@@ -127,18 +127,18 @@ async def main(page: ft.Page):
     speaker = speech.Speaker()
     watch_tab = WatchTab(ctl, watch_changed, speaker)
 
-    def entity_options() -> list[tuple[int, str]]:
-        opts = []
-        for ent in default_list().current():
-            pfx = (rt.cty.prefix_for(ent.code) if rt.cty else None) or ent.prefix.split(",")[0].split("-")[0]
-            opts.append((ent.code, f"{pfx} {ent.name}"))
-        return sorted(opts, key=lambda o: o[1])
+    def call_dxcc(call: str):
+        hit = rt.cty.lookup(call) if rt.cty else None
+        return hit.dxcc if hit else None
+
+    entity_items = entity_search.build(default_list().current(),
+                                       (lambda c: rt.cty.prefix_for(c)) if rt.cty else (lambda c: None))
 
     def alerts_changed() -> None:
         rt.save_triggers(ctl.triggers)
         live.rebuild_chips()
 
-    alerts_tab = AlertsTab(ctl, alerts_changed, entity_options(), speaker)
+    alerts_tab = AlertsTab(ctl, alerts_changed, entity_items, speaker, call_lookup=call_dxcc)
     wwv_log = wwv.WwvLog()
     wwv_tab = WwvTab(wwv_log, send_command)
 

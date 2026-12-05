@@ -3,9 +3,8 @@ Voice tick.
 
 Calls (wildcards * and ? allowed) with All or chosen bands, then a table
 with a check box per band, a Voice check box and a delete button.
-Without Voice a call highlights red (the Watch trigger); with Voice it
-highlights purple and is spoken (the Voice trigger). Edits are applied
-and saved at once.
+Every call highlights red (the Watch trigger); with Voice ticked it is
+also spoken (the Voice trigger). Edits are applied and saved at once.
 """
 
 from __future__ import annotations
@@ -20,14 +19,13 @@ from app.controller import Controller
 
 CARD = ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE)
 DIVIDER = ft.Colors.with_opacity(0.12, ft.Colors.ON_SURFACE)
-MARK_W, CALL_W, BAND_W, VOICE_W, DEL_W = 22, 140, 52, 64, 40
+CALL_W, BAND_W, VOICE_W, DEL_W = 140, 52, 64, 40
 
 
 class WatchTab:
     def __init__(self, ctl: Controller, on_changed: Callable[[], None], speaker=None):
         self.ctl, self.on_changed, self.speaker = ctl, on_changed, speaker
         self._lock = threading.Lock()  # clicks can arrive on several threads at once
-        self._marks: dict[str, ft.Container] = {}
         # the Add row's choices, kept from their own change events
         self._add_voice = False
         self._add_bands: set[str] = set()
@@ -42,12 +40,8 @@ class WatchTab:
         self.count = ft.Text("", size=12, color=ft.Colors.GREY_400)
         self.rows = ft.Column(spacing=0)
 
-        def legend(trigger_id, text):
-            return ft.Row([ft.Container(width=12, height=12, bgcolor=self._color(trigger_id), border_radius=3),
-                           ft.Text(text, size=12, color=ft.Colors.GREY_400)], spacing=6, tight=True)
-
         header = ft.Row(
-            [ft.Container(width=MARK_W), ft.Container(ft.Text("Call", weight=ft.FontWeight.BOLD), width=CALL_W)]
+            [ft.Container(ft.Text("Call", weight=ft.FontWeight.BOLD), width=CALL_W)]
             + [ft.Container(ft.Text(b, weight=ft.FontWeight.BOLD, size=12), width=BAND_W,
                             alignment=ft.Alignment.CENTER) for b in W.BANDS]
             + [ft.Container(ft.Text("Voice", weight=ft.FontWeight.BOLD, size=12), width=VOICE_W,
@@ -56,9 +50,8 @@ class WatchTab:
         self.control = ft.Column([ft.Container(ft.Column([
             ft.Row([ft.Text("Watch list", size=18, weight=ft.FontWeight.BOLD), self.count],
                    vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=10),
-            ft.Row([ft.Text("Spots of these calls are highlighted and always shown, whatever the band filter "
-                            "on Live Spots.", size=12, color=ft.Colors.GREY_400),
-                    legend("watch", "watch"), legend("voice", "watch + voice (spoken)")], spacing=16),
+            ft.Text("Spots of these calls are highlighted red and always shown, whatever the band filter "
+                    "on Live Spots. Tick Voice to have them spoken too.", size=12, color=ft.Colors.GREY_400),
             ft.Row([self.f_call, self.f_voice,
                     ft.Button(content=ft.Text("Add"), icon=ft.Icons.ADD, on_click=self._add),
                     ft.Container(expand=True),
@@ -78,9 +71,6 @@ class WatchTab:
 
     def _trigger(self, tid: str):
         return next(t for t in self.ctl.triggers if t.id == tid)
-
-    def _color(self, tid: str):
-        return Controller.trigger_color(self._trigger(tid)) or ft.Colors.GREY_600
 
     def _entries(self) -> list[dict]:
         return W.unified(self._trigger("watch"), self._trigger("voice"))
@@ -102,10 +92,6 @@ class WatchTab:
         clicked already shows the right state; only the colour marker and
         the count change."""
         self._store(entries)
-        for e in entries:
-            mark = self._marks.get(e["call"])
-            if mark is not None:
-                mark.bgcolor = self._color("voice" if e["voice"] else "watch")
         self._update_count(entries)
         self.on_changed()
 
@@ -118,7 +104,6 @@ class WatchTab:
     def rebuild(self) -> None:
         entries = self._entries()
         self._update_count(entries)
-        self._marks = {}
         if not entries:
             self.rows.controls = [ft.Container(ft.Text("No calls yet", color=ft.Colors.GREY_500),
                                                padding=ft.Padding(10, 8, 10, 8))]
@@ -126,11 +111,7 @@ class WatchTab:
         rows = []
         for e in entries:
             on = set(e["bands"]) if e["bands"] else set(W.BANDS)
-            mark = self._color("voice" if e["voice"] else "watch")
-            square = ft.Container(width=12, height=12, bgcolor=mark, border_radius=3)
-            self._marks[e["call"]] = square
-            cells = [ft.Container(ft.Row([square], tight=True), width=MARK_W),  # Row: keeps it a square
-                     ft.Container(ft.Text(e["call"], weight=ft.FontWeight.BOLD), width=CALL_W)]
+            cells = [ft.Container(ft.Text(e["call"], weight=ft.FontWeight.BOLD), width=CALL_W)]
             for b in W.BANDS:
                 cells.append(ft.Container(
                     ft.Checkbox(value=b in on, on_change=lambda ev, c=e["call"], band=b: self._toggle(c, band, ev)),

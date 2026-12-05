@@ -12,6 +12,7 @@ from typing import Callable
 
 import flet as ft
 
+from app import sorting
 from app.controller import ALL_BANDS, Controller, SpotRow
 
 GREEN = ft.Colors.GREEN
@@ -69,6 +70,12 @@ class LiveSpots:
         self.on_command = on_command  # remembers a sent command, returns the new history
         self.columns: list[Column] = []
         self.distance_unit = distance_unit
+        # click-to-sort: None = newest first (with fresh highlights pinned on top)
+        self.sort_key: str | None = None
+        self.sort_desc = False
+        # spot key -> (look, row control). A row is only rebuilt when its look
+        # changes, so a click on its delete button isn't lost to a redraw.
+        self._rows: dict[int, tuple[tuple, ft.Control]] = {}
         self.send_command = send_command
         self.on_triggers_changed = on_triggers_changed
 
@@ -131,12 +138,35 @@ class LiveSpots:
             self.distance_unit = distance_unit
         wanted = set(keys)
         self.columns = [c for c in COLUMNS if c.key in wanted] or [BY_KEY["dx_call"]]
+        if self.sort_key not in {c.key for c in self.columns}:
+            self.sort_key = None
+        self._draw_header()
+        self.ctl.dirty = True
+
+    def _draw_header(self) -> None:
         heads = []
         for c in self.columns:
             title = self.distance_unit if c.key == "dist" else c.header
-            heads.append(self._cell(ft.Text(title, weight=ft.FontWeight.BOLD, tooltip=c.label), c.width))
+            parts = [ft.Text(title, weight=ft.FontWeight.BOLD,
+                             color=ft.Colors.BLUE_200 if c.key == self.sort_key else None)]
+            if c.key == self.sort_key:
+                parts.append(ft.Icon(ft.Icons.ARROW_DROP_DOWN if self.sort_desc else ft.Icons.ARROW_DROP_UP,
+                                     size=18, color=ft.Colors.BLUE_200))
+            head = ft.Container(ft.Row(parts, spacing=0, tight=True), on_click=lambda e, k=c.key: self._sort_click(k),
+                                tooltip="Click to sort")
+            heads.append(self._cell(head, c.width))
         self.header_row.controls = heads + [self._cell(ft.Text(""), DELETE_W)]
+
+    # ------------------------------------------------------------ sorting
+
+    def _sort_click(self, key: str) -> None:
+        self.sort_key, self.sort_desc = sorting.next_state(self.sort_key, self.sort_desc, key)
+        self._draw_header()
         self.ctl.dirty = True
+        self.refresh()
+
+    def sorted_rows(self, rows: list[SpotRow]) -> list[SpotRow]:
+        return sorting.sort_rows(rows, self.sort_key, self.sort_desc, self._value)
 
     def _value(self, key: str, r: SpotRow) -> str:
         s = r.spot
@@ -219,7 +249,17 @@ class LiveSpots:
         if not self.ctl.dirty:
             return False
         self.ctl.dirty = False
-        self.list.controls = [self._row(r) for r in self.ctl.visible_rows()]
+        rows = self.sorted_rows(self.ctl.visible_rows())
+        layout = (tuple(c.key for c in self.columns), self.distance_unit)
+        cache, controls = {}, []
+        for r in rows:
+            look = (layout, r.color, r.text_color, r.bold, r.lotw, r.hits, r.prefix, r.country, r.deg, r.km)
+            old = self._rows.get(r.key)
+            ctrl = old[1] if old and old[0] == look else self._row(r)
+            cache[r.key] = (look, ctrl)
+            controls.append(ctrl)
+        self._rows = cache
+        self.list.controls = controls
         return True
 
     # ------------------------------------------------------------ chips
@@ -232,9 +272,9 @@ class LiveSpots:
                 "vucc": "Needed 6m grid (VUCC)"}
         self.chips.controls = []
         for trig in self.ctl.triggers:
-            if not trig.enabled:
+            color = Controller.trigger_color(trig)
+            if not trig.enabled or not color:  # Voice only speaks: no colour, no label
                 continue
-            color = Controller.trigger_color(trig) or ft.Colors.GREY_600
             self.chips.controls.append(ft.Container(
                 ft.Text(trig.name, size=12, weight=ft.FontWeight.BOLD,
                         color="#000000" if _light(color) else "#FFFFFF"),

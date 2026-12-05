@@ -101,8 +101,9 @@ def test_unified_list_and_split():
     u = W.set_band(u, "W5UE", "6m", False)
     assert u[2]["voice"] is True  # band change keeps the voice tick
     w, v = W.split(u)
-    assert [e["call"] for e in w] == ["3W9A"] and [e["call"] for e in v] == ["RI1FJL", "W5UE"]
-    assert "6m" not in v[1]["bands"]
+    assert [e["call"] for e in w] == ["3W9A", "RI1FJL", "W5UE"]  # every call is watched
+    assert [e["call"] for e in v] == ["RI1FJL", "W5UE"]  # these are spoken too
+    assert "6m" not in v[1]["bands"] and "6m" not in w[2]["bands"]
 
 
 def test_call_in_both_old_lists_counts_as_voice():
@@ -110,14 +111,28 @@ def test_call_in_both_old_lists_counts_as_voice():
     assert W.unified(watch(ts), voice(ts)) == [{"call": "RI1FJL", "bands": [], "voice": True}]
 
 
-def test_voice_tick_moves_call_between_colours():
+def test_voice_tick_adds_speech_but_keeps_the_red_highlight():
     ctl = Controller(starter_triggers(watch=["W5UE"]))
     ctl.on_spot(sp("W5UE", 14025))
-    assert ctl.visible_rows()[0].hits[0] == "watch"
+    assert ctl.visible_rows()[0].hits == ("watch",)
     u = W.set_voice(W.unified(watch(ctl.triggers), voice(ctl.triggers)), "W5UE", True)
     w_e, v_e = W.split(u)
     ctl.replace_trigger(W.with_entries(watch(ctl.triggers), w_e))
     ctl.replace_trigger(W.with_entries(voice(ctl.triggers), v_e))
     r = ctl.visible_rows()[0]
-    assert r.hits == ("voice",) and r.color == "#AB47BC"  # purple now
-    assert watch(ctl.triggers).conditions["watch_list"] == {"any": []}
+    assert r.hits == ("watch", "voice") and r.color == "#EF5350"  # still red
+    assert Controller.trigger_color(voice(ctl.triggers)) is None  # voice has no colour
+
+
+def test_old_purple_voice_files_are_converted():
+    from app.starter_triggers import apply_switches
+    from engine import Trigger
+    old_voice = Trigger(id="voice", name="Voice", conditions={"watch_list": {"any": [{"call": "RI1FJL"}]}},
+                        actions=[{"type": "highlight", "color": "#AB47BC"}, {"type": "show_always"},
+                                 {"type": "voice", "text": "{call} on {band}"}], cooldown_min=10)
+    ts = [t if t.id != "voice" else old_voice for t in starter_triggers(watch=["3W9A"])]
+    out = {t.id: t for t in apply_switches(ts, False, False)}
+    assert out["voice"].actions == [{"type": "voice", "text": "{call} on {band}"}]
+    assert [e["call"] for e in out["watch"].conditions["watch_list"]["any"]] == ["3W9A", "RI1FJL"]
+    assert [(e["call"], e["voice"]) for e in W.unified(out["watch"], out["voice"])] == \
+        [("3W9A", False), ("RI1FJL", True)]

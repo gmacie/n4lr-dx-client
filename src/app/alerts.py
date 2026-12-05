@@ -65,6 +65,8 @@ class AlertForm:
     name: str = "New alert"
     enabled: bool = True
     calls: list[str] = field(default_factory=list)  # wildcards: VP8*, 3Y0?
+    not_calls: list[str] = field(default_factory=list)  # D2UY also hides D2UY/P, EA8/D2UY
+    not_prefixes: list[str] = field(default_factory=list)  # 5H, CN, CT3, EA8
     entities: list[int] = field(default_factory=list)  # ARRL DXCC codes
     dx_cont: list[str] = field(default_factory=list)
     spotter_cont: list[str] = field(default_factory=list)
@@ -93,9 +95,12 @@ class AlertForm:
             out.append("Give the alert a name")
         if not self.has_condition():
             out.append("Choose at least one condition (otherwise every spot would match)")
-        for c in self.calls:
+        for c in self.calls + self.not_calls:
             if not re.fullmatch(r"[A-Z0-9/*?]+", c):
                 out.append(f"'{c}' isn't a callsign or pattern (letters, digits, / * ?)")
+        for p in self.not_prefixes:
+            if not re.fullmatch(r"[A-Z0-9]+", p):
+                out.append(f"'{p}' isn't a prefix (letters and digits, e.g. EA8)")
         if self.voice and not self.voice_text.strip():
             out.append("Enter what to say, e.g. {call} on {band}")
         if self.repeat_min < 0:
@@ -108,6 +113,10 @@ class AlertForm:
         cond: dict = {}
         if self.calls:
             cond["dx_call"] = {"any": list(self.calls)}
+        if self.not_calls:
+            cond["dx_base_call"] = {"none": list(self.not_calls)}
+        if self.not_prefixes:
+            cond["dx_prefix"] = {"none": list(self.not_prefixes)}
         if self.entities:
             cond["dx_dxcc"] = {"any": list(self.entities)}
         if self.dx_cont:
@@ -138,6 +147,7 @@ class AlertForm:
     def from_trigger(cls, t: Trigger) -> "AlertForm":
         c = t.conditions
         anyof = lambda k: list((c.get(k) or {}).get("any") or [])  # noqa: E731
+        noneof = lambda k: list((c.get(k) or {}).get("none") or [])  # noqa: E731
         spot_modes = set(anyof("mode"))
         modes = [k for k, ms in MODE_CHOICES.items() if spot_modes & set(ms)]
         words = []
@@ -149,6 +159,8 @@ class AlertForm:
         return cls(
             id=t.id, name=t.name, enabled=t.enabled,
             calls=[str(x).upper() for x in anyof("dx_call")],
+            not_calls=[str(x).upper() for x in noneof("dx_base_call")],
+            not_prefixes=[str(x).upper() for x in noneof("dx_prefix")],
             entities=[int(x) for x in anyof("dx_dxcc")],
             dx_cont=[str(x).upper() for x in anyof("dx_cont")],
             spotter_cont=[str(x).upper() for x in anyof("spotter_cont")],
@@ -177,6 +189,10 @@ class AlertForm:
             parts.append(", ".join(names) + (f" +{len(self.entities) - 4}" if len(self.entities) > 4 else ""))
         if self.dx_cont:
             parts.append("DX in " + "/".join(self.dx_cont))
+        if self.not_calls:
+            parts.append("not " + " ".join(self.not_calls))
+        if self.not_prefixes:
+            parts.append("not " + " ".join(self.not_prefixes))
         if self.spotter_cont:
             parts.append("spotted in " + "/".join(self.spotter_cont))
         if self.bands:
