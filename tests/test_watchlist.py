@@ -136,3 +136,23 @@ def test_old_purple_voice_files_are_converted():
     assert [e["call"] for e in out["watch"].conditions["watch_list"]["any"]] == ["3W9A", "RI1FJL"]
     assert [(e["call"], e["voice"]) for e in W.unified(out["watch"], out["voice"])] == \
         [("3W9A", False), ("RI1FJL", True)]
+
+
+def test_old_dx_call_format_from_early_betas_does_not_match_everything():
+    """0.4-0.6 saved an empty Watch / Voice as dx_call: {any: []}, switched off.
+    Switched on by 0.7.3+, that matched every spot (all red, every spot spoken)."""
+    from app.starter_triggers import apply_switches
+    from engine import Trigger
+    old = [Trigger(id="watch", name="Watch", enabled=False, conditions={"dx_call": {"any": []}},
+                   actions=[{"type": "highlight", "color": "#EF5350"}, {"type": "show_always"}]),
+           Trigger(id="voice", name="Voice", enabled=False, conditions={"dx_call": {"any": ["ri1fjl"]}},
+                   actions=[{"type": "highlight", "color": "#AB47BC"}, {"type": "show_always"},
+                            {"type": "voice", "text": "{call} on {band}"}])]
+    out = {t.id: t for t in apply_switches(old + starter_triggers()[2:], False, False)}
+    assert out["watch"].conditions == {"watch_list": {"any": [{"call": "RI1FJL"}]}}
+    assert out["voice"].conditions == {"watch_list": {"any": [{"call": "RI1FJL"}]}}
+    ctl = Controller(list(out.values()))
+    ctl.on_spot(sp("DL1ABC", 14025))
+    assert ctl.visible_rows()[0].hits == ()
+    ctl.on_spot(sp("RI1FJL", 14025))
+    assert ctl.visible_rows()[0].hits == ("watch", "voice")

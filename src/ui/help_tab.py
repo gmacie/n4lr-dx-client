@@ -7,6 +7,7 @@ import asyncio
 import flet as ft
 
 from services import updates
+from services.settings import data_dir
 
 CARD = ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE)
 HINT = ft.Colors.GREY_400
@@ -33,6 +34,8 @@ class HelpTab:
                    spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Text("A DX cluster client for DXCC, Challenge and grid chasers, with HamAlert-style alerts.\n"
                     "Open source under the MIT License. © 2026 Gordy, N4LR.", size=13, color=HINT),
+            ft.Row([ft.Text("Data folder:", size=13, color=HINT),
+                    ft.Text(str(data_dir()), size=13, font_family="Consolas", selectable=True)], spacing=8),
             ft.Row([self.check_btn, self.update_text], spacing=10,
                    vertical_alignment=ft.CrossAxisAlignment.CENTER),
             self.update_link,

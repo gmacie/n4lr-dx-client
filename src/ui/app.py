@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 
 import flet as ft
 
+from services import settings as settings_mod
+
 from app.controller import Controller
 from app.runtime import load_runtime
 from engine import CtyDat, NeedsProvider
@@ -31,8 +33,41 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.8.5"
+APP_VERSION = "0.9.0"
 REFRESH_S = 0.5
+
+
+async def offer_legacy_import(page: ft.Page) -> None:
+    """A copy starting with an empty data folder, on a PC that has data from
+    an earlier version in AppData: ask whether to bring it over. Never automatic,
+    so a fresh copy can start fresh."""
+    old = settings_mod.legacy_to_import()
+    if old is None:
+        return
+    done: asyncio.Future = asyncio.get_running_loop().create_future()
+
+    def choose(do_import: bool):
+        page.pop_dialog()
+        if do_import:
+            copied = settings_mod.import_legacy(old)
+            log.info("imported %s from %s", ", ".join(copied), old)
+        if not done.done():
+            done.set_result(None)
+
+    page.show_dialog(ft.AlertDialog(
+        modal=True,
+        title=ft.Text("Settings from an earlier version"),
+        content=ft.Column([
+            ft.Text("This copy keeps its data in its own folder:"),
+            ft.Text(str(settings_mod.data_dir()), font_family="Consolas", size=12, selectable=True),
+            ft.Text("Settings, alerts and LoTW data from an earlier version were found in:"),
+            ft.Text(str(old), font_family="Consolas", size=12, selectable=True),
+            ft.Text("Copy them into this copy, or start fresh? (The old folder is left as it is.)"),
+        ], tight=True, spacing=8, width=560),
+        actions=[ft.TextButton(content=ft.Text("Start fresh"), on_click=lambda e: choose(False)),
+                 ft.Button(content=ft.Text("Copy my settings"), on_click=lambda e: choose(True))],
+    ))
+    await done
 
 
 async def main(page: ft.Page):
@@ -44,6 +79,7 @@ async def main(page: ft.Page):
     if ico.exists():  # running from source; a built app has the icon in its .exe
         page.window.icon = str(ico)
 
+    await offer_legacy_import(page)
     rt = await asyncio.to_thread(load_runtime)
     rt.triggers = alerts.order(apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc))
     rt.save_triggers(rt.triggers)

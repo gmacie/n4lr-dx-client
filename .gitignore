@@ -9,6 +9,7 @@ build/
 *.zip
 
 # Personal data - never commit
+/data/
 settings.json
 triggers.json
 logbook.json

@@ -1,27 +1,103 @@
-"""User settings, stored outside the repo.
+"""User settings, and where all the app's data lives.
 
-Windows: %APPDATA%\\N4LR-DX-Client\\settings.json
-Other:   ~/.config/n4lr-dx-client/settings.json
+Portable: everything is in a "data" folder beside the app, so each copy
+of the app has its own settings, alerts and LoTW data:
+
+  built app:    <folder with the .exe>\\data
+  from source:  <project folder>\\data   (git ignores it)
+
+If that folder can't be written to (e.g. the app is under Program Files)
+the old per-user folder is used instead: %APPDATA%\\N4LR-DX-Client
+(~/.config/n4lr-dx-client elsewhere). N4LR_DATA_DIR overrides both.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import os
+import shutil
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from engine.accounts import Account
 
+log = logging.getLogger(__name__)
+_DATA_DIR: Path | None = None
+LEGACY_FILES = ("settings.json", "triggers.json", "logbook.json", "dxcc_credits.adi", "cty.dat",
+                "lotw-user-activity.csv", "clusters.json")
+
+
+def legacy_dir() -> Path:
+    """Where 0.8.6 and earlier kept everything."""
+    if sys.platform == "win32" and os.environ.get("APPDATA"):
+        return Path(os.environ["APPDATA"]) / "N4LR-DX-Client"
+    return Path.home() / ".config" / "n4lr-dx-client"
+
+
+def _exe_path() -> Path | None:
+    """The running program. In a built app Python runs inside the app's own
+    .exe, so this is n4lr_dx_client.exe; from source it is python.exe."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            buf = ctypes.create_unicode_buffer(32768)
+            if ctypes.windll.kernel32.GetModuleFileNameW(None, buf, len(buf)):
+                return Path(buf.value)
+        except Exception:
+            pass
+    return Path(sys.executable) if sys.executable else None
+
+
+def portable_dir() -> Path:
+    exe = _exe_path()
+    if exe is not None and not exe.name.lower().startswith("python"):
+        return exe.parent / "data"  # built app
+    return Path(__file__).resolve().parents[2] / "data"  # from source: <project>/data
+
+
+def _writable(d: Path) -> bool:
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        probe = d / ".write-test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
 
 def data_dir() -> Path:
-    if sys.platform == "win32" and os.environ.get("APPDATA"):
-        d = Path(os.environ["APPDATA"]) / "N4LR-DX-Client"
-    else:
-        d = Path.home() / ".config" / "n4lr-dx-client"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    global _DATA_DIR
+    if _DATA_DIR is None:
+        override = os.environ.get("N4LR_DATA_DIR")
+        d = Path(override) if override else portable_dir()
+        if not _writable(d):
+            log.warning("can't write to %s; using %s instead", d, legacy_dir())
+            d = legacy_dir()
+            d.mkdir(parents=True, exist_ok=True)
+        _DATA_DIR = d
+    return _DATA_DIR
+
+
+def legacy_to_import() -> Path | None:
+    """The old AppData folder, if this data folder is brand new and the old one
+    has settings in it (so the user can be asked whether to bring them over)."""
+    d, old = data_dir(), legacy_dir()
+    if d.resolve() == old.resolve() or (d / "settings.json").exists():
+        return None
+    return old if (old / "settings.json").exists() else None
+
+
+def import_legacy(src: Path) -> list[str]:
+    """Copy the app's files from the old folder into the data folder."""
+    copied = []
+    for name in LEGACY_FILES:
+        if (src / name).exists():
+            shutil.copy2(src / name, data_dir() / name)
+            copied.append(name)
+    return copied
 
 
 @dataclass

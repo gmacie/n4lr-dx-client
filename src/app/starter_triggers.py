@@ -62,23 +62,33 @@ def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool) ->
     (it used to be switched off instead) gets an empty one, which matches no
     spots rather than every spot."""
     want = {"ffma": show_ffma, "vucc": show_vucc}
-    by_id = {t.id: t for t in triggers}
+
+    def calls_list(t: Trigger) -> dict:
+        """Watch / Voice conditions as a watch_list. 0.4-0.6 kept these lists as
+        dx_call, switched off when empty; an empty dx_call means "any call", so
+        once 0.7.3 switched them on for good they matched every spot. In a
+        watch_list, empty means none."""
+        cond = dict(t.conditions)
+        old = cond.pop("dx_call", None)
+        if "watch_list" not in cond:
+            calls = [str(c).upper() for c in ((old or {}).get("any") or [])]
+            cond["watch_list"] = {"any": [{"call": c} for c in calls]}
+        return cond
+
+    conds = {t.id: (calls_list(t) if t.id in ("watch", "voice") else dict(t.conditions)) for t in triggers}
     out = []
     for t in triggers:
-        cond = dict(t.conditions)
+        cond = conds[t.id]
         actions = list(t.actions)
-        if t.id in ("watch", "voice") and "watch_list" not in cond and "dx_call" not in cond:
-            cond["watch_list"] = {"any": []}
         if t.id == "voice":
             # since 0.8.1 Voice only speaks; its calls are highlighted by Watch
             actions = [a for a in actions if not (isinstance(a, dict) and a.get("type") in
                                                   ("highlight", "bold", "show_always"))]
-        if t.id == "watch" and "voice" in by_id:
-            have = {e.get("call") for e in (cond.get("watch_list") or {}).get("any") or []}
-            extra = [e for e in ((by_id["voice"].conditions.get("watch_list") or {}).get("any") or [])
-                     if e.get("call") not in have]
+        if t.id == "watch" and "voice" in conds:
+            have = {e.get("call") for e in cond["watch_list"].get("any") or []}
+            extra = [e for e in (conds["voice"]["watch_list"].get("any") or []) if e.get("call") not in have]
             if extra:
-                cond["watch_list"] = {"any": list((cond.get("watch_list") or {}).get("any") or []) + extra}
+                cond["watch_list"] = {"any": list(cond["watch_list"].get("any") or []) + extra}
         on = t.enabled if t.id.startswith("user-") else want.get(t.id, True)  # user alerts keep their switch
         out.append(Trigger(id=t.id, name=t.name, enabled=on, conditions=cond,
                            actions=actions, cooldown_min=t.cooldown_min, cooldown_key=t.cooldown_key))

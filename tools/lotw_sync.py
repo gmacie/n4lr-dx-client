@@ -14,7 +14,7 @@ Asks for your LoTW login the first time and offers to save it in Windows
 Credential Manager. The first run downloads everything (can take a few
 minutes); later runs only fetch what's new.
 
-The logbook is saved to %APPDATA%\\N4LR-DX-Client\\logbook.json.
+The logbook is saved to logbook.json in the app's data folder.
 """
 
 from __future__ import annotations

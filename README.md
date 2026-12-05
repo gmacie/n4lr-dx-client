@@ -42,7 +42,7 @@ src/
     lotw.py          LoTW report download + incremental sync (never logs the password)
     credentials.py   LoTW login in Windows Credential Manager (keyring)
     cluster.py       telnet cluster client: CC11 + "DX de" lines, auto-reconnect
-    settings.py      settings in %APPDATA%\N4LR-DX-Client
+    settings.py      settings, and the data folder beside the app
     clusters.py      CC Cluster servers for Settings, refreshed weekly from dxcluster.info
     sun.py, solar.py sunrise/sunset at your grid; SFI/SN/A/K from N0NBH
     cty_update.py    downloads and checks the current CTY.DAT
@@ -149,8 +149,15 @@ plus optional `mode` and `dxcc` columns. Grids only count from your home grid if
 
 ## App data folder
 
-`%APPDATA%\N4LR-DX-Client` holds `settings.json`, `triggers.json`, `logbook.json`, `cty.dat`
-(copy the current one here) and the cached LoTW user list. None of it is in the repo.
+Everything lives in a `data` folder beside the app (beside the `.exe` for a
+release, or in the project folder when run from source): `settings.json`,
+`triggers.json`, `logbook.json`, `cty.dat` and the downloaded lists. Each copy of
+the app has its own data, and deleting the app's folder removes it all.
+
+If the app's folder can't be written to (for example under Program Files) it
+falls back to `%APPDATA%\N4LR-DX-Client`, where versions up to 0.8.6 kept their
+data. A copy that starts with an empty `data` folder offers to copy that old
+data over. The LoTW password is kept in Windows Credential Manager, not in a file.
 
 ## Next pieces
 
