@@ -13,4 +13,4 @@ if __name__ == "__main__":
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         handlers=[logging.FileHandler(data_dir() / "app.log", encoding="utf-8"), logging.StreamHandler()],
     )
-    ft.run(main)
+    ft.run(main, assets_dir="assets")

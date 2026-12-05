@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="32%" r="75%">
+      <stop offset="0" stop-color="#3B3F9E"/>
+      <stop offset="0.55" stop-color="#1E2266"/>
+      <stop offset="1" stop-color="#0E1038"/>
+    </radialGradient>
+    <radialGradient id="sea" cx="38%" cy="30%" r="80%">
+      <stop offset="0" stop-color="#5BC8F5"/>
+      <stop offset="0.6" stop-color="#2B8FD6"/>
+      <stop offset="1" stop-color="#1A5FA8"/>
+    </radialGradient>
+    <linearGradient id="letters" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF7C2"/>
+      <stop offset="0.55" stop-color="#FFD84D"/>
+      <stop offset="1" stop-color="#FFA726"/>
+    </linearGradient>
+    <clipPath id="badge"><circle cx="256" cy="256" r="236"/></clipPath>
+  </defs>
+
+  <!-- badge -->
+  <circle cx="256" cy="256" r="248" fill="#FFB74D"/>
+  <circle cx="256" cy="256" r="236" fill="url(#sky)"/>
+
+  <g clip-path="url(#badge)">
+    <!-- twinkly stars -->
+    <g fill="#FFF4B0">
+      <path d="M440 120 l5 13 13 5 -13 5 -5 13 -5 -13 -13 -5 13 -5z"/>
+      <path d="M400 92 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4z"/>
+      <path d="M150 62 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z"/>
+      <circle cx="330" cy="58" r="3.5"/>
+      <circle cx="62" cy="210" r="3"/>
+      <circle cx="456" cy="196" r="3.5"/>
+      <circle cx="210" cy="40" r="2.5"/>
+    </g>
+    <!-- a cheeky crescent moon -->
+    <path d="M118 104 a30 30 0 1 0 26 -44 a24 24 0 1 1 -26 44z" fill="#FFE082"/>
+
+    <!-- the globe -->
+    <circle cx="256" cy="520" r="215" fill="url(#sea)" stroke="#0E1038" stroke-width="6"/>
+    <g fill="#7ED957" stroke="#2E7D32" stroke-width="4" stroke-linejoin="round">
+      <path d="M120 360 q30 -30 70 -18 q22 8 18 30 q-4 22 -34 26 q-20 4 -22 24 q-2 20 -30 16 q-30 -6 -30 -36 q0 -26 28 -42z"/>
+      <path d="M300 330 q40 -14 76 6 q26 16 10 36 q-14 16 -40 10 q-24 -6 -36 12 q-14 20 -34 6 q-18 -14 -4 -40 q10 -22 28 -30z"/>
+      <path d="M232 430 q22 -8 34 8 q10 16 -8 26 q-22 10 -34 -6 q-8 -16 8 -28z"/>
+    </g>
+    <!-- grid lines for a ham-radio feel -->
+    <g fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="3">
+      <ellipse cx="256" cy="520" rx="215" ry="120"/>
+      <ellipse cx="256" cy="520" rx="110" ry="215"/>
+    </g>
+  </g>
+
+  <!-- tower + yagi standing on the globe, leaning out a little -->
+  <g transform="translate(382 350) rotate(32)">
+    <g stroke="#ECEFF1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M-11 4 L0 -92 L11 4"/>
+      <path d="M-8 -24 L7 -46 M8 -24 L-7 -46 M-5 -52 L5 -70 M5 -52 L-5 -70"/>
+      <path d="M0 -92 L0 -108"/>
+    </g>
+    <g stroke="#FFD84D" stroke-width="6" stroke-linecap="round">
+      <path d="M-36 -110 L36 -110"/>
+      <path d="M-28 -124 L-28 -96 M-10 -128 L-10 -92 M8 -126 L8 -94 M26 -122 L26 -98"/>
+    </g>
+    <!-- wiggly signals off the front of the beam -->
+    <g fill="none" stroke-linecap="round" stroke-width="6">
+      <path d="M-46 -122 q-10 12 0 24" stroke="#FF8A65"/>
+      <path d="M-60 -134 q-20 24 0 48" stroke="#FFD54F"/>
+      <path d="M-74 -146 q-30 36 0 72" stroke="#81D4FA"/>
+    </g>
+  </g>
+
+  <!-- N4LR -->
+  <g transform="rotate(-7 250 196)" font-family="Fredoka" font-weight="700" font-size="138" text-anchor="middle">
+    <text x="256" y="232" fill="#0E1038" stroke="#0E1038" stroke-width="22" stroke-linejoin="round">N4LR</text>
+    <text x="250" y="224" fill="url(#letters)" stroke="#7A3A00" stroke-width="5" stroke-linejoin="round">N4LR</text>
+    <text x="250" y="224" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2">N4LR</text>
+  </g>
+
+  <!-- little DX banner -->
+  <g transform="rotate(-7 250 282) translate(-30 -16)">
+    <rect x="196" y="270" width="108" height="40" rx="20" fill="#FF7043" stroke="#0E1038" stroke-width="5"/>
+    <text x="250" y="300" font-family="Fredoka" font-weight="700" font-size="28" fill="#FFF8E1"
+          text-anchor="middle" letter-spacing="3">DX!</text>
+  </g>
+</svg>

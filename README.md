@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" width="160" alt="N4LR DX Client logo"></p>
+
 # N4LR DX Client
 
 A DX cluster spot client for Windows with HamAlert-style triggers, correct DXCC tracking

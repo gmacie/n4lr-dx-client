@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 import logging
 from collections import deque
 from datetime import datetime, timezone
@@ -21,6 +22,7 @@ from app.starter_triggers import apply_switches
 from engine import default_list
 
 from .alerts_tab import AlertsTab
+from .help_tab import HelpTab
 from .challenge import ChallengeView
 from .grids import ffma_view, vucc_view
 from .live_spots import COLUMNS, LiveSpots
@@ -29,7 +31,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.8.1"
+APP_VERSION = "0.8.5"
 REFRESH_S = 0.5
 
 
@@ -38,6 +40,9 @@ async def main(page: ft.Page):
     page.theme_mode = ft.ThemeMode.DARK
     page.window.width = 1400
     page.window.height = 900
+    ico = Path(__file__).resolve().parent.parent / "assets" / "icon_windows.ico"
+    if ico.exists():  # running from source; a built app has the icon in its .exe
+        page.window.icon = str(ico)
 
     rt = await asyncio.to_thread(load_runtime)
     rt.triggers = alerts.order(apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc))
@@ -351,6 +356,7 @@ async def main(page: ft.Page):
          ft.Divider(), ft.Text(f"Data folder: {rt.folder}", selectable=True), problems],
         spacing=12, scroll=ft.ScrollMode.AUTO), padding=20)
 
+    help_tab = HelpTab(APP_VERSION)
     pad = ft.Padding(0, 8, 0, 0)
     all_tabs = [
         ("Live Spots", ft.Icons.CELL_TOWER, ft.Container(live.control, padding=pad)),
@@ -362,11 +368,16 @@ async def main(page: ft.Page):
         ("WWV", ft.Icons.WAVES, ft.Container(wwv_tab.control, padding=pad)),
         ("Cluster Log", ft.Icons.TERMINAL, ft.Container(log_view.list, padding=10)),
         ("Settings", ft.Icons.SETTINGS, settings_tab),
+        ("Help", ft.Icons.HELP_OUTLINE, ft.Container(help_tab.control, padding=pad)),
     ]
     tab_defs: list = []
     tab_bar = ft.TabBar(tabs=[], tab_alignment=ft.TabAlignment.START, scrollable=True)
     tab_view = ft.TabBarView(controls=[], expand=True)
-    tabs = ft.Tabs(length=1, selected_index=0, expand=True,
+    def tab_changed(e) -> None:
+        if tab_defs[tabs.selected_index][0] == "Help":
+            help_tab.check_once(page)
+
+    tabs = ft.Tabs(length=1, selected_index=0, expand=True, on_change=tab_changed,
                    content=ft.Column([tab_bar, tab_view], expand=True, spacing=0))
 
     def build_tabs(keep: str | None = None) -> None:
@@ -407,7 +418,7 @@ async def main(page: ft.Page):
             client = None
         if not s.callsign:
             set_status("not connected: set your callsign in Settings")
-            tabs.selected_index = len(tab_defs) - 1
+            tabs.selected_index = [n for n, _, _ in tab_defs].index("Settings")
             return
         cfg = ClusterConfig(host=s.cluster_host, port=s.cluster_port, callsign=s.callsign,
                             init_commands=list(s.cluster_init))

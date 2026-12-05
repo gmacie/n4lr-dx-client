@@ -62,6 +62,13 @@ def fmt_freq(f: float) -> str:
     return f"{f:.0f}" if abs(f - round(f)) < 0.05 else f"{f:.1f}"
 
 
+def _label(title: str, tag: str, color, tip: str) -> ft.Control:
+    """Row label with a coloured tag below it: (local) yellow, (server) red."""
+    return ft.Container(ft.Column([ft.Text(title, weight=ft.FontWeight.BOLD),
+                                   ft.Text(tag, size=12, color=color)], spacing=0),
+                        width=82, tooltip=tip)
+
+
 class LiveSpots:
     def __init__(self, ctl: Controller, send_command: Callable[[str], None], on_triggers_changed: Callable[[], None],
                  columns: list[str] | None = None, distance_unit: str = "mi",
@@ -85,7 +92,9 @@ class LiveSpots:
         self.matched_btn = ft.Chip(label=ft.Text("Highlighted only"), selected=False, on_select=self._on_matched)
         self.lotw_btn = ft.Chip(label=ft.Text("LoTW only"), selected=False, on_select=self._on_lotw)
         filter_row = ft.Row(
-            [ft.Text("Filters:", weight=ft.FontWeight.BOLD), self.search, self.matched_btn, self.lotw_btn,
+            [_label("Filters", "(local)", ft.Colors.YELLOW_300,
+                    "These only change what this app shows. The cluster still sends every spot."),
+             self.search, self.matched_btn, self.lotw_btn,
              ft.TextButton(content=ft.Text("Reset Filters"), on_click=self._on_reset)],
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
@@ -96,8 +105,10 @@ class LiveSpots:
         self.chips = ft.Row(spacing=6, wrap=True)
         self._build_chips()
         command_row = ft.Row(
-            [ft.Text("Command:", weight=ft.FontWeight.BOLD),
+            [_label("Command", "(server)", ft.Colors.RED_300,
+                    "Sent to the cluster node. Filters set here (SET/FILTER ...) change what the server sends."),
              ft.Row([self.command, self.history_btn], spacing=0, tight=True),
+             ft.IconButton(icon=ft.Icons.HELP_OUTLINE, tooltip="Cluster command help", on_click=self._help),
              ft.TextButton(content=ft.Text("Send"), on_click=self._on_send),
              ft.Container(width=12), self.chips],
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
@@ -113,7 +124,10 @@ class LiveSpots:
         self.band_boxes = {b: ft.Checkbox(label=b, value=True, on_change=self._on_band) for b in ALL_BANDS}
         panel = ft.Container(
             ft.Column(
-                [ft.Text("Bands:", weight=ft.FontWeight.BOLD),
+                [ft.Column([ft.Text("Bands", weight=ft.FontWeight.BOLD),
+                            ft.Text("(local filter)", size=12, color=ft.Colors.YELLOW_300)],
+                           spacing=0, tooltip="Hides spots in this app only. The cluster still sends them; "
+                                              "use cluster commands (the ? by Send) to filter at the server."),
                  ft.TextButton(content=ft.Text("All"), on_click=lambda e: self._set_all_bands(True)),
                  ft.TextButton(content=ft.Text("None"), on_click=lambda e: self._set_all_bands(False)),
                  *self.band_boxes.values()],
@@ -273,7 +287,9 @@ class LiveSpots:
         self.chips.controls = []
         for trig in self.ctl.triggers:
             color = Controller.trigger_color(trig)
-            if not trig.enabled or not color:  # Voice only speaks: no colour, no label
+            # built-ins only: Voice has no colour, and the user's own alerts (could
+            # be 20+) are named in the Alerts column instead
+            if not trig.enabled or not color or trig.id.startswith("user-"):
                 continue
             self.chips.controls.append(ft.Container(
                 ft.Text(trig.name, size=12, weight=ft.FontWeight.BOLD,
@@ -326,6 +342,10 @@ class LiveSpots:
         items = [ft.PopupMenuItem(content=ft.Text(c, font_family="Consolas"),
                                   on_click=lambda e, c=c: self._pick_command(c)) for c in history]
         self.history_btn.items = items or [ft.PopupMenuItem(content=ft.Text("No commands yet"), disabled=True)]
+
+    def _help(self, e) -> None:
+        from . import command_help
+        command_help.show(e.page, lambda c: e.page.run_task(self._pick_command, c))
 
     async def _pick_command(self, cmd: str) -> None:
         """Put a remembered command in the box; Enter or Send sends it."""
