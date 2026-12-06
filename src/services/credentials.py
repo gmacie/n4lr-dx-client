@@ -58,3 +58,34 @@ def delete() -> None:
 def exists() -> bool:
     u, p = load()
     return bool(u and p)
+
+
+# ---------------------------------------------------------------- cluster password
+# A sysop's cluster password, kept in the keyring too (never in settings.json).
+
+_CLUSTER_KEY = "cluster_password"
+
+
+def save_cluster_password(password: str) -> bool:
+    """Save it; an empty password removes it. False if the keyring failed."""
+    try:
+        kr = _keyring()
+        if password:
+            kr.set_password(SERVICE, _CLUSTER_KEY, password)
+        else:
+            try:
+                kr.delete_password(SERVICE, _CLUSTER_KEY)
+            except Exception:
+                pass  # nothing saved
+        return True
+    except Exception as e:
+        log.warning("Couldn't save the cluster password to the keyring: %s", type(e).__name__)
+        return False
+
+
+def load_cluster_password() -> str:
+    try:
+        return _keyring().get_password(SERVICE, _CLUSTER_KEY) or ""
+    except Exception as e:
+        log.warning("Couldn't read the cluster password from the keyring: %s", type(e).__name__)
+        return ""

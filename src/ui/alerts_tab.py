@@ -64,7 +64,10 @@ class AlertsTab:
         # ------------------------------------------------ list (left)
         self.list = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
         left = ft.Container(ft.Column([
-            ft.Row([ft.Text("Alerts", size=18, weight=ft.FontWeight.BOLD), ft.Container(expand=True),
+            ft.Row([ft.Column([ft.Text("Alerts", size=18, weight=ft.FontWeight.BOLD),
+                               ft.Text("(local)", size=12, color=ft.Colors.YELLOW_300)], spacing=0,
+                              tooltip="Alerts work in this app only: they don't change what the cluster sends."),
+                    ft.Container(expand=True),
                     ft.Button(content=ft.Text("New alert"), icon=ft.Icons.ADD, on_click=self._new)]),
             ft.Text("Higher in the list wins the row colour when a spot matches more than one alert. "
                     "Watch / Voice always come first; Challenge, FFMA and VUCC last.", size=12, color=HINT),
@@ -97,6 +100,10 @@ class AlertsTab:
         self.g_sp_cont = CheckGroup(A.CONTINENTS)
         self.f_source = ft.RadioGroup(value="any", content=ft.Row(
             [ft.Radio(value=k, label=v) for k, v in A.SOURCES.items()]))
+        self.f_time_from = ft.TextField(label="From (UTC)", hint_text="2200", width=130, dense=True,
+                                        keyboard_type=ft.KeyboardType.NUMBER)
+        self.f_time_to = ft.TextField(label="To (UTC)", hint_text="0600", width=130, dense=True,
+                                      keyboard_type=ft.KeyboardType.NUMBER)
         self.f_words = ft.TextField(label="Comment contains any of", hint_text="UP, QSX, SPLIT", width=420,
                                     dense=True, capitalization=ft.TextCapitalization.CHARACTERS)
 
@@ -129,6 +136,10 @@ class AlertsTab:
             _section("Band and mode"),
             self.g_bands.control,
             self.g_modes.control,
+            _section("Time (UTC)"),
+            ft.Row([self.f_time_from, self.f_time_to,
+                    ft.Text("Blank = any time. A window can cross midnight, e.g. 2200 to 0600.",
+                            size=12, color=HINT)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             _section("Needed for me (from your LoTW log)"),
             self.g_needs.control,
             _section("Spot"),
@@ -279,6 +290,7 @@ class AlertsTab:
         self.g_modes.set(f.modes)
         self.g_needs.set(f.needs)
         self.g_sp_cont.set(f.spotter_cont)
+        self.f_time_from.value, self.f_time_to.value = f.time_from, f.time_to
         self.f_source.value = f.source
         self.f_words.value = ", ".join(f.comment_words)
         self.color = f.color
@@ -301,6 +313,7 @@ class AlertsTab:
             not_calls=A.split_words(self.f_not_calls.value), not_prefixes=A.split_words(self.f_not_prefixes.value),
             dx_cont=self.g_dx_cont.get(), spotter_cont=self.g_sp_cont.get(), bands=self.g_bands.get(),
             modes=self.g_modes.get(), needs=self.g_needs.get(), source=self.f_source.value or "any",
+            time_from=(self.f_time_from.value or "").strip(), time_to=(self.f_time_to.value or "").strip(),
             comment_words=A.split_words(self.f_words.value), color=self.color,
             bold=bool(self.f_bold.value), show_always=bool(self.f_show.value),
             voice=bool(self.f_voice.value), voice_text=self.f_voice_text.value or "", repeat_min=repeat)

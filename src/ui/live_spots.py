@@ -12,12 +12,15 @@ from typing import Callable
 
 import flet as ft
 
+from app import columns as columns_mod
 from app import sorting
 from app.controller import ALL_BANDS, Controller, SpotRow
 
 GREEN = ft.Colors.GREEN
 ORANGE = ft.Colors.ORANGE
-DIVIDER = ft.Colors.with_opacity(0.15, ft.Colors.ON_SURFACE)
+DIVIDER = ft.Colors.with_opacity(0.20, ft.Colors.ON_SURFACE)
+# on a coloured (highlighted) row a light line vanishes: use a darker, thicker one
+DIVIDER_ON_COLOR = ft.Colors.with_opacity(0.55, ft.Colors.BLACK)
 
 KM_PER_MILE = 1.609344
 
@@ -147,11 +150,11 @@ class LiveSpots:
         return ft.Container(content, width=width, expand=width is None)
 
     def set_columns(self, keys: list[str], distance_unit: str | None = None) -> None:
-        """Show these columns (unknown keys ignored), always in the standard order."""
+        """Show these columns, in this order (unknown keys ignored)."""
         if distance_unit:
             self.distance_unit = distance_unit
-        wanted = set(keys)
-        self.columns = [c for c in COLUMNS if c.key in wanted] or [BY_KEY["dx_call"]]
+        keys = columns_mod.clean(list(keys), [c.key for c in COLUMNS])
+        self.columns = [BY_KEY[k] for k in keys] or [BY_KEY["dx_call"]]
         if self.sort_key not in {c.key for c in self.columns}:
             self.sort_key = None
         self._draw_header()
@@ -256,7 +259,8 @@ class LiveSpots:
             ft.Row(cells, spacing=0),
             bgcolor=r.color, height=32, tooltip=tip,
             padding=ft.Padding(left=10, right=10, top=0, bottom=0),
-            border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
+            border=ft.Border(bottom=ft.BorderSide(2, DIVIDER_ON_COLOR) if r.color
+                             else ft.BorderSide(1, DIVIDER)))
 
     def refresh(self) -> bool:
         """Rebuild the table if anything changed. Returns True if it did."""

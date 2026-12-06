@@ -125,6 +125,7 @@ class ClusterConfig:
     host: str = "dxc.n4zkf.com"
     port: int = 7373
     callsign: str = ""  # e.g. "N4LR-22"
+    password: str = ""  # sysops: sent only when the node asks for it after the call
     init_commands: list[str] = field(default_factory=lambda: ["set/ve7cc"])
     idle_timeout_s: float = 600  # reconnect if nothing arrives for this long
 
@@ -247,9 +248,38 @@ class ClusterClient:
         except asyncio.TimeoutError:
             pass  # no prompt seen: send the call anyway
         await self._write(writer, self.cfg.callsign.upper())
+        if self.cfg.password:
+            buf += await self._send_password(reader, writer, already=buf)
         # The same chunk can carry the prompt *and* the first spots.
         for line in buf.splitlines():
             await self._handle(line)
+
+    async def _send_password(self, reader, writer, already: str = "") -> str:
+        """Sysop login: wait (up to 10 s) for the node's password prompt, then
+        send the password. Without a prompt nothing is sent, so the password
+        can't end up as a command or a talk message. Never logged."""
+        buf = ""
+        # a fast node's prompt can arrive in the same chunk as the login prompt
+        low_already = already.lower()
+        last_login = max(low_already.rfind("login"), low_already.rfind("call"), low_already.rfind("please enter"))
+        prompted = "password" in low_already[last_login + 1:] if last_login >= 0 else False
+        try:
+            while not prompted and "password" not in buf.lower():
+                chunk = await asyncio.wait_for(reader.read(1024), timeout=10)
+                if not chunk:
+                    break  # node hung up: the main loop sees it and reconnects
+                buf += chunk.decode("utf-8", errors="replace")
+                if len(buf) > 8000:
+                    break
+        except asyncio.TimeoutError:
+            pass
+        if prompted or "password" in buf.lower():
+            await self._write(writer, self.cfg.password)
+            await _call(self.on_text, "> (password sent)")
+        else:
+            log.warning("cluster: a password is set but the node didn't ask for one")
+            await _call(self.on_text, "(a password is set, but this node didn't ask for one: not sent)")
+        return buf
 
     async def _send_loop(self, writer) -> None:
         while True:

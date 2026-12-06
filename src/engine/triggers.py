@@ -78,6 +78,7 @@ FIELDS: dict[str, str] = {
     "dx_itu": _INT_SET,
     "spotter_itu": _INT_SET,
     "freq_khz": _RANGE,
+    "utc_hhmm": _RANGE,  # spot time as HHMM UTC, e.g. [[2200, 2359], [0, 600]]
     "comment": _REGEX,
     "needs": _TAGS,
     # Watch-list style: each entry is a call pattern with its own bands.
@@ -100,6 +101,7 @@ def base_call(call: str) -> str:
 _ATTR: dict[str, Callable[[Spot], Any]] = {
     "dx_prefix": lambda s: s.dx_call,
     "dx_base_call": lambda s: base_call(s.dx_call) if s.dx_call else None,
+    "utc_hhmm": lambda s: s.time.hour * 100 + s.time.minute if s.time else None,
 }
 DEFAULT_COOLDOWN_KEY = ("dx_call", "band", "mode")
 

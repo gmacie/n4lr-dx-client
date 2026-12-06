@@ -1,6 +1,6 @@
 [project]
 name = "n4lr-dx-client"
-version = "0.9.1"
+version = "0.9.2"
 description = "DX cluster spot client with HamAlert-style triggers, DXCC/grid tracking and voice alerts"
 readme = "README.md"
 license = "MIT"

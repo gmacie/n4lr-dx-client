@@ -73,6 +73,8 @@ class AlertForm:
     bands: list[str] = field(default_factory=list)
     modes: list[str] = field(default_factory=list)  # keys of MODE_CHOICES
     needs: list[str] = field(default_factory=list)  # needs tags
+    time_from: str = ""  # "2200" UTC; both blank = any time
+    time_to: str = ""  # "0600": a window may cross midnight
     source: str = "any"  # any | cluster | rbn
     comment_words: list[str] = field(default_factory=list)
     color: str = PALETTE["Green"]
@@ -87,7 +89,7 @@ class AlertForm:
 
     def has_condition(self) -> bool:
         return any([self.calls, self.entities, self.dx_cont, self.spotter_cont, self.bands, self.modes,
-                    self.needs, self.source != "any", self.comment_words])
+                    self.needs, self.source != "any", self.comment_words, self.time_from])
 
     def problems(self) -> list[str]:
         out = []
@@ -98,6 +100,13 @@ class AlertForm:
         for c in self.calls + self.not_calls:
             if not re.fullmatch(r"[A-Z0-9/*?]+", c):
                 out.append(f"'{c}' isn't a callsign or pattern (letters, digits, / * ?)")
+        if bool(self.time_from) != bool(self.time_to):
+            out.append("Give both times (From and To), or leave both blank")
+        for t in (self.time_from, self.time_to):
+            if t and not _hhmm_ok(t):
+                out.append(f"'{t}' isn't a UTC time like 2200 or 0630")
+        if self.time_from and self.time_from == self.time_to:
+            out.append("From and To are the same time; leave both blank for any time")
         for p in self.not_prefixes:
             if not re.fullmatch(r"[A-Z0-9]+", p):
                 out.append(f"'{p}' isn't a prefix (letters and digits, e.g. EA8)")
@@ -129,6 +138,9 @@ class AlertForm:
             cond["mode"] = {"any": [m for k in MODE_CHOICES if k in self.modes for m in MODE_CHOICES[k]]}
         if self.needs:
             cond["needs"] = {"any": list(self.needs)}
+        if self.time_from and self.time_to:
+            a, b = int(self.time_from), int(self.time_to)
+            cond["utc_hhmm"] = {"any": [[a, b]] if a < b else [[a, 2359], [0, b]]}  # crosses midnight
         if self.source in ("cluster", "rbn"):
             cond["source"] = {"any": [self.source]}
         if self.comment_words:
@@ -155,6 +167,12 @@ class AlertForm:
             m = re.fullmatch(r"\\b(.*)\\b", rx)
             words.append(re.sub(r"\\(.)", r"\1", m.group(1) if m else rx))
         src = anyof("source")
+        tr = anyof("utc_hhmm")
+        t_from = t_to = ""
+        if len(tr) == 1:
+            t_from, t_to = f"{int(tr[0][0]):04d}", f"{int(tr[0][1]):04d}"
+        elif len(tr) == 2:
+            t_from, t_to = f"{int(tr[0][0]):04d}", f"{int(tr[1][1]):04d}"
         acts = {a.get("type"): a for a in t.actions if isinstance(a, dict)}
         return cls(
             id=t.id, name=t.name, enabled=t.enabled,
@@ -167,6 +185,7 @@ class AlertForm:
             bands=[str(x).lower() for x in anyof("band")],
             modes=modes,
             needs=anyof("needs"),
+            time_from=t_from, time_to=t_to,
             source=src[0] if len(src) == 1 and src[0] in ("cluster", "rbn") else "any",
             comment_words=words,
             color=(acts.get("highlight") or {}).get("color") or PALETTE["Green"],
@@ -202,11 +221,17 @@ class AlertForm:
         if self.needs:
             rev = {v: k for k, v in NEED_CHOICES.items()}
             parts.append(", ".join(rev.get(n, n) for n in self.needs))
+        if self.time_from:
+            parts.append(f"{self.time_from}-{self.time_to}Z")
         if self.source != "any":
             parts.append(SOURCES[self.source])
         if self.comment_words:
             parts.append("comment: " + ", ".join(self.comment_words))
         return " · ".join(parts) or "(no conditions)"
+
+
+def _hhmm_ok(t: str) -> bool:
+    return bool(re.fullmatch(r"\d{4}", t)) and int(t[:2]) < 24 and int(t[2:]) < 60
 
 
 def new_id() -> str:

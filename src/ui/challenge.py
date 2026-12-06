@@ -30,30 +30,33 @@ class ChallengeView:
         self.sort_key = "prefix"
         self.sort_reverse = False
 
-        self.summary = ft.Column(spacing=8)
+        self.summary = ft.Column(spacing=6)
         self.count_text = ft.Text("", size=12, color=ft.Colors.GREY_400)
         self.header = ft.Row(spacing=0)
         self.list = ft.ListView(expand=True, spacing=0, item_extent=30)
 
         self.band_boxes = {b: ft.Checkbox(label=b.upper(), value=True, on_change=self._on_band) for b in BANDS}
-        self.needed_switch = ft.Switch(label="Show Needed Only", value=False, on_change=self._on_needed)
-        controls = ft.Container(ft.Column([
-            ft.Row([ft.TextButton(content=ft.Text("All Bands"), on_click=lambda e: self._all(True)),
-                    ft.TextButton(content=ft.Text("No Bands"), on_click=lambda e: self._all(False)),
-                    ft.Container(width=20), self.needed_switch]),
-            ft.Row(list(self.band_boxes.values()), spacing=4, scroll=ft.ScrollMode.AUTO),
-        ], spacing=6), bgcolor=CARD, border_radius=10, padding=12)
+        self.needed_switch = ft.Switch(label="Needed only", value=False, on_change=self._on_needed, scale=0.85)
+        # one compact line: band buttons, needed switch, band ticks, count
+        controls = ft.Container(ft.Row(
+            [ft.TextButton(content=ft.Text("All"), on_click=lambda e: self._all(True)),
+             ft.TextButton(content=ft.Text("None"), on_click=lambda e: self._all(False)),
+             self.needed_switch, ft.Container(width=8)]
+            + list(self.band_boxes.values()) + [ft.Container(width=12), self.count_text],
+            spacing=0, scroll=ft.ScrollMode.AUTO, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            bgcolor=CARD, border_radius=8, padding=ft.Padding(6, 0, 12, 0), height=44)
 
         table = ft.Container(ft.Column([
-            ft.Container(self.header, padding=ft.Padding(12, 8, 12, 8),
+            ft.Container(self.header, padding=ft.Padding(12, 6, 12, 6),
                          bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.ON_SURFACE)),
             self.list,
         ], spacing=0, expand=True), border=ft.Border.all(1, DIVIDER), border_radius=6, expand=True)
 
+        # kept short so laptop screens still show plenty of countries
         self.control = ft.Column([
-            ft.Container(self.summary, bgcolor=CARD, border_radius=10, padding=20),
-            controls, self.count_text, table,
-        ], spacing=10, expand=True)
+            ft.Container(self.summary, bgcolor=CARD, border_radius=8, padding=ft.Padding(14, 8, 14, 10)),
+            controls, table,
+        ], spacing=6, expand=True)
         self.reload()
 
     # ------------------------------------------------------------ data
@@ -71,8 +74,9 @@ class ChallengeView:
 
     def _build_summary(self) -> None:
         if not self.logbook:
-            self.summary.controls = [ft.Text("DXCC Challenge Progress", size=22, weight=ft.FontWeight.BOLD),
-                                     ft.Text("No LoTW logbook yet: use Settings > Sync LoTW.")]
+            self.summary.controls = [ft.Row([ft.Text("DXCC Challenge", size=16, weight=ft.FontWeight.BOLD),
+                                             ft.Text("No LoTW logbook yet: use Settings > Sync LoTW.")],
+                                            spacing=20)]
             return
         st = self.logbook.stats()
         total = st["dxcc_total"]
@@ -80,33 +84,37 @@ class ChallengeView:
         ch_max, all_max = total * len(CHALLENGE_BANDS), total * (len(CHALLENGE_BANDS) + 1)
         counts = dict(st["challenge_by_band"], **{"60m": s60})
 
-        def band_line(b):
+        def band_cell(b):
             n = counts.get(b, 0)
-            return ft.Row([
-                ft.Text(f"{b.upper()}: {n}/{total} ({100 * n / total:.0f}%)", size=13, width=170),
-                ft.ProgressBar(value=n / total if total else 0, width=120, bar_height=6,
+            return ft.Container(ft.Column([
+                ft.Text(spans=[ft.TextSpan(f"{b.upper()} ", style=ft.TextStyle(size=11, weight=ft.FontWeight.BOLD)),
+                               ft.TextSpan(f"{n} · {100 * n / total:.0f}%" if total else "0",
+                                           style=ft.TextStyle(size=11, color=ft.Colors.GREY_300))]),
+                ft.ProgressBar(value=n / total if total else 0, width=96, bar_height=5,
                                color=GREEN if b != "60m" else ft.Colors.GREY_500,
                                bgcolor=ft.Colors.with_opacity(0.15, ft.Colors.ON_SURFACE)),
-            ], spacing=8)
+            ], spacing=3, tight=True), width=106,
+                tooltip=f"{b}: {n} of {total} entities confirmed" + (" (not part of the Challenge)" if b == "60m" else ""))
 
-        half = (len(BANDS) + 1) // 2
+        dim = ft.TextStyle(size=12, color=ft.Colors.GREY_400)
         self.summary.controls = [
-            ft.Text("DXCC Challenge Progress", size=22, weight=ft.FontWeight.BOLD),
-            ft.Text(spans=[ft.TextSpan(f"Total Entities: {st['dxcc_confirmed']}/{total} ",
-                                       style=ft.TextStyle(size=17, weight=ft.FontWeight.BOLD)),
-                           ft.TextSpan(f"({pct(st['dxcc_confirmed'], total)})",
-                                       style=ft.TextStyle(size=17, color=GREEN))]),
-            ft.Text(spans=[ft.TextSpan(f"Challenge Slots: {ch}/{ch_max} ", style=ft.TextStyle(size=15)),
-                           ft.TextSpan("(excludes 60m)   ", style=ft.TextStyle(size=12, color=ft.Colors.GREY_400)),
-                           ft.TextSpan(f"60m Slots: {s60}/{total}", style=ft.TextStyle(size=15))]),
-            ft.Text(spans=[ft.TextSpan(f"Total Slots: {ch + s60}/{all_max} ", style=ft.TextStyle(size=15)),
-                           ft.TextSpan(f"({pct(ch + s60, all_max)} complete)",
-                                       style=ft.TextStyle(size=15, color=GREEN))]),
-            ft.Container(height=6),
-            ft.Text("Band Progress:", weight=ft.FontWeight.BOLD),
-            ft.Row([ft.Column([band_line(b) for b in BANDS[:half]], spacing=4),
-                    ft.Column([band_line(b) for b in BANDS[half:]], spacing=4)],
-                   spacing=40, vertical_alignment=ft.CrossAxisAlignment.START),
+            ft.Row([
+                ft.Text("DXCC Challenge", size=16, weight=ft.FontWeight.BOLD),
+                ft.Text(spans=[ft.TextSpan("Entities ", style=dim),
+                               ft.TextSpan(f"{st['dxcc_confirmed']}/{total} ",
+                                           style=ft.TextStyle(size=14, weight=ft.FontWeight.BOLD)),
+                               ft.TextSpan(f"({pct(st['dxcc_confirmed'], total)})",
+                                           style=ft.TextStyle(size=13, color=GREEN))]),
+                ft.Text(spans=[ft.TextSpan("Challenge ", style=dim),
+                               ft.TextSpan(f"{ch}/{ch_max} ", style=ft.TextStyle(size=14, weight=ft.FontWeight.BOLD)),
+                               ft.TextSpan("(excl. 60m)", style=dim)]),
+                ft.Text(spans=[ft.TextSpan("60m ", style=dim),
+                               ft.TextSpan(f"{s60}/{total}", style=ft.TextStyle(size=14))]),
+                ft.Text(spans=[ft.TextSpan("Total ", style=dim),
+                               ft.TextSpan(f"{ch + s60}/{all_max} ", style=ft.TextStyle(size=14)),
+                               ft.TextSpan(f"({pct(ch + s60, all_max)})", style=ft.TextStyle(size=13, color=GREEN))]),
+            ], spacing=22, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ft.Row([band_cell(b) for b in BANDS], spacing=4, scroll=ft.ScrollMode.AUTO),
         ]
 
     # ------------------------------------------------------------ table

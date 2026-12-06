@@ -97,3 +97,27 @@ def test_africa_on_6m_example():
 def test_exclusions_alone_are_not_enough():
     assert A.validate(A.AlertForm(not_calls=["D2UY"]))  # would match nearly every spot
     assert A.validate(A.AlertForm(not_prefixes=["EA-8"]))
+
+
+def test_time_window_including_across_midnight():
+    from datetime import datetime, timezone
+
+    def at(hh, mm):
+        return sp("K1A", 14025, time=datetime(2026, 12, 6, hh, mm, tzinfo=timezone.utc))
+
+    day = A.AlertForm(bands=["20m"], time_from="1300", time_to="1700").to_trigger()
+    assert day.matches(at(13, 0)) and day.matches(at(16, 59)) and not day.matches(at(17, 30))
+    night = A.AlertForm(bands=["20m"], time_from="2200", time_to="0600")
+    t = night.to_trigger()
+    assert t.matches(at(23, 15)) and t.matches(at(0, 5)) and t.matches(at(5, 59))
+    assert not t.matches(at(6, 30)) and not t.matches(at(12, 0))
+    back = A.AlertForm.from_trigger(t)
+    assert (back.time_from, back.time_to) == ("2200", "0600")
+    assert "2200-0600Z" in night.summary()
+
+
+def test_time_window_checks():
+    assert A.validate(A.AlertForm(bands=["6m"], time_from="2200"))  # To missing
+    assert A.validate(A.AlertForm(bands=["6m"], time_from="2500", time_to="0100"))
+    assert A.validate(A.AlertForm(bands=["6m"], time_from="0100", time_to="0100"))
+    assert A.validate(A.AlertForm(bands=["6m"], time_from="0000", time_to="0630")) == []

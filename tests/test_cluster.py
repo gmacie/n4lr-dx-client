@@ -107,9 +107,9 @@ class FakeWriter:
         pass
 
 
-def run_client(server, *, stop_after_spots=None, commands=(), connects=1):
+def run_client(server, *, stop_after_spots=None, commands=(), connects=1, password=""):
     spots, texts, status = [], [], []
-    cfg = ClusterConfig(callsign="n4lr-22")
+    cfg = ClusterConfig(callsign="n4lr-22", password=password)
     client = None
 
     def on_spot(s):
@@ -144,6 +144,29 @@ def test_login_init_and_spots():
     assert [s.dx_call for s in spots] == ["JA1ABC", "VP8PJ"]
     assert any("WWV" in t for t in texts)
     assert any("Connected to dxc.n4zkf.com as N4LR-22" in s for s in status)
+
+
+def test_sysop_password_sent_when_asked():
+    server = FakeServer([["Please enter your call:", "Password:", CC11]])
+    spots, texts, _ = run_client(server, password="s3cret!")
+    sent = server.written[0]
+    assert sent[:3] == ["N4LR-22", "s3cret!", "set/ve7cc"]
+    assert len(spots) == 1
+    assert not any("s3cret" in t for t in texts)  # never shown in the cluster log
+
+
+def test_password_not_sent_without_a_prompt():
+    server = FakeServer([["login:", CC11]])
+    spots, texts, _ = run_client(server, password="s3cret!")
+    assert "s3cret!" not in server.written[0]
+    assert any("didn't ask for one" in t for t in texts)
+    assert len(spots) == 1
+
+
+def test_no_password_set_changes_nothing():
+    server = FakeServer([["login:", "Password:", CC11]])
+    run_client(server)
+    assert server.written[0][:2] == ["N4LR-22", "set/ve7cc"]
 
 
 def test_queued_commands_are_sent():

@@ -15,11 +15,12 @@ from services import settings as settings_mod
 from app.controller import Controller
 from app.runtime import load_runtime
 from engine import CtyDat, NeedsProvider
-from services import clusters, cty_update, solar, speech, wwv
+from services import clusters, credentials, cty_update, solar, speech, wwv
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
 from app import alerts, entity_search
+from app import columns as columns_mod
 from app.starter_triggers import apply_switches
 from engine import default_list
 
@@ -34,7 +35,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.1"
+APP_VERSION = "0.9.2"
 REFRESH_S = 0.5
 
 
@@ -210,6 +211,11 @@ async def main(page: ft.Page):
     # settings tab
     s = rt.settings
     f_call = ft.TextField(label="Cluster login (callsign-SSID)", value=s.callsign, width=300)
+    f_cluster_pw = ft.TextField(label="Password (optional)", password=True,
+                                can_reveal_password=True, width=280,
+                                value=credentials.load_cluster_password(),
+                                tooltip="For sysops: only if your node asks for a password after the callsign. "
+                                        "Kept in Windows Credential Manager, not in the settings file.")
     CUSTOM = "__custom__"
     clusters_cache = rt.folder / "clusters.json"
     clusters.load(clusters_cache)
@@ -238,6 +244,7 @@ async def main(page: ft.Page):
 
     async def save_settings(e):
         s.callsign = (f_call.value or "").strip().upper()
+        pw_ok = credentials.save_cluster_password(f_cluster_pw.value or "")
         s.cluster_host = (f_host.value or "").strip()
         try:
             s.cluster_port = int(f_port.value)
@@ -245,7 +252,8 @@ async def main(page: ft.Page):
             settings_note.value = "Port must be a number"
             return
         s.save(rt.folder / "settings.json")
-        settings_note.value = "Saved. Reconnecting..."
+        settings_note.value = "Saved. Reconnecting..." if pw_ok else \
+            "Saved, but the cluster password couldn't be stored (Windows Credential Manager unavailable)."
         await start_cluster()
 
     # ---- spot table: my grid, units, columns (applied at once, saved at once)
@@ -275,10 +283,38 @@ async def main(page: ft.Page):
         live.set_columns(s.columns, s.distance_unit)
         save_display()
 
-    def on_column(e):
-        s.columns = [c.key for c in COLUMNS if col_boxes[c.key].value]
+    known_cols = [c.key for c in COLUMNS]
+    col_label = {c.key: c.label for c in COLUMNS}
+    col_list = ft.Column(spacing=0)
+
+    def set_cols(order: list[str]) -> None:
+        s.columns = columns_mod.clean(order, known_cols)
         live.set_columns(s.columns, s.distance_unit)
+        draw_cols()
         save_display()
+
+    def draw_cols() -> None:
+        """Shown columns first, in table order (left to right = top to bottom),
+        with arrows to move them; then the hidden ones."""
+        shown = columns_mod.clean(s.columns, known_cols)
+        rows = []
+        for k, on in columns_mod.rows(s.columns, known_cols):
+            i = shown.index(k) if on else -1
+            rows.append(ft.Row([
+                ft.Checkbox(value=on, on_change=lambda e, k=k: set_cols(
+                    columns_mod.toggle(s.columns, k, bool(e.control.value)))),
+                ft.Container(ft.Text(col_label[k], color=None if on else ft.Colors.GREY_500), width=260),
+                ft.IconButton(icon=ft.Icons.ARROW_UPWARD, icon_size=16, tooltip="Move left",
+                              visible=on, disabled=i <= 0,
+                              on_click=lambda e, k=k: set_cols(columns_mod.move(s.columns, k, -1))),
+                ft.IconButton(icon=ft.Icons.ARROW_DOWNWARD, icon_size=16, tooltip="Move right",
+                              visible=on, disabled=not on or i >= len(shown) - 1,
+                              on_click=lambda e, k=k: set_cols(columns_mod.move(s.columns, k, 1))),
+            ], spacing=0, height=36, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+        col_list.controls = rows
+
+    def reset_cols(e) -> None:
+        set_cols(settings_mod.Settings().columns)
 
     acct_grid = (rt.settings.get_default_account().grids[0]
                  if rt.settings.get_default_account() and rt.settings.get_default_account().grids else "")
@@ -287,15 +323,19 @@ async def main(page: ft.Page):
                              on_blur=on_my_grid, on_submit=on_my_grid)
     f_unit = ft.RadioGroup(value=s.distance_unit, on_change=on_unit,
                            content=ft.Row([ft.Radio(value="mi", label="Miles"), ft.Radio(value="km", label="Kilometres")]))
-    col_boxes = {c.key: ft.Checkbox(label=c.label, value=c.key in s.columns, on_change=on_column) for c in COLUMNS}
+    draw_cols()
     display_section = ft.Column([
         ft.Text("Spot table", size=16, weight=ft.FontWeight.BOLD),
         ft.Row([f_my_grid, ft.Container(width=20), ft.Text("Distance in:"), f_unit],
                vertical_alignment=ft.CrossAxisAlignment.CENTER),
         display_note,
-        ft.Text("Columns to show:"),
-        ft.Row([ft.Column(list(col_boxes.values())[i:i + 6], spacing=0) for i in range(0, len(col_boxes), 6)],
-               vertical_alignment=ft.CrossAxisAlignment.START, spacing=30),
+        ft.Row([ft.Text("Columns to show, in order (top = leftmost):"),
+                ft.TextButton(content=ft.Text("Reset to standard"), on_click=reset_cols)],
+               vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        ft.Text("Tick to show; the arrows move a shown column left or right in the spot table.",
+                size=12, color=ft.Colors.GREY_400),
+        ft.Container(col_list, border=ft.Border.all(1, ft.Colors.with_opacity(0.12, ft.Colors.ON_SURFACE)),
+                     border_radius=6, padding=ft.Padding(6, 4, 6, 4), width=440),
     ], spacing=8)
 
     # ---- data: CTY.DAT and LoTW
@@ -398,7 +438,8 @@ async def main(page: ft.Page):
 
     problems = ft.Column([ft.Text(p, color=ft.Colors.AMBER_300) for p in rt.problems])
     settings_tab = ft.Container(ft.Column(
-        [ft.Text("Settings", size=20, weight=ft.FontWeight.BOLD), f_call, f_server, ft.Row([f_host, f_port]),
+        [ft.Text("Settings", size=20, weight=ft.FontWeight.BOLD), ft.Row([f_call, f_cluster_pw], spacing=16),
+         f_server, ft.Row([f_host, f_port]),
          server_note,
          ft.Button(content=ft.Text("Save and reconnect"), on_click=save_settings), settings_note,
          ft.Divider(), data_section,
@@ -472,7 +513,7 @@ async def main(page: ft.Page):
             tabs.selected_index = [n for n, _, _ in tab_defs].index("Settings")
             return
         cfg = ClusterConfig(host=s.cluster_host, port=s.cluster_port, callsign=s.callsign,
-                            init_commands=list(s.cluster_init))
+                            password=credentials.load_cluster_password(), init_commands=list(s.cluster_init))
         client = ClusterClient(cfg, on_spot, on_text, set_status)
         cluster_task.append(page.run_task(client.run))
 
