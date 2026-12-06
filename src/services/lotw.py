@@ -228,8 +228,14 @@ def sync_logbook(
     opener: Callable = urllib.request.urlopen,
     save_credits_to: str | Path | None = None,
     dxcc_account_id: int | None = None,
+    on_stage: Callable[[str], None] | None = None,
 ) -> dict:
     """Bring the logbook up to date from LoTW. Returns record counts.
+
+    Order: DXCC credits, then QSLs (confirmations), then all QSOs, the slow
+    one for a big log. on_stage(name) is called after each, so the caller can
+    save: the confirmations are usable early, and a sync stopped part way
+    carries on from there next time (each report remembers how far it got).
 
     If the login has several DXCC award accounts, the one whose callsign is
     `owncall` is picked (and remembered in the logbook). If none or several
@@ -249,21 +255,28 @@ def sync_logbook(
     if acct:
         logbook.dxcc_account_id = acct
     n_credits = logbook.add_dxcc_credits_adif(credits)  # also learns your DXCC entity
+    from datetime import datetime, timezone  # noqa: PLC0415
 
-    qsos = fetch_report(
-        username, password, confirmed_only=False, owncall=owncall,
-        qso_rx_since=logbook.lotw_last_qso_rx, progress=progress, opener=opener,
-    )
-    n_qsos = logbook.add_lotw_adif(qsos)
+    def stage(name: str) -> None:
+        logbook.last_sync = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        if on_stage:
+            on_stage(name)
+
+    stage("credits")
 
     qsls = fetch_report(
         username, password, confirmed_only=True, owncall=owncall,
         qsl_since=logbook.lotw_last_qsl, progress=progress, opener=opener,
     )
     n_qsls = logbook.add_lotw_adif(qsls)
-    from datetime import datetime, timezone  # noqa: PLC0415
+    stage("qsls")
 
-    logbook.last_sync = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    qsos = fetch_report(
+        username, password, confirmed_only=False, owncall=owncall,
+        qso_rx_since=logbook.lotw_last_qso_rx, progress=progress, opener=opener,
+    )
+    n_qsos = logbook.add_lotw_adif(qsos)
+    stage("qsos")
 
     if progress:
         st = logbook.stats()

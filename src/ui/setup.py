@@ -7,6 +7,7 @@ the UI thread and show progress.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Awaitable, Callable
 
 import flet as ft
@@ -16,6 +17,8 @@ from engine.geo import grid_to_latlon
 from services import clusters, credentials
 from services.lotw import DxccAccountChoice, LotwError, sync_logbook
 from services.settings import Settings
+
+log = logging.getLogger(__name__)
 
 CALL_RE_HINT = "e.g. N4LR"
 
@@ -85,9 +88,33 @@ def first_run_dialog(page: ft.Page, settings: Settings, on_done: Callable[[], Aw
 # ---------------------------------------------------------------- LoTW sync
 
 
+class SyncJob:
+    """The LoTW sync, which keeps running after its dialog is closed.
+    `message` is the latest progress line; listeners (the open dialog, the
+    status bar) are told about each one."""
+
+    def __init__(self):
+        self.running = False
+        self.message = ""
+        self.listeners: list[Callable[[str, bool], None]] = []
+
+    def tell(self, msg: str) -> None:
+        self.message = msg
+        for fn in list(self.listeners):
+            try:
+                fn(msg, self.running)
+            except Exception:  # a closed dialog etc.
+                pass
+
+
+JOB = SyncJob()
+
+
 def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: Logbook | None,
                      on_synced: Callable[[Logbook], None]) -> ft.AlertDialog:
-    """Asks for the LoTW login if it isn't saved, runs the sync, reports progress."""
+    """Asks for the LoTW login if it isn't saved and starts the sync. The sync
+    runs in the background: the dialog can be closed, progress shows in the
+    status bar, and the logbook is saved after each stage."""
     saved_user, saved_pw = credentials.load()
     f_user = ft.TextField(label="LoTW username", value=saved_user or "", width=260)
     f_pw = ft.TextField(label="LoTW password", value=saved_pw or "", password=True, can_reveal_password=True,
@@ -99,7 +126,28 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
     status = ft.Text("", selectable=True)
     ring = ft.ProgressRing(width=18, height=18, visible=False)
     start_btn = ft.Button(content=ft.Text("Sync now"))
-    close_btn = ft.TextButton(content=ft.Text("Close"), on_click=lambda e: page.pop_dialog())
+
+    def close(e=None):
+        if show_progress in JOB.listeners:
+            JOB.listeners.remove(show_progress)
+        page.pop_dialog()
+
+    close_btn = ft.TextButton(content=ft.Text("Close"), on_click=close)
+    note = ft.Text("A first sync of a big log can take a long time: LoTW is slow to build the report. "
+                   "You can close this window; the sync carries on, with progress in the status bar.",
+                   size=12, color=ft.Colors.GREY_400)
+
+    def show_progress(msg: str, running: bool) -> None:
+        status.value = msg
+        ring.visible = running
+        start_btn.disabled = running
+        close_btn.content = ft.Text("Run in background" if running else "Close")
+        page.update()
+
+    JOB.listeners.append(show_progress)
+    if JOB.running:  # reopened while a sync is going
+        status.value, ring.visible, start_btn.disabled = JOB.message, True, True
+        close_btn.content = ft.Text("Run in background")
 
     base_call = settings.base_call
 
@@ -109,21 +157,17 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
             status.value = "Enter your LoTW username and password."
             page.update()
             return
+        if JOB.running:
+            return
         if f_remember.value:
             credentials.save(user, pw)
-        start_btn.disabled = close_btn.disabled = True
-        ring.visible = True
-        status.value = "Starting..."
-        page.update()
+        JOB.running = True
+        JOB.tell("Starting...")
 
         loop = asyncio.get_running_loop()
 
         def progress(msg: str):  # called from the worker thread
-            def show():
-                status.value = msg
-                page.update()
-
-            loop.call_soon_threadsafe(show)
+            loop.call_soon_threadsafe(JOB.tell, msg)
 
         if f_full.value or current is None:
             lb = Logbook(account=settings.get_default_account())
@@ -132,28 +176,40 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
             lb = Logbook.load(logbook_path) if logbook_path.exists() else Logbook()
             lb.account = settings.get_default_account()
         acct_id = int(f_acct.value) if f_acct.visible and f_acct.value else None
+        stage_names = {"credits": "DXCC credits", "qsls": "confirmations", "qsos": "QSOs"}
+
+        def on_stage(name: str):  # worker thread: save, then hand the app a fresh copy
+            lb.save(logbook_path)
+            copy = Logbook.load(logbook_path)
+            loop.call_soon_threadsafe(on_synced, copy)
+            if name != "qsos":
+                progress(f"Saved {stage_names[name]}. Next: downloading your "
+                         f"{'confirmations' if name == 'credits' else 'QSOs (slow for a big log)'}...")
+
         try:
             counts = await asyncio.to_thread(
                 sync_logbook, lb, user, pw, owncall=base_call, progress=progress,
-                save_credits_to=logbook_path.with_name("dxcc_credits.adi"), dxcc_account_id=acct_id)
-            await asyncio.to_thread(lb.save, logbook_path)
+                save_credits_to=logbook_path.with_name("dxcc_credits.adi"), dxcc_account_id=acct_id,
+                on_stage=on_stage)
             st = lb.stats()
-            status.value = (f"Done: {counts['qsls']} new confirmations. "
-                            f"DXCC {st['dxcc_confirmed']}/{st['dxcc_total']}, Challenge {st['challenge_slots']}, "
-                            f"FFMA {st['ffma_confirmed']}/{st['ffma_total']}.")
-            on_synced(lb)
+            JOB.running = False
+            JOB.tell(f"Done: {counts['qsls']} new confirmations. "
+                     f"DXCC {st['dxcc_confirmed']}/{st['dxcc_total']}, Challenge {st['challenge_slots']}, "
+                     f"FFMA {st['ffma_confirmed']}/{st['ffma_total']}.")
         except DxccAccountChoice as choice:
             f_acct.options = [ft.DropdownOption(key=str(a.id), text=f"{a.id}: {a.callsign} ({a.entity_name})")
                               for a in choice.accounts]
             f_acct.value = str(choice.accounts[0].id)
             f_acct.visible = True
-            status.value = "Your LoTW login has more than one DXCC award account. Pick one and sync again."
+            JOB.running = False
+            JOB.tell("Your LoTW login has more than one DXCC award account. Pick one and sync again.")
         except LotwError as err:
-            status.value = f"LoTW: {err}"
-        finally:
-            start_btn.disabled = close_btn.disabled = False
-            ring.visible = False
-            page.update()
+            JOB.running = False
+            JOB.tell(f"LoTW: {err}. What was downloaded is saved; Sync again carries on from there.")
+        except Exception as err:  # never leave the job stuck as running
+            log.exception("LoTW sync failed")
+            JOB.running = False
+            JOB.tell(f"LoTW sync failed: {err}")
 
     start_btn.on_click = run
     return ft.AlertDialog(
@@ -163,6 +219,7 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
             ft.Text(f"Downloads your DXCC credits, QSOs and QSLs for {base_call or 'your callsign'}."),
             f_user, f_pw, f_remember, f_full, f_acct,
             ft.Row([ring, status], vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            note,
         ], tight=True, spacing=10, width=480),
         actions=[close_btn, start_btn],
     )

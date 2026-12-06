@@ -28,12 +28,13 @@ from .help_tab import HelpTab
 from .challenge import ChallengeView
 from .grids import ffma_view, vucc_view
 from .live_spots import COLUMNS, LiveSpots
+from .setup import JOB as LOTW_JOB
 from .setup import first_run_dialog, lotw_sync_dialog
 from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.0"
+APP_VERSION = "0.9.1"
 REFRESH_S = 0.5
 
 
@@ -117,7 +118,11 @@ async def main(page: ft.Page):
         sunset_t.value = times.sunset.strftime("%H:%M")
         sun_note.value = f"({note})"
 
-    status_bar = ft.Row([conn, ft.Container(width=30), rate, ft.Container(expand=True), lotw_note,
+    sync_note = ft.Text("", size=13, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS)
+    sync_box = ft.Container(sync_note, width=460, visible=False, tooltip="LoTW sync: click to open",
+                            on_click=lambda e: open_lotw())
+    status_bar = ft.Row([conn, ft.Container(width=30), rate, ft.Container(width=20), sync_box,
+                         ft.Container(expand=True), lotw_note,
                          ft.Container(width=20), sun_box, ft.Container(width=20), solar_t,
                          ft.Container(width=20), utc], vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
@@ -355,6 +360,16 @@ async def main(page: ft.Page):
 
     def open_lotw(e=None) -> None:
         page.show_dialog(lotw_sync_dialog(page, rt.settings, logbook_path, rt.logbook, apply_logbook))
+
+    def sync_to_status_bar(msg: str, running: bool) -> None:
+        """While a LoTW sync runs (dialog closed or not), show it in the status bar."""
+        sync_note.value = ("LoTW sync: " if running else "") + msg
+        sync_note.color = ft.Colors.AMBER_300 if running else (
+            ft.Colors.GREEN_300 if msg.startswith("Done") else ft.Colors.RED_300)
+        sync_box.visible = True
+        page.update()
+
+    LOTW_JOB.listeners.append(sync_to_status_bar)
 
     def on_optional(e):
         s.show_ffma, s.show_vucc = bool(sw_ffma.value), bool(sw_vucc.value)
