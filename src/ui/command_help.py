@@ -52,17 +52,17 @@ def show(page: ft.Page, put: Callable[[str], None]) -> None:
 
     rows: list[ft.Control] = []
     for title, cmds in HELP:
-        rows.append(ft.Text(title, size=14, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_200))
+        rows.append(ft.Text(title, size=14, weight=ft.FontWeight.BOLD, color=ft.Colors.PRIMARY))
         for cmd, what in cmds:
             rows.append(ft.Container(
                 ft.Row([ft.Container(ft.Text(cmd, font_family="Consolas", weight=ft.FontWeight.BOLD), width=300),
-                        ft.Text(what, size=13, color=ft.Colors.GREY_300, expand=True)], spacing=10),
+                        ft.Text(what, size=13, color=ft.Colors.ON_SURFACE_VARIANT, expand=True)], spacing=10),
                 padding=ft.Padding(8, 5, 8, 5), border_radius=4, ink=True,
                 tooltip="Put in the Command box", on_click=lambda e, c=cmd: pick(c)))
         rows.append(ft.Container(height=6))
     rows.append(ft.Text("Click a command to put it in the Command box, then edit it and press Enter or Send. "
                         "Your filters on the cluster node work alongside this app's own filters and alerts.",
-                        size=12, color=ft.Colors.GREY_400))
+                        size=12, color=ft.Colors.ON_SURFACE_VARIANT))
     page.show_dialog(ft.AlertDialog(
         title=ft.Text("Cluster commands"),
         content=ft.Container(ft.Column(rows, spacing=0, scroll=ft.ScrollMode.AUTO, tight=True), width=760, height=560),

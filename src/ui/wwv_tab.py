@@ -19,9 +19,9 @@ COLS = [("Date", 130), ("Hour", 60), ("SFI", 60), ("A", 50), ("K", 50), ("Foreca
 
 def k_color(k: int) -> str | None:
     if k >= 5:
-        return ft.Colors.RED_300  # storm
+        return ft.Colors.ERROR  # storm
     if k >= 4:
-        return ft.Colors.AMBER_300  # active
+        return ft.Colors.TERTIARY  # active
     return None
 
 
@@ -30,7 +30,7 @@ class WwvTab:
         self.log = log
         self.send_command = send_command
         self.list = ft.ListView(expand=True, spacing=0, item_extent=30, auto_scroll=True)
-        self.count = ft.Text("", size=12, color=ft.Colors.GREY_400)
+        self.count = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
 
         def btn(label, n=None):
             if n is None:

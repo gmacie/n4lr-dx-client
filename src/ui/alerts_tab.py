@@ -22,11 +22,11 @@ from app.controller import Controller
 
 CARD = ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE)
 DIVIDER = ft.Colors.with_opacity(0.12, ft.Colors.ON_SURFACE)
-HINT = ft.Colors.GREY_400
+HINT = ft.Colors.ON_SURFACE_VARIANT
 
 
 def _section(title: str) -> ft.Text:
-    return ft.Text(title, size=13, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_200)
+    return ft.Text(title, size=13, weight=ft.FontWeight.BOLD, color=ft.Colors.PRIMARY)
 
 
 class CheckGroup:
@@ -65,7 +65,7 @@ class AlertsTab:
         self.list = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
         left = ft.Container(ft.Column([
             ft.Row([ft.Column([ft.Text("Alerts", size=18, weight=ft.FontWeight.BOLD),
-                               ft.Text("(local)", size=12, color=ft.Colors.YELLOW_300)], spacing=0,
+                               ft.Text("(local)", size=12, color=ft.Colors.TERTIARY)], spacing=0,
                               tooltip="Alerts work in this app only: they don't change what the cluster sends."),
                     ft.Container(expand=True),
                     ft.Button(content=ft.Text("New alert"), icon=ft.Icons.ADD, on_click=self._new)]),
@@ -87,7 +87,7 @@ class AlertsTab:
                                      hint_text="Type a prefix or country: VP8, Falk, 5H, VE3...",
                                      prefix_icon=ft.Icons.SEARCH, on_change=self._entity_search,
                                      on_submit=self._entity_first)
-        self.entity_count = ft.Text("", size=14, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_200)
+        self.entity_count = ft.Text("", size=14, weight=ft.FontWeight.BOLD, color=ft.Colors.PRIMARY)
         self.entity_results = ft.Column(spacing=0)
         self.entity_box = ft.Container(self.entity_results, width=420, visible=False, border_radius=6,
                                        border=ft.Border.all(1, DIVIDER),
@@ -120,7 +120,7 @@ class AlertsTab:
                                          hint_text="{call} {band} {mode} {freq}")
         self.f_repeat = ft.TextField(label="Repeat after (minutes)", value="10", width=170, dense=True,
                                      keyboard_type=ft.KeyboardType.NUMBER)
-        self.err = ft.Text("", color=ft.Colors.RED_300, size=12)
+        self.err = ft.Text("", color=ft.Colors.ERROR, size=12)
 
         self.editor_body = ft.Column([
             ft.Container(height=4),  # room for the name field's floating label
@@ -184,7 +184,7 @@ class AlertsTab:
 
     def rebuild(self) -> None:
         if not self.forms:
-            self.list.controls = [ft.Container(ft.Text("No alerts yet: click New alert", color=ft.Colors.GREY_500),
+            self.list.controls = [ft.Container(ft.Text("No alerts yet: click New alert", color=ft.Colors.OUTLINE),
                                                padding=12)]
             return
         rows = []
@@ -195,7 +195,7 @@ class AlertsTab:
                           on_change=lambda e, i=i: self._toggle(i, e)),
                 ft.Container(width=14, height=14, bgcolor=f.color, border_radius=3),
                 ft.Column([ft.Text(f.name, weight=ft.FontWeight.BOLD, no_wrap=True,
-                                   color=None if f.enabled else ft.Colors.GREY_500),
+                                   color=None if f.enabled else ft.Colors.OUTLINE),
                            ft.Text(f.summary(lambda c: self.entity_label.get(c, str(c)).split(" ")[0]),
                                    size=11, color=HINT, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS)],
                           spacing=0, expand=True),
@@ -209,7 +209,7 @@ class AlertsTab:
                               tooltip="Delete", on_click=lambda e, i=i: self._delete(i)),
             ], spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                 padding=ft.Padding(6, 4, 6, 4), on_click=lambda e, i=i: self._open(i),
-                bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.BLUE_200) if sel else None,
+                bgcolor=ft.Colors.with_opacity(0.14, ft.Colors.PRIMARY) if sel else None,
                 border=ft.Border(bottom=ft.BorderSide(1, DIVIDER))))
         self.list.controls = rows
 
@@ -254,7 +254,7 @@ class AlertsTab:
             self.entity_box.visible = False
             return
         if not found:
-            self.entity_results.controls = [ft.Container(ft.Text("No entity matches", color=ft.Colors.GREY_500,
+            self.entity_results.controls = [ft.Container(ft.Text("No entity matches", color=ft.Colors.OUTLINE,
                                                                  size=12), padding=10)]
         else:
             self.entity_results.controls = [

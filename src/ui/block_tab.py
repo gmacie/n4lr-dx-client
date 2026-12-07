@@ -15,7 +15,7 @@ from app.blocklist import KINDS, LABELS, BlockList
 
 CARD = ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE)
 DIVIDER = ft.Colors.with_opacity(0.12, ft.Colors.ON_SURFACE)
-HINT = ft.Colors.GREY_400
+HINT = ft.Colors.ON_SURFACE_VARIANT
 
 HINTS = {
     "calls": "D2UY, *PIRATE  (D2UY also blocks D2UY/P)",
@@ -38,7 +38,7 @@ class BlockTab:
                                        on_submit=lambda e, k=k: self._add(k)) for k in KINDS}
         self.lists = {k: ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True) for k in KINDS}
         self.counts = {k: ft.Text("", size=12, color=HINT) for k in KINDS}
-        self.err = ft.Text("", color=ft.Colors.RED_300, size=12)
+        self.err = ft.Text("", color=ft.Colors.ERROR, size=12)
         self.session = ft.Text("", size=12, color=HINT)
 
         def card(k):
@@ -54,7 +54,7 @@ class BlockTab:
 
         self.control = ft.Column([
             ft.Row([ft.Column([ft.Text("Block", size=18, weight=ft.FontWeight.BOLD),
-                               ft.Text("(local)", size=12, color=ft.Colors.YELLOW_300)], spacing=0,
+                               ft.Text("(local)", size=12, color=ft.Colors.TERTIARY)], spacing=0,
                               tooltip="Blocking works in this app only; the cluster still sends the spots."),
                     ft.Text("Blocked spots never show, highlight, alert or speak, even for Watch-list calls "
                             "and Alerts. Wildcards * and ? work. You can also block from a spot's "
@@ -76,7 +76,7 @@ class BlockTab:
                     ft.IconButton(icon=ft.Icons.CLOSE, icon_size=16, icon_color=ft.Colors.RED_400,
                                   tooltip=f"Unblock {x}", on_click=lambda e, k=k, x=x: self._remove(k, x)),
                 ], spacing=0), padding=ft.Padding(10, 0, 4, 0), border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
-                for x in items] or [ft.Container(ft.Text("Nothing blocked", color=ft.Colors.GREY_500), padding=10)]
+                for x in items] or [ft.Container(ft.Text("Nothing blocked", color=ft.Colors.OUTLINE), padding=10)]
         self.refresh_count()
 
     def refresh_count(self) -> bool:

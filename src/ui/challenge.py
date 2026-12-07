@@ -89,14 +89,14 @@ class ChallengeView:
             return ft.Container(ft.Column([
                 ft.Text(spans=[ft.TextSpan(f"{b.upper()} ", style=ft.TextStyle(size=11, weight=ft.FontWeight.BOLD)),
                                ft.TextSpan(f"{n} · {100 * n / total:.0f}%" if total else "0",
-                                           style=ft.TextStyle(size=11, color=ft.Colors.GREY_300))]),
+                                           style=ft.TextStyle(size=11, color=ft.Colors.ON_SURFACE_VARIANT))]),
                 ft.ProgressBar(value=n / total if total else 0, width=96, bar_height=5,
-                               color=GREEN if b != "60m" else ft.Colors.GREY_500,
+                               color=GREEN if b != "60m" else ft.Colors.OUTLINE,
                                bgcolor=ft.Colors.with_opacity(0.15, ft.Colors.ON_SURFACE)),
             ], spacing=3, tight=True), width=106,
                 tooltip=f"{b}: {n} of {total} entities confirmed" + (" (not part of the Challenge)" if b == "60m" else ""))
 
-        dim = ft.TextStyle(size=12, color=ft.Colors.GREY_400)
+        dim = ft.TextStyle(size=12, color=ft.Colors.ON_SURFACE_VARIANT)
         self.summary.controls = [
             ft.Row([
                 # "DXCC Challenge 2634/3400": the heading is the label, no second "Challenge"
@@ -127,10 +127,10 @@ class ChallengeView:
         bands = [b for b in BANDS if b in self.bands]
 
         def head(text, width, key=None):
-            t = ft.Text(text, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_200 if key else None)
+            t = ft.Text(text, weight=ft.FontWeight.BOLD, color=ft.Colors.PRIMARY if key else None)
             if key == self.sort_key:  # icons, not ▲/▼ characters: always drawn, whatever the font
                 arrow = ft.Icons.ARROW_DOWNWARD if self.sort_reverse else ft.Icons.ARROW_UPWARD
-                t = ft.Row([t, ft.Icon(arrow, size=14, color=ft.Colors.BLUE_200)], spacing=4, tight=True)
+                t = ft.Row([t, ft.Icon(arrow, size=14, color=ft.Colors.PRIMARY)], spacing=4, tight=True)
             return ft.Container(t, width=width, on_click=(lambda e, k=key: self._sort(k)) if key else None,
                                 tooltip="Click to sort" if key else None,
                                 alignment=ft.Alignment.CENTER if not key else ft.Alignment.CENTER_LEFT)

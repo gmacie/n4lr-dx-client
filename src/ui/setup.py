@@ -45,7 +45,7 @@ def first_run_dialog(page: ft.Page, settings: Settings, on_done: Callable[[], Aw
     f_server = ft.Dropdown(label="Cluster server", width=460, menu_height=360, enable_filter=True, editable=True,
                            value=default.node if default else None,
                            options=[ft.DropdownOption(key=x.node, text=x.label) for x in clusters.servers()])
-    err = ft.Text("", color=ft.Colors.RED_300)
+    err = ft.Text("", color=ft.Colors.ERROR)
 
     async def save(e):
         call = (f_call.value or "").strip().upper().split("-")[0]
@@ -77,7 +77,7 @@ def first_run_dialog(page: ft.Page, settings: Settings, on_done: Callable[[], Aw
             ft.Text("Three things to get started. You can change them later in Settings."),
             ft.Row([f_call, f_ssid]), f_grid, f_server,
             ft.Text("The grid is used for bearings, distances, sunrise/sunset, and your VUCC/FFMA account.",
-                    size=12, color=ft.Colors.GREY_400),
+                    size=12, color=ft.Colors.ON_SURFACE_VARIANT),
             err,
         ], tight=True, spacing=12, width=480),
         actions=[ft.Button(content=ft.Text("Start"), on_click=save)],
@@ -135,7 +135,7 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
     close_btn = ft.TextButton(content=ft.Text("Close"), on_click=close)
     note = ft.Text("A first sync of a big log can take a long time: LoTW is slow to build the report. "
                    "You can close this window; the sync carries on, with progress in the status bar.",
-                   size=12, color=ft.Colors.GREY_400)
+                   size=12, color=ft.Colors.ON_SURFACE_VARIANT)
 
     def show_progress(msg: str, running: bool) -> None:
         status.value = msg

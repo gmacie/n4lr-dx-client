@@ -97,7 +97,7 @@ class LiveSpots:
         self.matched_btn = ft.Chip(label=ft.Text("Highlighted only"), selected=False, on_select=self._on_matched)
         self.lotw_btn = ft.Chip(label=ft.Text("LoTW only"), selected=False, on_select=self._on_lotw)
         filter_row = ft.Row(
-            [_label("Filters", "(local)", ft.Colors.YELLOW_300,
+            [_label("Filters", "(local)", ft.Colors.TERTIARY,
                     "These only change what this app shows. The cluster still sends every spot."),
              self.search, self.matched_btn, self.lotw_btn,
              ft.TextButton(content=ft.Text("Reset Filters"), on_click=self._on_reset)],
@@ -110,7 +110,7 @@ class LiveSpots:
         self.chips = ft.Row(spacing=6, wrap=True)
         self._build_chips()
         command_row = ft.Row(
-            [_label("Command", "(server)", ft.Colors.RED_300,
+            [_label("Command", "(server)", ft.Colors.ERROR,
                     "Sent to the cluster node. Filters set here (SET/FILTER ...) change what the server sends."),
              ft.Row([self.command, self.history_btn], spacing=0, tight=True),
              ft.IconButton(icon=ft.Icons.HELP_OUTLINE, tooltip="Cluster command help", on_click=self._help),
@@ -130,7 +130,7 @@ class LiveSpots:
         panel = ft.Container(
             ft.Column(
                 [ft.Column([ft.Text("Bands", weight=ft.FontWeight.BOLD),
-                            ft.Text("(local filter)", size=12, color=ft.Colors.YELLOW_300)],
+                            ft.Text("(local filter)", size=12, color=ft.Colors.TERTIARY)],
                            spacing=0, tooltip="Hides spots in this app only. The cluster still sends them; "
                                               "use cluster commands (the ? by Send) to filter at the server."),
                  ft.TextButton(content=ft.Text("All"), on_click=lambda e: self._set_all_bands(True)),
@@ -167,10 +167,10 @@ class LiveSpots:
         for c in self.columns:
             title = self.distance_unit if c.key == "dist" else c.header
             parts = [ft.Text(title, weight=ft.FontWeight.BOLD,
-                             color=ft.Colors.BLUE_200 if c.key == self.sort_key else None)]
+                             color=ft.Colors.PRIMARY if c.key == self.sort_key else None)]
             if c.key == self.sort_key:
                 parts.append(ft.Icon(ft.Icons.ARROW_DROP_DOWN if self.sort_desc else ft.Icons.ARROW_DROP_UP,
-                                     size=18, color=ft.Colors.BLUE_200))
+                                     size=18, color=ft.Colors.PRIMARY))
             head = ft.Container(ft.Row(parts, spacing=0, tight=True), on_click=lambda e, k=c.key: self._sort_click(k),
                                 tooltip="Click to sort")
             heads.append(self._cell(head, c.width))
@@ -266,7 +266,7 @@ class LiveSpots:
                                           on_click=lambda e, v=sp.node: self._block("nodes", v)))
         cells.append(self._cell(ft.PopupMenuButton(
             icon=ft.Icons.BLOCK, icon_size=16, tooltip="Block...", items=items,
-            icon_color=ft.Colors.WHITE if tc == "#FFFFFF" else ft.Colors.GREY_500), DELETE_W))
+            icon_color=ft.Colors.WHITE if tc == "#FFFFFF" else ft.Colors.OUTLINE), DELETE_W))
         tip = ", ".join(r.hits) if r.hits else None
         return ft.Container(
             ft.Row(cells, spacing=0),

@@ -109,6 +109,7 @@ class Settings:
     # bearings / distances: your grid (6 chars is more precise); blank = default account's grid
     my_grid: str = ""
     distance_unit: str = "mi"  # "mi" | "km"
+    theme: str = "dark"  # "dark" | "light"
     # optional award tabs (and their spot highlights); most users won't want them
     show_ffma: bool = False
     show_vucc: bool = False

@@ -78,6 +78,14 @@ async def offer_legacy_import(page: ft.Page) -> None:
 
 async def main(page: ft.Page):
     page.title = f"N4LR DX Client {APP_VERSION}"
+    # Colours in the app are theme roles (PRIMARY, TERTIARY, ...), defined here for
+    # dark and light, so switching the theme in Settings recolours everything.
+    page.theme = ft.Theme(color_scheme=ft.ColorScheme(
+        primary="#1565C0", secondary="#2E7D32", tertiary="#A15C00", error="#C62828",
+        on_surface_variant="#5F6368", outline="#757575"))
+    page.dark_theme = ft.Theme(color_scheme=ft.ColorScheme(
+        primary="#90CAF9", secondary="#81C784", tertiary="#FFD54F", error="#E57373",
+        on_surface_variant="#BDBDBD", outline="#9E9E9E"))
     page.theme_mode = ft.ThemeMode.DARK
     page.window.width = 1400
     page.window.height = 900
@@ -87,6 +95,7 @@ async def main(page: ft.Page):
 
     await offer_legacy_import(page)
     rt = await asyncio.to_thread(load_runtime)
+    page.theme_mode = ft.ThemeMode.LIGHT if rt.settings.theme == "light" else ft.ThemeMode.DARK
     rt.triggers = alerts.order(apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc))
     rt.save_triggers(rt.triggers)
     ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users, home_grid=rt.settings.home_grid())
@@ -95,19 +104,19 @@ async def main(page: ft.Page):
     session_file = cluster_log_mod.ClusterLogFile(rt.folder / "cluster.log")
 
     # ---------------------------------------------------------------- status bar
-    conn = ft.Text("Cluster: not connected", color=ft.Colors.RED_300, weight=ft.FontWeight.BOLD)
-    rate = ft.Text("Rate: 0/min", color=ft.Colors.GREEN_300, weight=ft.FontWeight.BOLD)
-    utc = ft.Text("", color=ft.Colors.BLUE_200, weight=ft.FontWeight.BOLD)
-    lotw_note = ft.Text("", color=ft.Colors.GREY_400, size=12)
+    conn = ft.Text("Cluster: not connected", color=ft.Colors.ERROR, weight=ft.FontWeight.BOLD)
+    rate = ft.Text("Rate: 0/min", color=ft.Colors.SECONDARY, weight=ft.FontWeight.BOLD)
+    utc = ft.Text("", color=ft.Colors.PRIMARY, weight=ft.FontWeight.BOLD)
+    lotw_note = ft.Text("", color=ft.Colors.ON_SURFACE_VARIANT, size=12)
 
     # sunrise / sunset at your grid, and solar numbers
-    sunrise_t = ft.Text("--:--", color=ft.Colors.AMBER_100)
-    sunset_t = ft.Text("--:--", color=ft.Colors.INDIGO_100)
-    sun_note = ft.Text("", color=ft.Colors.GREEN_300, weight=ft.FontWeight.BOLD)
+    sunrise_t = ft.Text("--:--")
+    sunset_t = ft.Text("--:--")
+    sun_note = ft.Text("", color=ft.Colors.SECONDARY, weight=ft.FontWeight.BOLD)
     sun_box = ft.Row([ft.Icon(ft.Icons.WB_SUNNY, color=ft.Colors.AMBER, size=20), sunrise_t,
                       ft.Icon(ft.Icons.NIGHTLIGHT_ROUND, color=ft.Colors.INDIGO_200, size=20), sunset_t,
                       sun_note], spacing=6, visible=False)
-    solar_t = ft.Text("SFI:— A:— K:—", color=ft.Colors.ORANGE_400, weight=ft.FontWeight.BOLD)
+    solar_t = ft.Text("SFI:— A:— K:—", color=ft.Colors.TERTIARY, weight=ft.FontWeight.BOLD)
 
     def update_sun() -> None:
         home_grid = rt.settings.home_grid()
@@ -131,14 +140,14 @@ async def main(page: ft.Page):
                          ft.Container(expand=True), lotw_note,
                          ft.Container(width=20), sun_box, ft.Container(width=20), solar_t,
                          ft.Container(width=20), utc, ft.Container(width=16),
-                         ft.Text(f"v{APP_VERSION}", size=12, color=ft.Colors.GREY_500,
+                         ft.Text(f"v{APP_VERSION}", size=12, color=ft.Colors.OUTLINE,
                                  tooltip=f"N4LR DX Client {APP_VERSION}")],
                         vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
     def set_status(msg: str) -> None:
         ok = msg.startswith("Connected")
         conn.value = f"Cluster: {msg}"
-        conn.color = ft.Colors.GREEN_300 if ok else ft.Colors.AMBER_300 if "ing" in msg else ft.Colors.RED_300
+        conn.color = ft.Colors.SECONDARY if ok else ft.Colors.TERTIARY if "ing" in msg else ft.Colors.ERROR
         cluster_log.append(f"== {msg}")
         session_file.note(msg)
         log_view.dirty = True
@@ -196,14 +205,14 @@ async def main(page: ft.Page):
 
     log_view = LogView()
     log_bar = ft.Row([
-        ft.Icon(ft.Icons.DESCRIPTION_OUTLINED, size=16, color=ft.Colors.GREY_400),
-        ft.Text("Saved to", size=12, color=ft.Colors.GREY_400),
+        ft.Icon(ft.Icons.DESCRIPTION_OUTLINED, size=16, color=ft.Colors.ON_SURFACE_VARIANT),
+        ft.Text("Saved to", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
         ft.Text(str(session_file.path), size=12, font_family="Consolas", selectable=True),
         ft.TextButton(content=ft.Text("Open folder"), icon=ft.Icons.FOLDER_OPEN,
                       on_click=lambda e: cluster_log_mod.show_in_folder(session_file.path),
                       tooltip="Opens the folder with cluster.log selected, to attach it to an email"),
         ft.Text("Everything sent and received, with UTC times (spots too). The password is never written.",
-                size=12, color=ft.Colors.GREY_500),
+                size=12, color=ft.Colors.OUTLINE),
     ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True)
     speaker = speech.Speaker()
     watch_tab = WatchTab(ctl, watch_changed, speaker)
@@ -271,7 +280,7 @@ async def main(page: ft.Page):
     f_server = ft.Dropdown(
         label="Cluster server (CC Cluster nodes)", width=520, menu_height=420, enable_filter=True, editable=True,
         value=current.node if current else CUSTOM, on_select=pick_server, options=server_options())
-    server_note = ft.Text("", size=12, color=ft.Colors.GREY_400)
+    server_note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
     f_host = ft.TextField(label="Cluster host", value=s.cluster_host, width=300, on_change=typed_server)
     f_port = ft.TextField(label="Port", value=str(s.cluster_port), width=120, on_change=typed_server)
     settings_note = ft.Text("")
@@ -291,7 +300,7 @@ async def main(page: ft.Page):
         await start_cluster()
 
     # ---- spot table: my grid, units, columns (applied at once, saved at once)
-    display_note = ft.Text("", size=12, color=ft.Colors.GREY_400)
+    display_note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
 
     def save_display():
         s.save(rt.folder / "settings.json")
@@ -337,7 +346,7 @@ async def main(page: ft.Page):
             rows.append(ft.Row([
                 ft.Checkbox(value=on, on_change=lambda e, k=k: set_cols(
                     columns_mod.toggle(s.columns, k, bool(e.control.value)))),
-                ft.Container(ft.Text(col_label[k], color=None if on else ft.Colors.GREY_500), width=260),
+                ft.Container(ft.Text(col_label[k], color=None if on else ft.Colors.OUTLINE), width=260),
                 ft.IconButton(icon=ft.Icons.ARROW_UPWARD, icon_size=16, tooltip="Move left",
                               visible=on, disabled=i <= 0,
                               on_click=lambda e, k=k: set_cols(columns_mod.move(s.columns, k, -1))),
@@ -358,6 +367,15 @@ async def main(page: ft.Page):
     f_unit = ft.RadioGroup(value=s.distance_unit, on_change=on_unit,
                            content=ft.Row([ft.Radio(value="mi", label="Miles"), ft.Radio(value="km", label="Kilometres")]))
     draw_cols()
+    def on_theme(e):
+        s.theme = "light" if sw_light.value else "dark"
+        page.theme_mode = ft.ThemeMode.LIGHT if s.theme == "light" else ft.ThemeMode.DARK
+        save_display()
+        page.update()
+
+    sw_light = ft.Switch(label="Light theme", value=s.theme == "light", on_change=on_theme)
+    theme_section = ft.Column([ft.Text("Appearance", size=16, weight=ft.FontWeight.BOLD), sw_light], spacing=6)
+
     display_section = ft.Column([
         ft.Text("Spot table", size=16, weight=ft.FontWeight.BOLD),
         ft.Row([f_my_grid, ft.Container(width=20), ft.Text("Distance in:"), f_unit],
@@ -367,7 +385,7 @@ async def main(page: ft.Page):
                 ft.TextButton(content=ft.Text("Reset to standard"), on_click=reset_cols)],
                vertical_alignment=ft.CrossAxisAlignment.CENTER),
         ft.Text("Tick to show; the arrows move a shown column left or right in the spot table.",
-                size=12, color=ft.Colors.GREY_400),
+                size=12, color=ft.Colors.ON_SURFACE_VARIANT),
         ft.Container(col_list, border=ft.Border.all(1, ft.Colors.with_opacity(0.12, ft.Colors.ON_SURFACE)),
                      border_radius=6, padding=ft.Padding(6, 4, 6, 4), width=440),
     ], spacing=8)
@@ -400,7 +418,7 @@ async def main(page: ft.Page):
         rt.cty = CtyDat(cty_path)
         ctl.cty = challenge.cty = rt.cty
         rt.problems = [p for p in rt.problems if "cty.dat" not in p.lower()]
-        problems.controls = [ft.Text(p, color=ft.Colors.AMBER_300) for p in rt.problems]
+        problems.controls = [ft.Text(p, color=ft.Colors.TERTIARY) for p in rt.problems]
         challenge.reload()
         ctl.restyle()
 
@@ -428,7 +446,7 @@ async def main(page: ft.Page):
             v.logbook = lb
             v.reload()
         rt.problems = [p for p in rt.problems if "logbook" not in p.lower()]
-        problems.controls = [ft.Text(p, color=ft.Colors.AMBER_300) for p in rt.problems]
+        problems.controls = [ft.Text(p, color=ft.Colors.TERTIARY) for p in rt.problems]
         lotw_status.value = lotw_text()
         ctl.restyle()
 
@@ -438,8 +456,8 @@ async def main(page: ft.Page):
     def sync_to_status_bar(msg: str, running: bool) -> None:
         """While a LoTW sync runs (dialog closed or not), show it in the status bar."""
         sync_note.value = ("LoTW sync: " if running else "") + msg
-        sync_note.color = ft.Colors.AMBER_300 if running else (
-            ft.Colors.GREEN_300 if msg.startswith("Done") else ft.Colors.RED_300)
+        sync_note.color = ft.Colors.TERTIARY if running else (
+            ft.Colors.SECONDARY if msg.startswith("Done") else ft.Colors.ERROR)
         sync_box.visible = True
         page.update()
 
@@ -460,7 +478,7 @@ async def main(page: ft.Page):
     sw_vucc = ft.Switch(label="VUCC tab (6m grids)", value=s.show_vucc, on_change=on_optional)
     optional_section = ft.Column([
         ft.Text("Grid awards", size=16, weight=ft.FontWeight.BOLD),
-        ft.Text("Turn on to show the tab and highlight spots in needed grids.", size=12, color=ft.Colors.GREY_400),
+        ft.Text("Turn on to show the tab and highlight spots in needed grids.", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
         sw_ffma, sw_vucc], spacing=6)
 
     data_section = ft.Column([
@@ -470,13 +488,14 @@ async def main(page: ft.Page):
                vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
     ], spacing=10)
 
-    problems = ft.Column([ft.Text(p, color=ft.Colors.AMBER_300) for p in rt.problems])
+    problems = ft.Column([ft.Text(p, color=ft.Colors.TERTIARY) for p in rt.problems])
     settings_tab = ft.Container(ft.Column(
         [ft.Text("Settings", size=20, weight=ft.FontWeight.BOLD), ft.Row([f_call, f_cluster_pw], spacing=16),
          f_server, ft.Row([f_host, f_port]),
          server_note,
          ft.Button(content=ft.Text("Save and reconnect"), on_click=save_settings), settings_note,
          ft.Divider(), data_section,
+         ft.Divider(), theme_section,
          ft.Divider(), display_section,
          ft.Divider(), optional_section,
          ft.Divider(), ft.Text(f"Data folder: {rt.folder}", selectable=True), problems],

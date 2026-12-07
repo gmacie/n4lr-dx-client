@@ -10,7 +10,7 @@ from services import updates
 from services.settings import data_dir
 
 CARD = ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE)
-HINT = ft.Colors.GREY_400
+HINT = ft.Colors.ON_SURFACE_VARIANT
 
 
 def _link(text: str, url: str, icon=ft.Icons.OPEN_IN_NEW) -> ft.TextButton:
@@ -78,18 +78,18 @@ class HelpTab:
             rel = await asyncio.to_thread(updates.fetch_newest)
         except Exception as ex:  # offline, GitHub busy, rate limit
             self.update_text.value, self.update_text.color = f"Couldn't reach GitHub ({ex.__class__.__name__})", \
-                ft.Colors.ORANGE_300
+                ft.Colors.TERTIARY
             self._refresh()
             return
         if rel is None:
             self.update_text.value = "No releases found"
         elif updates.is_newer(rel, self.version):
             self.update_text.value, self.update_text.color = f"A newer version is out: {rel.tag} ({rel.published})", \
-                ft.Colors.AMBER_300
+                ft.Colors.TERTIARY
             self.update_link.content = _link(f"Download {rel.tag}", rel.url, ft.Icons.DOWNLOAD)
         else:
             self.update_text.value, self.update_text.color = f"Up to date (newest is {rel.tag})", \
-                ft.Colors.GREEN_300
+                ft.Colors.SECONDARY
             self.update_link.content = _link(f"{rel.tag} release notes", rel.url)
         self._refresh()
 

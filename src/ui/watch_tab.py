@@ -36,8 +36,8 @@ class WatchTab:
         self.f_bands = {b: ft.Checkbox(label=b, value=False, disabled=True,
                                        on_change=lambda e, band=b: self._band_pick(band, e))
                         for b in W.BANDS}
-        self.err = ft.Text("", color=ft.Colors.RED_300, size=12)
-        self.count = ft.Text("", size=12, color=ft.Colors.GREY_400)
+        self.err = ft.Text("", color=ft.Colors.ERROR, size=12)
+        self.count = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
         self.rows = ft.Column(spacing=0)
 
         header = ft.Row(
@@ -51,7 +51,7 @@ class WatchTab:
             ft.Row([ft.Text("Watch list", size=18, weight=ft.FontWeight.BOLD), self.count],
                    vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=10),
             ft.Text("Spots of these calls are highlighted red and always shown, whatever the band filter "
-                    "on Live Spots. Tick Voice to have them spoken too.", size=12, color=ft.Colors.GREY_400),
+                    "on Live Spots. Tick Voice to have them spoken too.", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
             ft.Row([self.f_call, self.f_voice,
                     ft.Button(content=ft.Text("Add"), icon=ft.Icons.ADD, on_click=self._add),
                     ft.Container(expand=True),
@@ -105,7 +105,7 @@ class WatchTab:
         entries = self._entries()
         self._update_count(entries)
         if not entries:
-            self.rows.controls = [ft.Container(ft.Text("No calls yet", color=ft.Colors.GREY_500),
+            self.rows.controls = [ft.Container(ft.Text("No calls yet", color=ft.Colors.OUTLINE),
                                                padding=ft.Padding(10, 8, 10, 8))]
             return
         rows = []
