@@ -15,6 +15,7 @@ from services import settings as settings_mod
 from app.controller import Controller
 from app.runtime import load_runtime
 from engine import CtyDat, NeedsProvider
+from services import cluster_log as cluster_log_mod
 from services import clusters, credentials, cty_update, solar, speech, wwv
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
@@ -24,7 +25,10 @@ from app import columns as columns_mod
 from app.starter_triggers import apply_switches
 from engine import default_list
 
+from app.blocklist import BlockList
+
 from .alerts_tab import AlertsTab
+from .block_tab import BlockTab
 from .help_tab import HelpTab
 from .challenge import ChallengeView
 from .grids import ffma_view, vucc_view
@@ -35,7 +39,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.3"
+APP_VERSION = "0.9.4"
 REFRESH_S = 0.5
 
 
@@ -88,6 +92,7 @@ async def main(page: ft.Page):
     ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users, home_grid=rt.settings.home_grid())
     client: ClusterClient | None = None
     cluster_log: deque[str] = deque(maxlen=1000)
+    session_file = cluster_log_mod.ClusterLogFile(rt.folder / "cluster.log")
 
     # ---------------------------------------------------------------- status bar
     conn = ft.Text("Cluster: not connected", color=ft.Colors.RED_300, weight=ft.FontWeight.BOLD)
@@ -135,6 +140,7 @@ async def main(page: ft.Page):
         conn.value = f"Cluster: {msg}"
         conn.color = ft.Colors.GREEN_300 if ok else ft.Colors.AMBER_300 if "ing" in msg else ft.Colors.RED_300
         cluster_log.append(f"== {msg}")
+        session_file.note(msg)
         log_view.dirty = True
 
     # ---------------------------------------------------------------- tabs
@@ -157,9 +163,24 @@ async def main(page: ft.Page):
         rt.settings.save()
         return rt.settings.command_history
 
+    blocklist = BlockList.from_dict(rt.settings.blocklist)
+    ctl.set_blocklist(blocklist)
+
+    def blocklist_changed(bl: BlockList) -> None:
+        rt.settings.blocklist = bl.to_dict()
+        rt.settings.save()
+        ctl.set_blocklist(bl)  # also clears rows it now blocks
+
+    block_tab = BlockTab(blocklist, blocklist_changed, lambda: ctl.blocked_count)
+
+    def block_from_spot(kind: str, value: str) -> None:
+        block_tab.add(kind, value)
+        page.update()
+
     live = LiveSpots(ctl, send_command, triggers_changed, columns=rt.settings.columns,
                      distance_unit=rt.settings.distance_unit,
-                     history=rt.settings.command_history, on_command=command_sent)
+                     history=rt.settings.command_history, on_command=command_sent,
+                     on_block=block_from_spot)
 
     class LogView:
         dirty = False
@@ -174,6 +195,16 @@ async def main(page: ft.Page):
             return True
 
     log_view = LogView()
+    log_bar = ft.Row([
+        ft.Icon(ft.Icons.DESCRIPTION_OUTLINED, size=16, color=ft.Colors.GREY_400),
+        ft.Text("Saved to", size=12, color=ft.Colors.GREY_400),
+        ft.Text(str(session_file.path), size=12, font_family="Consolas", selectable=True),
+        ft.TextButton(content=ft.Text("Open folder"), icon=ft.Icons.FOLDER_OPEN,
+                      on_click=lambda e: cluster_log_mod.show_in_folder(session_file.path),
+                      tooltip="Opens the folder with cluster.log selected, to attach it to an email"),
+        ft.Text("Everything sent and received, with UTC times (spots too). The password is never written.",
+                size=12, color=ft.Colors.GREY_500),
+    ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True)
     speaker = speech.Speaker()
     watch_tab = WatchTab(ctl, watch_changed, speaker)
 
@@ -460,8 +491,10 @@ async def main(page: ft.Page):
         ("VUCC", ft.Icons.MAP, ft.Container(vucc.control, padding=pad)),
         ("Alerts", ft.Icons.NOTIFICATIONS_ACTIVE, ft.Container(alerts_tab.control, padding=pad)),
         ("Watch", ft.Icons.VISIBILITY, ft.Container(watch_tab.control, padding=pad)),
+        ("Block", ft.Icons.BLOCK, ft.Container(block_tab.control, padding=pad)),
         ("WWV", ft.Icons.WAVES, ft.Container(wwv_tab.control, padding=pad)),
-        ("Cluster Log", ft.Icons.TERMINAL, ft.Container(log_view.list, padding=10)),
+        ("Cluster Log", ft.Icons.TERMINAL, ft.Container(ft.Column([log_bar, log_view.list], spacing=6,
+                                                                  expand=True), padding=10)),
         ("Settings", ft.Icons.SETTINGS, settings_tab),
         ("Help", ft.Icons.HELP_OUTLINE, ft.Container(help_tab.control, padding=pad)),
     ]
@@ -517,14 +550,15 @@ async def main(page: ft.Page):
             return
         cfg = ClusterConfig(host=s.cluster_host, port=s.cluster_port, callsign=s.callsign,
                             password=credentials.load_cluster_password(), init_commands=list(s.cluster_init))
-        client = ClusterClient(cfg, on_spot, on_text, set_status)
+        client = ClusterClient(cfg, on_spot, on_text, set_status,
+                               on_raw=lambda d, line: session_file.sent(line) if d == ">" else session_file.received(line))
         cluster_task.append(page.run_task(client.run))
 
     # ---------------------------------------------------------------- timers
     async def refresh_loop():
         tick = 0
         while True:
-            changed = live.refresh() | log_view.refresh() | wwv_tab.refresh()
+            changed = live.refresh() | log_view.refresh() | wwv_tab.refresh() | block_tab.refresh_count()
             tick += 1
             if tick % 2 == 0:  # once a second
                 rate.value = f"Rate: {ctl.rate_per_min()}/min"
@@ -533,7 +567,10 @@ async def main(page: ft.Page):
             if tick % 60 == 1:  # every 30 s is plenty for an "h m" countdown
                 update_sun()
             if changed:
-                page.update()
+                try:
+                    page.update()
+                except RuntimeError:  # window closed: the session is gone, stop quietly
+                    return
             await asyncio.sleep(REFRESH_S)
 
     async def lotw_users_loop():

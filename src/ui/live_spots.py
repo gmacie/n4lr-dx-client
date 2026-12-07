@@ -75,9 +75,11 @@ def _label(title: str, tag: str, color, tip: str) -> ft.Control:
 class LiveSpots:
     def __init__(self, ctl: Controller, send_command: Callable[[str], None], on_triggers_changed: Callable[[], None],
                  columns: list[str] | None = None, distance_unit: str = "mi",
-                 history: list[str] | None = None, on_command: Callable[[str], list[str]] | None = None):
+                 history: list[str] | None = None, on_command: Callable[[str], list[str]] | None = None,
+                 on_block: Callable[[str, str], None] | None = None):
         self.ctl = ctl
         self.on_command = on_command  # remembers a sent command, returns the new history
+        self.on_block = on_block  # (kind, value): add to the block list
         self.columns: list[Column] = []
         self.distance_unit = distance_unit
         # click-to-sort: None = newest first (with fresh highlights pinned on top)
@@ -172,7 +174,7 @@ class LiveSpots:
             head = ft.Container(ft.Row(parts, spacing=0, tight=True), on_click=lambda e, k=c.key: self._sort_click(k),
                                 tooltip="Click to sort")
             heads.append(self._cell(head, c.width))
-        self.header_row.controls = heads + [self._cell(ft.Text(""), DELETE_W)]
+        self.header_row.controls = heads + [self._cell(ft.Text(""), DELETE_W), self._cell(ft.Text(""), DELETE_W)]
 
     # ------------------------------------------------------------ sorting
 
@@ -254,6 +256,17 @@ class LiveSpots:
             icon=ft.Icons.CLOSE, icon_size=16, tooltip="Delete spot",
             icon_color=ft.Colors.WHITE if tc == "#FFFFFF" else ft.Colors.RED_400,
             on_click=lambda e, k=r.key: self._delete(k)), DELETE_W))
+        sp = r.spot
+        items = [ft.PopupMenuItem(content=ft.Text(f"Block DX call {sp.dx_call}"),
+                                  on_click=lambda e, v=sp.dx_call: self._block("calls", v)),
+                 ft.PopupMenuItem(content=ft.Text(f"Block spotter {sp.spotter}"),
+                                  on_click=lambda e, v=sp.spotter: self._block("spotters", v))]
+        if sp.node:
+            items.append(ft.PopupMenuItem(content=ft.Text(f"Block node {sp.node}"),
+                                          on_click=lambda e, v=sp.node: self._block("nodes", v)))
+        cells.append(self._cell(ft.PopupMenuButton(
+            icon=ft.Icons.BLOCK, icon_size=16, tooltip="Block...", items=items,
+            icon_color=ft.Colors.WHITE if tc == "#FFFFFF" else ft.Colors.GREY_500), DELETE_W))
         tip = ", ".join(r.hits) if r.hits else None
         return ft.Container(
             ft.Row(cells, spacing=0),
@@ -359,6 +372,10 @@ class LiveSpots:
 
     def _delete(self, key: int):
         self.ctl.delete(key)
+
+    def _block(self, kind: str, value: str) -> None:
+        if self.on_block is not None:
+            self.on_block(kind, value)
 
 
 def _light(hex_color: str) -> bool:

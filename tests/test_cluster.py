@@ -204,3 +204,34 @@ def test_settings_round_trip(tmp_path):
     assert back.get_default_account().name == "N4LR-EM73" and len(back.get_accounts()) == 2
     assert (back.cluster_host, back.cluster_port) == ("dxc.n4zkf.com", 7373)
     assert Settings.load(tmp_path / "missing.json") == Settings()
+
+
+def test_session_log_file_gets_everything_but_the_password(tmp_path):
+    from services.cluster_log import ClusterLogFile
+
+    f = ClusterLogFile(tmp_path / "cluster.log")
+    server = FakeServer([["Please enter your call:", "Password:", CC11, "Hello N4LR"]])
+    spots, texts, status = [], [], []
+    cfg = ClusterConfig(callsign="n4lr-22", password="s3cret!")
+    client = None
+
+    def on_spot(s):
+        spots.append(s)
+
+    def on_status(msg):
+        f.note(msg)
+        if msg.startswith("Reconnecting"):
+            client.stop()
+
+    client = ClusterClient(cfg, on_spot, texts.append, on_status, open_connection=server.open,
+                           on_raw=lambda d, line: f.sent(line) if d == ">" else f.received(line))
+    client.BACKOFF = (0, 0, 0)
+    asyncio.run(asyncio.wait_for(client.run(), timeout=5))
+    f.close()
+    text = (tmp_path / "cluster.log").read_text(encoding="utf-8")
+    assert "Please enter your call:" in text and "> N4LR-22" in text
+    assert "> (password)" in text and "s3cret" not in text
+    assert CC11 in text and "Hello N4LR" in text and "> set/ve7cc" in text
+    assert "== Connected to" in text
+    first = text.splitlines()[0]
+    assert first[4] == "-" and first[19] == "Z"  # "2026-12-06 14:20:00Z ..."

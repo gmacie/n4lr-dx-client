@@ -152,7 +152,10 @@ class ClusterClient:
         on_text: TextHandler | None = None,
         on_status: TextHandler | None = None,
         open_connection=asyncio.open_connection,
+        on_raw: Callable[[str, str], None] | None = None,
     ):
+        """on_raw(direction, line): every line received ("<") and sent (">"),
+        for the session log file. The password is passed as "(password)"."""
         if not config.callsign:
             raise ValueError("a callsign is needed to log in to the cluster")
         self.cfg = config
@@ -160,6 +163,7 @@ class ClusterClient:
         self.on_text = on_text
         self.on_status = on_status
         self._open = open_connection
+        self.on_raw = on_raw
         self._commands: asyncio.Queue[str] = asyncio.Queue()
         self._stop = asyncio.Event()
         self.connected = False
@@ -274,7 +278,7 @@ class ClusterClient:
         except asyncio.TimeoutError:
             pass
         if prompted or "password" in buf.lower():
-            await self._write(writer, self.cfg.password)
+            await self._write(writer, self.cfg.password, secret=True)
             await _call(self.on_text, "> (password sent)")
         else:
             log.warning("cluster: a password is set but the node didn't ask for one")
@@ -287,14 +291,23 @@ class ClusterClient:
             await self._write(writer, cmd)
             await _call(self.on_text, f"> {cmd}")
 
-    async def _write(self, writer, text: str) -> None:
+    async def _write(self, writer, text: str, secret: bool = False) -> None:
         writer.write((text + "\r\n").encode())
         await writer.drain()
+        self._raw(">", "(password)" if secret else text)
+
+    def _raw(self, direction: str, line: str) -> None:
+        if self.on_raw is not None:
+            try:
+                self.on_raw(direction, line)
+            except Exception:  # a log file problem must never break the session
+                log.exception("cluster session log failed")
 
     async def _handle(self, line: str) -> None:
         line = line.rstrip("\r\n")
         if not line.strip():
             return
+        self._raw("<", line)
         spot = parse_line(line)
         if spot is not None:
             await _call(self.on_spot, spot)

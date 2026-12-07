@@ -46,11 +46,12 @@ class ChallengeView:
             spacing=0, scroll=ft.ScrollMode.AUTO, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=CARD, border_radius=8, padding=ft.Padding(6, 0, 12, 0), height=44)
 
-        table = ft.Container(ft.Column([
+        self.table_col = ft.Column([
             ft.Container(self.header, padding=ft.Padding(12, 6, 12, 6),
                          bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.ON_SURFACE)),
             self.list,
-        ], spacing=0, expand=True), border=ft.Border.all(1, DIVIDER), border_radius=6, expand=True)
+        ], spacing=0, expand=True)
+        table = ft.Container(self.table_col, border=ft.Border.all(1, DIVIDER), border_radius=6, expand=True)
 
         # kept short so laptop screens still show plenty of countries
         self.control = ft.Column([
@@ -171,9 +172,11 @@ class ChallengeView:
             cb.value = on
         self._on_band(None)
 
-    async def _on_needed(self, e) -> None:
+    def _on_needed(self, e) -> None:
         self.needed_only = bool(e.control.value)
+        # Back to the top: swap in a fresh list (it starts at the top). Asking the
+        # old list to scroll_to() needs a reply from the screen, and in the desktop
+        # app that reply sometimes never came (10 s timeout error).
+        self.list = ft.ListView(expand=True, spacing=0, item_extent=30)
+        self.table_col.controls[1] = self.list
         self._build_table()
-        self.list.update()
-        self.count_text.update()
-        await self.list.scroll_to(offset=0, duration=0)  # back to the top of the new list

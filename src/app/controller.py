@@ -75,6 +75,8 @@ class Controller:
         self._keys = itertools.count(1)
         self.rows: deque[SpotRow] = deque(maxlen=self.MAX_ROWS)
         self.pinned: list[SpotRow] = []
+        self.blocklist = None  # app.blocklist.BlockList
+        self.blocked_count = 0
         self._arrivals: deque[float] = deque()
         self.dirty = False
 
@@ -139,6 +141,9 @@ class Controller:
     # ------------------------------------------------------------ spots
 
     def on_spot(self, spot: Spot) -> tuple[Alert, ...]:
+        if self.blocklist is not None and self.blocklist.blocks(spot):
+            self.blocked_count += 1  # dropped before anything sees it: no row, no alert
+            return ()
         enrich(spot, self.cty, self.needs)
         result = self.engine.process(spot)
         row = self._make_row(spot, list(result.hits))
@@ -183,6 +188,14 @@ class Controller:
             deg=deg,
             km=km,
         )
+
+    def set_blocklist(self, bl) -> None:
+        """Use this block list, and drop rows it now blocks."""
+        self.blocklist = bl
+        keep = lambda r: not bl.blocks(r.spot)  # noqa: E731
+        self.rows = deque((r for r in self.rows if keep(r)), maxlen=self.MAX_ROWS)
+        self.pinned = [r for r in self.pinned if keep(r)]
+        self.dirty = True
 
     def delete(self, key: int) -> None:
         self.rows = deque((r for r in self.rows if r.key != key), maxlen=self.MAX_ROWS)

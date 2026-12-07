@@ -112,6 +112,8 @@ class Settings:
     # optional award tabs (and their spot highlights); most users won't want them
     show_ffma: bool = False
     show_vucc: bool = False
+    # blocked DX calls / spotters / nodes: {"calls": [...], "spotters": [...], "nodes": [...]}
+    blocklist: dict = field(default_factory=dict)
     # last cluster commands typed on Live Spots, newest first
     command_history: list[str] = field(default_factory=list)
     # spot table columns, in display order (keys from ui/live_spots.COLUMNS)
