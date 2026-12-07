@@ -39,7 +39,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.4"
+APP_VERSION = "0.9.5"
 REFRESH_S = 0.5
 
 

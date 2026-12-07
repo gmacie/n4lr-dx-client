@@ -31,7 +31,6 @@ class ChallengeView:
         self.sort_reverse = False
 
         self.summary = ft.Column(spacing=6)
-        self.count_text = ft.Text("", size=12, color=ft.Colors.GREY_400)
         self.header = ft.Row(spacing=0)
         self.list = ft.ListView(expand=True, spacing=0, item_extent=30)
 
@@ -42,7 +41,7 @@ class ChallengeView:
             [ft.TextButton(content=ft.Text("All"), on_click=lambda e: self._all(True)),
              ft.TextButton(content=ft.Text("None"), on_click=lambda e: self._all(False)),
              self.needed_switch, ft.Container(width=8)]
-            + list(self.band_boxes.values()) + [ft.Container(width=12), self.count_text],
+            + list(self.band_boxes.values()),
             spacing=0, scroll=ft.ScrollMode.AUTO, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=CARD, border_radius=8, padding=ft.Padding(6, 0, 12, 0), height=44)
 
@@ -100,13 +99,8 @@ class ChallengeView:
         dim = ft.TextStyle(size=12, color=ft.Colors.GREY_400)
         self.summary.controls = [
             ft.Row([
-                ft.Text("DXCC Challenge", size=16, weight=ft.FontWeight.BOLD),
-                ft.Text(spans=[ft.TextSpan("Entities ", style=dim),
-                               ft.TextSpan(f"{st['dxcc_confirmed']}/{total} ",
-                                           style=ft.TextStyle(size=14, weight=ft.FontWeight.BOLD)),
-                               ft.TextSpan(f"({pct(st['dxcc_confirmed'], total)})",
-                                           style=ft.TextStyle(size=13, color=GREEN))]),
-                ft.Text(spans=[ft.TextSpan("Challenge ", style=dim),
+                # "DXCC Challenge 2634/3400": the heading is the label, no second "Challenge"
+                ft.Text(spans=[ft.TextSpan("DXCC Challenge  ", style=ft.TextStyle(size=16, weight=ft.FontWeight.BOLD)),
                                ft.TextSpan(f"{ch}/{ch_max} ", style=ft.TextStyle(size=14, weight=ft.FontWeight.BOLD)),
                                ft.TextSpan("(excl. 60m)", style=dim)]),
                 ft.Text(spans=[ft.TextSpan("60m ", style=dim),
@@ -114,6 +108,14 @@ class ChallengeView:
                 ft.Text(spans=[ft.TextSpan("Total ", style=dim),
                                ft.TextSpan(f"{ch + s60}/{all_max} ", style=ft.TextStyle(size=14)),
                                ft.TextSpan(f"({pct(ch + s60, all_max)})", style=ft.TextStyle(size=13, color=GREEN))]),
+                # entities last, set apart: a different award from the Challenge slots
+                ft.Container(width=1, height=18, bgcolor=ft.Colors.with_opacity(0.3, ft.Colors.ON_SURFACE),
+                             margin=ft.Margin(24, 0, 2, 0)),
+                ft.Text(spans=[ft.TextSpan("Entities ", style=dim),
+                               ft.TextSpan(f"{st['dxcc_confirmed']}/{total} ",
+                                           style=ft.TextStyle(size=14, weight=ft.FontWeight.BOLD)),
+                               ft.TextSpan(f"({pct(st['dxcc_confirmed'], total)})",
+                                           style=ft.TextStyle(size=13, color=GREEN))]),
             ], spacing=22, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Row([band_cell(b) for b in BANDS], spacing=4, scroll=ft.ScrollMode.AUTO),
         ]
@@ -133,8 +135,19 @@ class ChallengeView:
                                 tooltip="Click to sort" if key else None,
                                 alignment=ft.Alignment.CENTER if not key else ft.Alignment.CENTER_LEFT)
 
-        self.header.controls = [head("Country", NAME_W, "name"), head("Prefix", PREFIX_W, "prefix")] + \
-                               [head(b.upper(), BAND_W) for b in bands]
+        band_w = BAND_W
+        if len(bands) == 1:
+            # one band: its heading gives the count instead of the band name
+            # ("Confirmed 168", or with Needed only "Unconfirmed 172")
+            b = bands[0]
+            have = sum(1 for r in self._entities if b in r[2])
+            label = f"Unconfirmed {len(self._entities) - have}" if self.needed_only else f"Confirmed {have}"
+            band_w = 150
+            band_heads = [head(label, band_w)]
+            band_heads[0].tooltip = f"{b}: {have} of {len(self._entities)} entities confirmed"
+        else:
+            band_heads = [head(b.upper(), band_w) for b in bands]
+        self.header.controls = [head("Country", NAME_W, "name"), head("Prefix", PREFIX_W, "prefix")] + band_heads
 
         rows = self._entities
         if self.needed_only:
@@ -146,13 +159,13 @@ class ChallengeView:
             cells = [ft.Container(ft.Text(name, size=13, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS,
                                           tooltip=name), width=NAME_W),
                      ft.Container(ft.Text(prefix, size=13, weight=ft.FontWeight.BOLD), width=PREFIX_W)]
-            cells += [ft.Container(ft.Icon(ft.Icons.CHECK, color=GREEN, size=16) if b in have else None,
-                                   width=BAND_W, alignment=ft.Alignment.CENTER) for b in bands]
+            cells += [ft.Container(ft.Icon(ft.Icons.CHECK, color=GREEN, size=16) if b in have
+                                   else ft.Icon(ft.Icons.CLOSE, color=ft.Colors.RED_400, size=16),  # still needed
+                                   width=band_w, alignment=ft.Alignment.CENTER) for b in bands]
             return ft.Container(ft.Row(cells, spacing=0), height=30, padding=ft.Padding(12, 0, 12, 0),
                                 border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
 
         self.list.controls = [row(*r) for r in rows]
-        self.count_text.value = f"Showing {len(rows)} entities"
 
     # ------------------------------------------------------------ events
 
