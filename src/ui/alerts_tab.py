@@ -100,6 +100,10 @@ class AlertsTab:
         self.g_sp_cont = CheckGroup(A.CONTINENTS)
         self.f_source = ft.RadioGroup(value="any", content=ft.Row(
             [ft.Radio(value=k, label=v) for k, v in A.SOURCES.items()]))
+        self.f_cq = ft.TextField(label="DX CQ zones", hint_text="e.g. 3, 4, 14-16  (blank = any)", width=260,
+                                 dense=True)
+        self.f_grid = ft.TextField(label="DX grid squares", hint_text="e.g. EM50, FN, IO9?  (blank = any)",
+                                   width=260, dense=True, capitalization=ft.TextCapitalization.CHARACTERS)
         self.f_time_from = ft.TextField(label="From (UTC)", hint_text="2200", width=130, dense=True,
                                         keyboard_type=ft.KeyboardType.NUMBER)
         self.f_time_to = ft.TextField(label="To (UTC)", hint_text="0600", width=130, dense=True,
@@ -136,6 +140,13 @@ class AlertsTab:
             _section("Band and mode"),
             self.g_bands.control,
             self.g_modes.control,
+            ft.Row([self.f_cq, ft.Text("The DX station's CQ zone (from CTY.DAT). Ranges like 14-16 work.",
+                                       size=12, color=HINT)], spacing=12,
+                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ft.Row([self.f_grid, ft.Text("Grid starts with: EM50, or EM for the whole field. Only spots that "
+                                         "carry a grid can match (CC Cluster, FT8 skimmers).",
+                                         size=12, color=HINT, expand=True)], spacing=12,
+                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
             _section("Time (UTC)"),
             ft.Row([self.f_time_from, self.f_time_to,
                     ft.Text("Blank = any time. A window can cross midnight, e.g. 2200 to 0600.",
@@ -291,6 +302,8 @@ class AlertsTab:
         self.g_needs.set(f.needs)
         self.g_sp_cont.set(f.spotter_cont)
         self.f_time_from.value, self.f_time_to.value = f.time_from, f.time_to
+        self.f_cq.value = A.format_zones(f.cq_zones)
+        self.f_grid.value = ", ".join(f.grids)
         self.f_source.value = f.source
         self.f_words.value = ", ".join(f.comment_words)
         self.color = f.color
@@ -306,6 +319,9 @@ class AlertsTab:
             repeat = float((self.f_repeat.value or "0").strip())
         except ValueError:
             return "Repeat minutes must be a number"
+        zones = A.parse_zones(self.f_cq.value or "")
+        if isinstance(zones, str):
+            return zones
         return A.AlertForm(
             id=self.editing.id if self.editing else "",
             name=(self.f_name.value or "").strip(), enabled=bool(self.f_enabled.value),
@@ -314,6 +330,7 @@ class AlertsTab:
             dx_cont=self.g_dx_cont.get(), spotter_cont=self.g_sp_cont.get(), bands=self.g_bands.get(),
             modes=self.g_modes.get(), needs=self.g_needs.get(), source=self.f_source.value or "any",
             time_from=(self.f_time_from.value or "").strip(), time_to=(self.f_time_to.value or "").strip(),
+            cq_zones=zones, grids=A.split_words(self.f_grid.value),
             comment_words=A.split_words(self.f_words.value), color=self.color,
             bold=bool(self.f_bold.value), show_always=bool(self.f_show.value),
             voice=bool(self.f_voice.value), voice_text=self.f_voice_text.value or "", repeat_min=repeat)

@@ -72,6 +72,8 @@ class AlertForm:
     spotter_cont: list[str] = field(default_factory=list)
     bands: list[str] = field(default_factory=list)
     modes: list[str] = field(default_factory=list)  # keys of MODE_CHOICES
+    cq_zones: list[int] = field(default_factory=list)  # DX station's CQ zone, 1-40
+    grids: list[str] = field(default_factory=list)  # DX grid starts with: EM50, EM, FN3?
     needs: list[str] = field(default_factory=list)  # needs tags
     time_from: str = ""  # "2200" UTC; both blank = any time
     time_to: str = ""  # "0600": a window may cross midnight
@@ -88,7 +90,7 @@ class AlertForm:
     # ---------------------------------------------------------------- checks
 
     def has_condition(self) -> bool:
-        return any([self.calls, self.entities, self.dx_cont, self.spotter_cont, self.bands, self.modes,
+        return any([self.calls, self.entities, self.dx_cont, self.spotter_cont, self.bands, self.modes, self.cq_zones, self.grids,
                     self.needs, self.source != "any", self.comment_words, self.time_from])
 
     def problems(self) -> list[str]:
@@ -100,6 +102,11 @@ class AlertForm:
         for c in self.calls + self.not_calls:
             if not re.fullmatch(r"[A-Z0-9/*?]+", c):
                 out.append(f"'{c}' isn't a callsign or pattern (letters, digits, / * ?)")
+        for g in self.grids:
+            if not re.fullmatch(r"[A-R]{2}(\d{2}([A-X]{2})?)?|[A-R?*]{2}[\d?*]{0,2}[A-X?*]{0,2}", g):
+                out.append(f"'{g}' isn't a grid square like EM50 or EM")
+        if any(not 1 <= z <= 40 for z in self.cq_zones):
+            out.append("CQ zones are 1 to 40")
         if bool(self.time_from) != bool(self.time_to):
             out.append("Give both times (From and To), or leave both blank")
         for t in (self.time_from, self.time_to):
@@ -134,6 +141,10 @@ class AlertForm:
             cond["spotter_cont"] = {"any": list(self.spotter_cont)}
         if self.bands:
             cond["band"] = {"any": [b for b in BANDS if b in self.bands]}
+        if self.cq_zones:
+            cond["dx_cq"] = {"any": sorted(set(self.cq_zones))}
+        if self.grids:  # "starts with": EM50 also matches EM50ab
+            cond["dx_grid"] = {"any": [g if g.endswith("*") else g + "*" for g in self.grids]}
         if self.modes:
             cond["mode"] = {"any": [m for k in MODE_CHOICES if k in self.modes for m in MODE_CHOICES[k]]}
         if self.needs:
@@ -184,6 +195,8 @@ class AlertForm:
             spotter_cont=[str(x).upper() for x in anyof("spotter_cont")],
             bands=[str(x).lower() for x in anyof("band")],
             modes=modes,
+            cq_zones=sorted(int(z) for z in anyof("dx_cq")),
+            grids=[str(g).upper().rstrip("*") for g in anyof("dx_grid")],
             needs=anyof("needs"),
             time_from=t_from, time_to=t_to,
             source=src[0] if len(src) == 1 and src[0] in ("cluster", "rbn") else "any",
@@ -218,6 +231,10 @@ class AlertForm:
             parts.append(" ".join(b for b in BANDS if b in self.bands))
         if self.modes:
             parts.append("/".join(self.modes))
+        if self.cq_zones:
+            parts.append("CQ " + format_zones(self.cq_zones))
+        if self.grids:
+            parts.append("grid " + " ".join(self.grids))
         if self.needs:
             rev = {v: k for k, v in NEED_CHOICES.items()}
             parts.append(", ".join(rev.get(n, n) for n in self.needs))
@@ -228,6 +245,37 @@ class AlertForm:
         if self.comment_words:
             parts.append("comment: " + ", ".join(self.comment_words))
         return " · ".join(parts) or "(no conditions)"
+
+
+def parse_zones(text: str) -> list[int] | str:
+    """'3, 4, 14-16' -> [3, 4, 14, 15, 16]; an error message if it can't be read."""
+    zones: set[int] = set()
+    for part in re.split(r"[\s,;]+", (text or "").strip()):
+        if not part:
+            continue
+        m = re.fullmatch(r"(\d{1,2})(?:-(\d{1,2}))?", part)
+        if not m:
+            return f"'{part}' isn't a CQ zone or range (e.g. 3, 14-16)"
+        a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+        if not (1 <= a <= 40 and 1 <= b <= 40) or b < a:
+            return f"'{part}': CQ zones are 1 to 40"
+        zones.update(range(a, b + 1))
+    return sorted(zones)
+
+
+def format_zones(zones: list[int]) -> str:
+    """[3, 4, 14, 15, 16] -> '3, 4, 14-16'."""
+    out, run = [], []
+    for z in sorted(set(zones)):
+        if run and z == run[-1] + 1:
+            run.append(z)
+            continue
+        if run:
+            out.append(f"{run[0]}-{run[-1]}" if len(run) > 2 else ", ".join(map(str, run)))
+        run = [z]
+    if run:
+        out.append(f"{run[0]}-{run[-1]}" if len(run) > 2 else ", ".join(map(str, run)))
+    return ", ".join(out)
 
 
 def _hhmm_ok(t: str) -> bool:

@@ -121,3 +121,34 @@ def test_time_window_checks():
     assert A.validate(A.AlertForm(bands=["6m"], time_from="2500", time_to="0100"))
     assert A.validate(A.AlertForm(bands=["6m"], time_from="0100", time_to="0100"))
     assert A.validate(A.AlertForm(bands=["6m"], time_from="0000", time_to="0630")) == []
+
+
+def test_cq_zones():
+    assert A.parse_zones("3, 4 14-16") == [3, 4, 14, 15, 16]
+    assert A.parse_zones("") == []
+    assert isinstance(A.parse_zones("41"), str) and isinstance(A.parse_zones("5-3"), str)
+    assert isinstance(A.parse_zones("zone 3"), str)
+    assert A.format_zones([3, 4, 14, 15, 16, 22]) == "3, 4, 14-16, 22"
+    f = A.AlertForm(name="Zone 23/24 on 160", bands=["160m"], cq_zones=[23, 24])
+    t = f.to_trigger()
+    assert t.matches(sp("UA0XYZ", 1825, dx_cq=23))
+    assert not t.matches(sp("DL1ABC", 1825, dx_cq=14))
+    back = A.AlertForm.from_trigger(t)
+    assert back.cq_zones == [23, 24] and "CQ 23, 24" in f.summary()
+    assert A.validate(A.AlertForm(cq_zones=[5])) == []  # zones alone are a condition
+    assert A.validate(A.AlertForm(cq_zones=[45]))
+
+
+def test_dx_grid_squares():
+    f = A.AlertForm(name="EM grid", bands=["6m"], grids=["EM50", "FN"])
+    assert A.validate(f) == []
+    t = f.to_trigger()
+    assert t.matches(sp("W4ABC", 50313, dx_grid="EM50"))
+    assert t.matches(sp("W4ABC", 50313, dx_grid="EM50AB"))
+    assert t.matches(sp("W1ABC", 50313, dx_grid="FN31"))
+    assert not t.matches(sp("W5ABC", 50313, dx_grid="EM12"))
+    assert not t.matches(sp("W5ABC", 50313))  # spot with no grid
+    back = A.AlertForm.from_trigger(t)
+    assert back.grids == ["EM50", "FN"] and "grid EM50 FN" in f.summary()
+    assert A.validate(A.AlertForm(grids=["XX99"]))  # not a grid
+    assert A.validate(A.AlertForm(grids=["IO9?"])) == []
