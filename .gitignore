@@ -24,3 +24,6 @@ lotw*.txt
 .idea/
 Thumbs.db
 .DS_Store
+
+# download-count log written by tools/downloads.ps1 -Log
+tools/downloads-history.csv

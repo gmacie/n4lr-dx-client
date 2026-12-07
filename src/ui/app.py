@@ -35,7 +35,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.2"
+APP_VERSION = "0.9.3"
 REFRESH_S = 0.5
 
 
@@ -125,7 +125,10 @@ async def main(page: ft.Page):
     status_bar = ft.Row([conn, ft.Container(width=30), rate, ft.Container(width=20), sync_box,
                          ft.Container(expand=True), lotw_note,
                          ft.Container(width=20), sun_box, ft.Container(width=20), solar_t,
-                         ft.Container(width=20), utc], vertical_alignment=ft.CrossAxisAlignment.CENTER)
+                         ft.Container(width=20), utc, ft.Container(width=16),
+                         ft.Text(f"v{APP_VERSION}", size=12, color=ft.Colors.GREY_500,
+                                 tooltip=f"N4LR DX Client {APP_VERSION}")],
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
     def set_status(msg: str) -> None:
         ok = msg.startswith("Connected")

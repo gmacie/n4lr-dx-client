@@ -53,6 +53,7 @@ src/ui/              Flet screens
 tools/watch.py       live spots through the engine, in the terminal
 tools/lotw_sync.py   download LoTW into the logbook
 tools/build_dxcc.py  rebuilds the DXCC table from the ARRL list
+tools/downloads.ps1  release download counts from GitHub (-Log keeps a history)
 bench.py             engine speed test
 .github/workflows/   tests on every push; Windows release on every version tag
 ```
