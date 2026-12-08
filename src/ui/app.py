@@ -15,6 +15,7 @@ from services import settings as settings_mod
 from app.controller import Controller
 from app.runtime import load_runtime
 from engine import CtyDat, NeedsProvider
+from services import backup as backup_mod
 from services import cluster_log as cluster_log_mod
 from services import clusters, credentials, cty_update, solar, speech, wwv
 from services.cluster import ClusterClient, ClusterConfig
@@ -39,36 +40,36 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.7"
+APP_VERSION = "0.9.8"
 REFRESH_S = 0.5
 
 
-async def offer_legacy_import(page: ft.Page) -> None:
-    """A copy starting with an empty data folder, on a PC that has data from
-    an earlier version in AppData: ask whether to bring it over. Never automatic,
-    so a fresh copy can start fresh."""
-    old = settings_mod.legacy_to_import()
+async def offer_previous_copy(page: ft.Page) -> None:
+    """A new version unzipped into a new folder starts with an empty data
+    folder. If an earlier copy of the app beside it has settings, offer to
+    copy them over. Never automatic, so a fresh copy can start fresh."""
+    data = settings_mod.data_dir()
+    old = backup_mod.find_previous(data)
     if old is None:
         return
     done: asyncio.Future = asyncio.get_running_loop().create_future()
 
-    def choose(do_import: bool):
+    def choose(do_copy: bool):
         page.pop_dialog()
-        if do_import:
-            copied = settings_mod.import_legacy(old)
-            log.info("imported %s from %s", ", ".join(copied), old)
+        if do_copy:
+            copied = backup_mod.copy_previous(old, data)
+            log.info("copied %s from %s", ", ".join(copied), old)
         if not done.done():
             done.set_result(None)
 
     page.show_dialog(ft.AlertDialog(
         modal=True,
-        title=ft.Text("Settings from an earlier version"),
+        title=ft.Text("Settings from your previous version"),
         content=ft.Column([
-            ft.Text("This copy keeps its data in its own folder:"),
-            ft.Text(str(settings_mod.data_dir()), font_family="Consolas", size=12, selectable=True),
-            ft.Text("Settings, alerts and LoTW data from an earlier version were found in:"),
-            ft.Text(str(old), font_family="Consolas", size=12, selectable=True),
-            ft.Text("Copy them into this copy, or start fresh? (The old folder is left as it is.)"),
+            ft.Text("This copy of the app has no settings yet. An earlier copy beside it has:"),
+            ft.Text(str(old.parent), font_family="Consolas", size=12, selectable=True),
+            ft.Text("Copy its settings, alerts, watch and block lists and LoTW log into this copy? "
+                    "(The earlier copy is left as it is.)"),
         ], tight=True, spacing=8, width=560),
         actions=[ft.TextButton(content=ft.Text("Start fresh"), on_click=lambda e: choose(False)),
                  ft.Button(content=ft.Text("Copy my settings"), on_click=lambda e: choose(True))],
@@ -93,7 +94,7 @@ async def main(page: ft.Page):
     if ico.exists():  # running from source; a built app has the icon in its .exe
         page.window.icon = str(ico)
 
-    await offer_legacy_import(page)
+    await offer_previous_copy(page)
     rt = await asyncio.to_thread(load_runtime)
     page.theme_mode = ft.ThemeMode.LIGHT if rt.settings.theme == "light" else ft.ThemeMode.DARK
     rt.triggers = alerts.order(apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc))
@@ -104,10 +105,13 @@ async def main(page: ft.Page):
     session_file = cluster_log_mod.ClusterLogFile(rt.folder / "cluster.log")
 
     # ---------------------------------------------------------------- status bar
-    conn = ft.Text("Cluster: not connected", color=ft.Colors.ERROR, weight=ft.FontWeight.BOLD)
+    conn = ft.Text("Cluster: not connected", color=ft.Colors.ERROR, weight=ft.FontWeight.BOLD,
+                   no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS, expand=3)
     rate = ft.Text("Rate: 0/min", color=ft.Colors.SECONDARY, weight=ft.FontWeight.BOLD)
     utc = ft.Text("", color=ft.Colors.PRIMARY, weight=ft.FontWeight.BOLD)
-    lotw_note = ft.Text("", color=ft.Colors.ON_SURFACE_VARIANT, size=12)
+    lotw_note = ft.Text("", color=ft.Colors.ON_SURFACE_VARIANT, size=12,
+                        no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS, expand=2,
+                        text_align=ft.TextAlign.RIGHT)
 
     # sunrise / sunset at your grid, and solar numbers
     sunrise_t = ft.Text("--:--")
@@ -133,20 +137,29 @@ async def main(page: ft.Page):
         sunset_t.value = times.sunset.strftime("%H:%M")
         sun_note.value = f"({note})"
 
-    sync_note = ft.Text("", size=13, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS)
-    sync_box = ft.Container(sync_note, width=460, visible=False, tooltip="LoTW sync: click to open",
-                            on_click=lambda e: open_lotw())
-    status_bar = ft.Row([conn, ft.Container(width=30), rate, ft.Container(width=20), sync_box,
-                         ft.Container(expand=True), lotw_note,
+    # A small marker only while a LoTW sync runs (or if it failed); the
+    # progress text itself stays in the LoTW dialog, never in this bar.
+    sync_ring = ft.ProgressRing(width=14, height=14, stroke_width=2)
+    sync_err = ft.Icon(ft.Icons.SYNC_PROBLEM, size=16, color=ft.Colors.ERROR, visible=False)
+    sync_box = ft.Container(ft.Row([sync_ring, sync_err, ft.Text("LoTW", size=13)], spacing=6, tight=True),
+                            visible=False, tooltip="LoTW sync: click to open", on_click=lambda e: open_lotw())
+    # On a narrow screen the cluster name and the LoTW users note shrink
+    # (with "..."); sunrise/sunset, SFI, UTC and the version always fit.
+    status_bar = ft.Row([conn, ft.Container(width=20), rate, ft.Container(width=20), sync_box,
+                         lotw_note,
                          ft.Container(width=20), sun_box, ft.Container(width=20), solar_t,
                          ft.Container(width=20), utc, ft.Container(width=16),
                          ft.Text(f"v{APP_VERSION}", size=12, color=ft.Colors.OUTLINE,
                                  tooltip=f"N4LR DX Client {APP_VERSION}")],
                         vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
+    settings_note = ft.Text("")  # under Settings > Save and reconnect
+
     def set_status(msg: str) -> None:
         ok = msg.startswith("Connected")
-        conn.value = f"Cluster: {msg}"
+        conn.value = conn.tooltip = f"Cluster: {msg}"
+        if ok and settings_note.value == "Saved. Reconnecting...":
+            settings_note.value = "Saved. Connected."
         conn.color = ft.Colors.SECONDARY if ok else ft.Colors.TERTIARY if "ing" in msg else ft.Colors.ERROR
         cluster_log.append(f"== {msg}")
         session_file.note(msg)
@@ -283,7 +296,6 @@ async def main(page: ft.Page):
     server_note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
     f_host = ft.TextField(label="Cluster host", value=s.cluster_host, width=300, on_change=typed_server)
     f_port = ft.TextField(label="Port", value=str(s.cluster_port), width=120, on_change=typed_server)
-    settings_note = ft.Text("")
 
     async def save_settings(e):
         s.callsign = (f_call.value or "").strip().upper()
@@ -454,11 +466,13 @@ async def main(page: ft.Page):
         page.show_dialog(lotw_sync_dialog(page, rt.settings, logbook_path, rt.logbook, apply_logbook))
 
     def sync_to_status_bar(msg: str, running: bool) -> None:
-        """While a LoTW sync runs (dialog closed or not), show it in the status bar."""
-        sync_note.value = ("LoTW sync: " if running else "") + msg
-        sync_note.color = ft.Colors.TERTIARY if running else (
-            ft.Colors.SECONDARY if msg.startswith("Done") else ft.Colors.ERROR)
-        sync_box.visible = True
+        """A small marker in the status bar while a LoTW sync runs; the
+        message itself only goes in the tooltip (and the LoTW dialog)."""
+        failed = not running and not msg.startswith("Done")
+        sync_ring.visible = running
+        sync_err.visible = failed
+        sync_box.visible = running or failed
+        sync_box.tooltip = f"LoTW sync: {msg}\nClick to open"
         page.update()
 
     LOTW_JOB.listeners.append(sync_to_status_bar)
@@ -481,11 +495,93 @@ async def main(page: ft.Page):
         ft.Text("Turn on to show the tab and highlight spots in needed grids.", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
         sw_ffma, sw_vucc], spacing=6)
 
+    # ---- backups: a zip of your files in Documents\N4LR DX Client backups
+    backup_note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
+
+    def backup_text() -> str:
+        found = backup_mod.list_backups(backup_mod.backup_dir())
+        where = str(backup_mod.backup_dir())
+        if not found:
+            return f"No backups yet. They go in {where}"
+        return f"{len(found)} backup(s), newest {found[0][1].get('made', '?').replace('T', ' ')[:16]}, in {where}"
+
+    async def do_backup(e):
+        try:
+            z = await asyncio.to_thread(backup_mod.make_backup, rt.folder, backup_mod.backup_dir(), version=APP_VERSION)
+            backup_note.value = f"Saved {z.name}. " + backup_text()
+            backup_note.color = ft.Colors.SECONDARY
+        except Exception as err:
+            backup_note.value = f"Backup failed: {err}"
+            backup_note.color = ft.Colors.ERROR
+        page.update()
+
+    def open_backups(e):
+        d = backup_mod.backup_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        found = backup_mod.list_backups(d)
+        cluster_log_mod.show_in_folder(found[0][0] if found else d / "x")
+
+    def restored_dialog(names: list[str], safety) -> ft.AlertDialog:
+        import os  # noqa: PLC0415
+        lines = [ft.Text(f"Restored: {', '.join(names)}.")]
+        if safety is not None:
+            lines.append(ft.Text(f"What you had before is saved as {safety.name}, in case you want it back.",
+                                 size=12, color=ft.Colors.ON_SURFACE_VARIANT))
+        lines.append(ft.Text("The app now closes; start it again to use the restored settings."))
+        return ft.AlertDialog(modal=True, title=ft.Text("Backup restored"),
+                              content=ft.Column(lines, tight=True, spacing=8, width=520),
+                              actions=[ft.Button(content=ft.Text("Close the app"), on_click=lambda e: os._exit(0))])
+
+    def open_restore(e):
+        found = backup_mod.list_backups(backup_mod.backup_dir())
+        if not found:
+            backup_note.value = "No backups to restore. " + backup_text()
+            backup_note.color = ft.Colors.TERTIARY
+            page.update()
+            return
+
+        def pick(path):
+            async def go(e):
+                page.pop_dialog()
+                try:
+                    names, safety = await asyncio.to_thread(
+                        backup_mod.restore_backup, path, rt.folder, backup_mod.backup_dir(), version=APP_VERSION)
+                except Exception as err:
+                    backup_note.value = f"Restore failed: {err}"
+                    backup_note.color = ft.Colors.ERROR
+                    page.update()
+                    return
+                page.show_dialog(restored_dialog(names, safety))
+            return go
+
+        def row(path, info):
+            made = info.get("made", "?").replace("T", " ")[:16]
+            bits = [b for b in (info.get("callsign"), f"v{info['app_version']}" if info.get("app_version") else "",
+                                "made before a restore" if "before-restore" in path.name else "") if b]
+            return ft.ListTile(title=ft.Text(made), subtitle=ft.Text(" · ".join(bits) or path.name),
+                               trailing=ft.Button(content=ft.Text("Restore"), on_click=pick(path)), dense=True)
+
+        page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Restore a backup"),
+            content=ft.Column([
+                ft.Text("Your settings, alerts, watch and block lists and LoTW log are replaced by the backup's. "
+                        "What you have now is backed up first.", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+                ft.Column([row(p, i) for p, i in found[:30]], scroll=ft.ScrollMode.AUTO, height=min(320, 56 * len(found[:30])), spacing=0),
+            ], tight=True, spacing=8, width=560),
+            actions=[ft.TextButton(content=ft.Text("Cancel"), on_click=lambda e: page.pop_dialog())]))
+
+    backup_note.value = backup_text()
+
     data_section = ft.Column([
         ft.Text("Data", size=16, weight=ft.FontWeight.BOLD),
         ft.Row([cty_btn, cty_status], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
         ft.Row([ft.Button(content=ft.Text("Sync LoTW..."), icon=ft.Icons.SYNC, on_click=open_lotw), lotw_status],
                vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
+        ft.Row([ft.Button(content=ft.Text("Back up now"), icon=ft.Icons.SAVE, on_click=do_backup),
+                ft.Button(content=ft.Text("Restore..."), icon=ft.Icons.RESTORE, on_click=open_restore),
+                ft.TextButton(content=ft.Text("Open backups folder"), icon=ft.Icons.FOLDER_OPEN, on_click=open_backups)],
+               vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=12),
+        backup_note,
     ], spacing=10)
 
     problems = ft.Column([ft.Text(p, color=ft.Colors.TERTIARY) for p in rt.problems])
@@ -594,7 +690,7 @@ async def main(page: ft.Page):
 
     async def lotw_users_loop():
         while True:
-            lotw_note.value = await asyncio.to_thread(rt.lotw_users.load_or_refresh, rt.lotw_users_path)
+            lotw_note.value = lotw_note.tooltip = await asyncio.to_thread(rt.lotw_users.load_or_refresh, rt.lotw_users_path)
             ctl.restyle()
             await asyncio.sleep(24 * 3600)
 

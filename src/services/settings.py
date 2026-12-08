@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -25,12 +24,11 @@ from engine.accounts import Account
 
 log = logging.getLogger(__name__)
 _DATA_DIR: Path | None = None
-LEGACY_FILES = ("settings.json", "triggers.json", "logbook.json", "dxcc_credits.adi", "cty.dat",
-                "lotw-user-activity.csv", "clusters.json")
 
 
 def legacy_dir() -> Path:
-    """Where 0.8.6 and earlier kept everything."""
+    """Where 0.8.6 and earlier kept everything; now only the fallback when the
+    folder beside the app can't be written to."""
     if sys.platform == "win32" and os.environ.get("APPDATA"):
         return Path(os.environ["APPDATA"]) / "N4LR-DX-Client"
     return Path.home() / ".config" / "n4lr-dx-client"
@@ -79,25 +77,6 @@ def data_dir() -> Path:
             d.mkdir(parents=True, exist_ok=True)
         _DATA_DIR = d
     return _DATA_DIR
-
-
-def legacy_to_import() -> Path | None:
-    """The old AppData folder, if this data folder is brand new and the old one
-    has settings in it (so the user can be asked whether to bring them over)."""
-    d, old = data_dir(), legacy_dir()
-    if d.resolve() == old.resolve() or (d / "settings.json").exists():
-        return None
-    return old if (old / "settings.json").exists() else None
-
-
-def import_legacy(src: Path) -> list[str]:
-    """Copy the app's files from the old folder into the data folder."""
-    copied = []
-    for name in LEGACY_FILES:
-        if (src / name).exists():
-            shutil.copy2(src / name, data_dir() / name)
-            copied.append(name)
-    return copied
 
 
 @dataclass

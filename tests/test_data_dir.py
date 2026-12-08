@@ -28,17 +28,3 @@ def test_falls_back_to_appdata_when_not_writable(monkeypatch, tmp_path):
     monkeypatch.setattr(S, "_writable", lambda d: d != tmp_path / "ro")
     monkeypatch.setattr(S, "legacy_dir", lambda: tmp_path / "legacy")
     assert S.data_dir() == tmp_path / "legacy"
-
-
-def test_offer_import_only_for_a_new_data_folder(monkeypatch, tmp_path):
-    old = tmp_path / "old"
-    old.mkdir()
-    monkeypatch.setattr(S, "legacy_dir", lambda: old)
-    assert S.legacy_to_import() is None  # nothing in the old folder
-    (old / "settings.json").write_text("{}")
-    (old / "triggers.json").write_text("{}")
-    (old / "app.log").write_text("not copied")
-    assert S.legacy_to_import() == old
-    assert sorted(S.import_legacy(old)) == ["settings.json", "triggers.json"]
-    assert not (S.data_dir() / "app.log").exists()
-    assert S.legacy_to_import() is None  # this copy has settings now

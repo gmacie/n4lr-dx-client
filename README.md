@@ -155,10 +155,19 @@ release, or in the project folder when run from source): `settings.json`,
 `triggers.json`, `logbook.json`, `cty.dat` and the downloaded lists. Each copy of
 the app has its own data, and deleting the app's folder removes it all.
 
+A new version is usually unzipped into a new folder of its own. When it starts
+with an empty `data` folder and an earlier copy of the app sits in a folder
+beside it, it offers to copy that copy's settings, alerts, watch and block lists
+and LoTW log over (the earlier copy is left as it is).
+
+**Backups:** Settings > Data > *Back up now* saves your settings, alerts, watch and
+block lists and LoTW log in one zip in `Documents\N4LR DX Client backups`.
+*Restore...* lists those backups and puts one back (what you had is backed up
+first), then the app closes so it starts with the restored settings.
+
 If the app's folder can't be written to (for example under Program Files) it
-falls back to `%APPDATA%\N4LR-DX-Client`, where versions up to 0.8.6 kept their
-data. A copy that starts with an empty `data` folder offers to copy that old
-data over. The LoTW password is kept in Windows Credential Manager, not in a file.
+falls back to `%APPDATA%\N4LR-DX-Client`. The LoTW and cluster passwords are kept
+in Windows Credential Manager, not in a file, so they aren't in backups.
 
 ## Next pieces
 
