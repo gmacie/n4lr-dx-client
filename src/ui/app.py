@@ -217,6 +217,21 @@ async def main(page: ft.Page):
             return True
 
     log_view = LogView()
+
+    def log_cmd(cmd: str):
+        return lambda e: send_command(cmd)
+
+    # Quick ways to see what the node has stored for you; the answer shows below.
+    log_buttons = ft.Row([
+        ft.Button(content=ft.Text("Show my settings"), icon=ft.Icons.PERSON_OUTLINE, on_click=log_cmd("SH/SETTINGS"),
+                  tooltip="Sends SH/SETTINGS: shows your stored profile (name, QTH, grid square, home node)\n"
+                          "and your display options (skimmer spots, states/zones, line width,\n"
+                          "frequency resolution). The node's answer appears below."),
+        ft.Button(content=ft.Text("Show my filters"), icon=ft.Icons.FILTER_ALT_OUTLINED, on_click=log_cmd("SH/FILTER"),
+                  tooltip="Sends SH/FILTER: lists all your active band, mode, country and state spot\n"
+                          "filters (kept by the node, separately from your settings).\n"
+                          "The node's answer appears below."),
+    ], spacing=12)
     log_bar = ft.Row([
         ft.Icon(ft.Icons.DESCRIPTION_OUTLINED, size=16, color=ft.Colors.ON_SURFACE_VARIANT),
         ft.Text("Saved to", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
@@ -608,7 +623,7 @@ async def main(page: ft.Page):
         ("Watch", ft.Icons.VISIBILITY, ft.Container(watch_tab.control, padding=pad)),
         ("Block", ft.Icons.BLOCK, ft.Container(block_tab.control, padding=pad)),
         ("WWV", ft.Icons.WAVES, ft.Container(wwv_tab.control, padding=pad)),
-        ("Cluster Log", ft.Icons.TERMINAL, ft.Container(ft.Column([log_bar, log_view.list], spacing=6,
+        ("Cluster Log", ft.Icons.TERMINAL, ft.Container(ft.Column([log_buttons, log_bar, log_view.list], spacing=6,
                                                                   expand=True), padding=10)),
         ("Settings", ft.Icons.SETTINGS, settings_tab),
         ("Help", ft.Icons.HELP_OUTLINE, ft.Container(help_tab.control, padding=pad)),

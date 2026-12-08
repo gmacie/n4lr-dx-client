@@ -29,7 +29,7 @@ HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("SET/NORTTY", "Skimmer RTTY spots off"),
     ]),
     ("Cluster filters (kept by the node between logins)", [
-        ("SH/FILTER", "Show your current filters"),
+        ("SH/FILTER", "Show all your band, mode, country and state spot filters"),
         ("SET/FILTER DOC/PASS K,VE", "Only spots made by spotters in the US and Canada"),
         ("SET/FILTER DXCTY/REJECT K", "No spots of US stations"),
         ("SET/FILTER DXCTY/PASS <prefix>", "Only spots of these countries"),
@@ -37,6 +37,7 @@ HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("SET/NOFILTER", "Remove all your filters"),
     ]),
     ("Other", [
+        ("SH/SETTINGS", "Show your profile (name, QTH, grid, home node) and display options"),
         ("SH/WWV/5", "Last 5 WWV propagation reports (also on the WWV tab)"),
         ("DX <freq> <call> <comment>", "Send a spot, e.g. DX 14025 VP8PJ TNX QSO"),
         ("HELP", "The node's own list of commands"),
