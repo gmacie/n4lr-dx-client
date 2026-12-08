@@ -225,10 +225,20 @@ def test_two_accounts_is_an_error_not_zero_credits():
     assert len(ei.value.accounts) == 2 and "1 = N4LR" in str(ei.value)
 
 
-def test_empty_credits_report_is_an_error():
-    empty = "<PROGRAMID:17>LoTW qslcards.php<eoh>\r\n"
-    with pytest.raises(LotwError, match="no DXCC credits"):
-        fetch_dxcc_credits("n4lr", SECRET, opener=FakeOpener(empty))
+EMPTY_CREDITS = "<PROGRAMID:17>LoTW qslcards.php<eoh>\r\n"
+
+
+def test_empty_credits_report_is_not_an_error():
+    assert "<eoh>" in fetch_dxcc_credits("n4lr", SECRET, opener=FakeOpener(EMPTY_CREDITS))
+
+
+def test_sync_without_dxcc_account_still_gets_qsls_and_qsos():
+    lb = Logbook()
+    notes = []
+    counts = sync_logbook(lb, "n4lr", SECRET, progress=notes.append, opener=FakeOpener(EMPTY_CREDITS, QSLS, QSOS))
+    assert counts["credits"] == 0 and counts["qsls"] > 0 and counts["qsos"] > 0
+    assert lb.stats()["dxcc_confirmed"] > 0
+    assert any("No DXCC award credits" in n for n in notes)
 
 
 def test_sync_picks_account_matching_callsign_and_remembers_it():

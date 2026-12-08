@@ -160,7 +160,10 @@ def fetch_dxcc_credits(
     if expected is not None and got < expected:
         raise LotwError(f"DXCC credits download was cut off ({got} of {expected} records), try again")
     if got == 0:
-        raise LotwError("LoTW returned no DXCC credits; that can't be right, so nothing was changed")
+        # Normal for anyone with no DXCC award account on LoTW (never applied
+        # for DXCC through LoTW): the QSL and QSO reports still work.
+        log.info("LoTW: no DXCC award credits on this login")
+        return text
     log.info("LoTW: got %d bytes of DXCC credits", len(text))
     return text
 
@@ -255,6 +258,8 @@ def sync_logbook(
     if acct:
         logbook.dxcc_account_id = acct
     n_credits = logbook.add_dxcc_credits_adif(credits)  # also learns your DXCC entity
+    if n_credits == 0 and progress:
+        progress("No DXCC award credits on LoTW (no DXCC account there?); using your LoTW QSLs instead")
     from datetime import datetime, timezone  # noqa: PLC0415
 
     def stage(name: str) -> None:
