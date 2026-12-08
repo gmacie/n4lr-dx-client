@@ -22,7 +22,7 @@ from engine import Alert, CtyDat, FilterEngine, NeedsProvider, Spot, Trigger, en
 from engine.geo import bearing_distance, grid_to_latlon
 from services.lotw_users import LotwUsers
 
-ALL_BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
+ALL_BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m")
 
 
 def text_color_for(bg: str | None) -> str | None:

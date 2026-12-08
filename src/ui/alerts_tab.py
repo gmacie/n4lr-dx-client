@@ -34,7 +34,8 @@ class CheckGroup:
 
     def __init__(self, values, labels=None):
         labels = labels or {}
-        self.boxes = {v: ft.Checkbox(label=labels.get(v, v), value=False) for v in values}
+        self.boxes = {v: ft.Checkbox(label=labels.get(v, v), value=False,
+                                     visual_density=ft.VisualDensity.COMPACT) for v in values}
         # no wrap: inside a scrolling column a wrapping row stacks one per line
         self.control = ft.Row(list(self.boxes.values()), spacing=0, scroll=ft.ScrollMode.AUTO)
 

@@ -152,3 +152,11 @@ def test_dx_grid_squares():
     assert back.grids == ["EM50", "FN"] and "grid EM50 FN" in f.summary()
     assert A.validate(A.AlertForm(grids=["XX99"]))  # not a grid
     assert A.validate(A.AlertForm(grids=["IO9?"])) == []
+
+
+def test_2m_is_an_available_band():
+    from app import watchlist
+    from app.controller import ALL_BANDS
+    from engine.bandplan import band_for
+    assert band_for(144174) == "2m"
+    assert ALL_BANDS[-1] == watchlist.BANDS[-1] == A.BANDS[-1] == "2m"

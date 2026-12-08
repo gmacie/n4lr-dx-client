@@ -24,7 +24,7 @@ USER_PREFIX = "user-"
 TOP = ("watch", "voice")
 BOTTOM = ("challenge", "ffma", "vucc")
 
-BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
+BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m")
 CONTINENTS = ("NA", "SA", "EU", "AF", "AS", "OC", "AN")
 
 # editor's mode choices -> the spot modes they cover
