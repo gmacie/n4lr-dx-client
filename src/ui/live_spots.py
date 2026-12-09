@@ -20,7 +20,6 @@ GREEN = ft.Colors.GREEN
 ORANGE = ft.Colors.ORANGE
 DIVIDER = ft.Colors.with_opacity(0.20, ft.Colors.ON_SURFACE)
 # on a coloured (highlighted) row a light line vanishes: use a darker, thicker one
-DIVIDER_ON_COLOR = ft.Colors.with_opacity(0.55, ft.Colors.BLACK)
 
 KM_PER_MILE = 1.609344
 
@@ -88,6 +87,8 @@ class LiveSpots:
         # spot key -> (look, row control). A row is only rebuilt when its look
         # changes, so a click on its delete button isn't lost to a redraw.
         self._rows: dict[int, tuple[tuple, ft.Control]] = {}
+        # band -> text colour for that band's rows (Settings > Band colours)
+        self.band_text: dict[str, str] = {}
         self.send_command = send_command
         self.on_triggers_changed = on_triggers_changed
 
@@ -230,17 +231,43 @@ class LiveSpots:
             return s.comment
         return ""
 
+    def set_band_colors(self, band_text: dict[str, str]) -> None:
+        """Text colour per band (already picked for the current theme)."""
+        self.band_text = dict(band_text)
+        self._rows = {}
+        self.ctl.dirty = True
+
+    def _highlight_key(self) -> str:
+        """The one cell that carries an alert's colour: the Alerts column, or
+        the DX call if Alerts isn't shown."""
+        keys = [c.key for c in self.columns]
+        return "alerts" if "alerts" in keys else "dx_call"
+
     def _row(self, r: SpotRow) -> ft.Control:
         s = r.spot
-        tc = r.text_color
+        tc = self.band_text.get(s.band or "")  # band colour, or the normal text colour
         bold = ft.FontWeight.BOLD if r.bold else None
+        hl_key = self._highlight_key() if r.color else None
 
-        def t(v, weight=None, tooltip=None):
-            return ft.Text(v, color=tc, weight=weight, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS,
+        def t(v, weight=None, tooltip=None, color=None):
+            return ft.Text(v, color=color or tc, weight=weight, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS,
                            tooltip=tooltip)
 
         cells = []
         for c in self.columns:
+            if c.key == hl_key:
+                # only this cell is filled with the alert's colour
+                on = r.text_color
+                if c.key == "dx_call":
+                    mark = ft.Text("+", color=on, weight=ft.FontWeight.BOLD) if r.lotw else None
+                    inner = ft.Row([ft.Container(mark, width=12), t(s.dx_call, ft.FontWeight.BOLD, color=on)],
+                                   spacing=2, tight=True)
+                else:
+                    inner = t(self._value(c.key, r), ft.FontWeight.BOLD, color=on)
+                cells.append(ft.Container(inner, width=c.width, expand=c.width is None, bgcolor=r.color,
+                                          border_radius=4, padding=ft.Padding(6, 0, 6, 0),
+                                          alignment=ft.Alignment.CENTER_LEFT, height=26))
+                continue
             if c.key == "dx_call":
                 # the LoTW "+" sits in a slot of its own, kept empty for non-LoTW
                 # calls, so every call starts in the same place
@@ -250,11 +277,11 @@ class LiveSpots:
             elif c.key == "dxcc":
                 cell = t(r.prefix, bold, tooltip=r.country or None)
             else:
-                cell = t(self._value(c.key, r))
+                cell = t(self._value(c.key, r), bold)
             cells.append(self._cell(cell, c.width))
         cells.append(self._cell(ft.IconButton(
             icon=ft.Icons.CLOSE, icon_size=16, tooltip="Delete spot",
-            icon_color=ft.Colors.WHITE if tc == "#FFFFFF" else ft.Colors.RED_400,
+            icon_color=ft.Colors.RED_400,
             on_click=lambda e, k=r.key: self._delete(k)), DELETE_W))
         sp = r.spot
         items = [ft.PopupMenuItem(content=ft.Text(f"Block DX call {sp.dx_call}"),
@@ -266,14 +293,13 @@ class LiveSpots:
                                           on_click=lambda e, v=sp.node: self._block("nodes", v)))
         cells.append(self._cell(ft.PopupMenuButton(
             icon=ft.Icons.BLOCK, icon_size=16, tooltip="Block...", items=items,
-            icon_color=ft.Colors.WHITE if tc == "#FFFFFF" else ft.Colors.OUTLINE), DELETE_W))
+            icon_color=ft.Colors.OUTLINE), DELETE_W))
         tip = ", ".join(r.hits) if r.hits else None
         return ft.Container(
             ft.Row(cells, spacing=0),
-            bgcolor=r.color, height=32, tooltip=tip,
+            height=32, tooltip=tip,
             padding=ft.Padding(left=10, right=10, top=0, bottom=0),
-            border=ft.Border(bottom=ft.BorderSide(2, DIVIDER_ON_COLOR) if r.color
-                             else ft.BorderSide(1, DIVIDER)))
+            border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
 
     def refresh(self) -> bool:
         """Rebuild the table if anything changed. Returns True if it did."""
@@ -281,7 +307,7 @@ class LiveSpots:
             return False
         self.ctl.dirty = False
         rows = self.sorted_rows(self.ctl.visible_rows())
-        layout = (tuple(c.key for c in self.columns), self.distance_unit)
+        layout = (tuple(c.key for c in self.columns), self.distance_unit, tuple(sorted(self.band_text.items())))
         cache, controls = {}, []
         for r in rows:
             look = (layout, r.color, r.text_color, r.bold, r.lotw, r.hits, r.prefix, r.country, r.deg, r.km)

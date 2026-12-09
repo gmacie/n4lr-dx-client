@@ -22,7 +22,9 @@ from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
 from app import alerts, entity_search
+from app import band_colors as band_colors_mod
 from app import columns as columns_mod
+from app.controller import ALL_BANDS
 from app.starter_triggers import apply_switches
 from engine import default_list
 
@@ -40,7 +42,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.9"
+APP_VERSION = "0.9.10"
 REFRESH_S = 0.5
 
 
@@ -394,14 +396,78 @@ async def main(page: ft.Page):
     f_unit = ft.RadioGroup(value=s.distance_unit, on_change=on_unit,
                            content=ft.Row([ft.Radio(value="mi", label="Miles"), ft.Radio(value="km", label="Kilometres")]))
     draw_cols()
+    def apply_band_colors():
+        live.set_band_colors(band_colors_mod.text_colors(s.band_colors, s.theme == "light"))
+
     def on_theme(e):
         s.theme = "light" if sw_light.value else "dark"
         page.theme_mode = ft.ThemeMode.LIGHT if s.theme == "light" else ft.ThemeMode.DARK
         save_display()
+        apply_band_colors()  # each colour has a dark- and a light-theme shade
+        draw_band_colors()
         page.update()
 
     sw_light = ft.Switch(label="Light theme", value=s.theme == "light", on_change=on_theme)
-    theme_section = ft.Column([ft.Text("Appearance", size=16, weight=ft.FontWeight.BOLD), sw_light], spacing=6)
+
+    # ---- band text colours on Live Spots (one of a few fixed colours each)
+    band_grid = ft.Row(wrap=True, spacing=10, run_spacing=8, width=760)
+
+    def swatch(name: str) -> ft.Control:
+        h = band_colors_mod.hex_for(name, s.theme == "light")
+        if h is None:
+            return ft.Container(ft.Text("Aa", size=11, color=ft.Colors.ON_SURFACE), width=22, height=16,
+                                alignment=ft.Alignment.CENTER,
+                                border=ft.Border.all(1, ft.Colors.OUTLINE), border_radius=3)
+        return ft.Container(width=22, height=16, bgcolor=h, border_radius=3,
+                            border=ft.Border.all(1, ft.Colors.with_opacity(0.3, ft.Colors.ON_SURFACE)))
+
+    def set_band_color(band: str, name: str):
+        def go(e):
+            if name == band_colors_mod.NORMAL:
+                s.band_colors.pop(band, None)
+            else:
+                s.band_colors[band] = name
+            save_display()
+            apply_band_colors()
+            draw_band_colors()
+            page.update()
+        return go
+
+    def draw_band_colors():
+        s.band_colors = band_colors_mod.clean(s.band_colors)
+        cells = []
+        for band in ALL_BANDS:
+            cur = s.band_colors.get(band, band_colors_mod.NORMAL)
+            h = band_colors_mod.hex_for(cur, s.theme == "light")
+            items = [ft.PopupMenuItem(content=ft.Row([swatch(n), ft.Text(n)], spacing=8),
+                                      on_click=set_band_color(band, n)) for n in band_colors_mod.NAMES]
+            cells.append(ft.Container(ft.Row([
+                ft.Text(band, width=40, weight=ft.FontWeight.BOLD, color=h),
+                ft.PopupMenuButton(content=ft.Row([swatch(cur), ft.Text(cur, size=13),
+                                                   ft.Icon(ft.Icons.ARROW_DROP_DOWN, size=18)], spacing=6, tight=True),
+                                   items=items, tooltip=f"Text colour for {band} spots"),
+            ], spacing=6, tight=True), width=240, height=32))
+        band_grid.controls = cells
+
+    def reset_band_colors(e):
+        s.band_colors = {}
+        save_display()
+        apply_band_colors()
+        draw_band_colors()
+        page.update()
+
+    draw_band_colors()
+    apply_band_colors()
+    theme_section = ft.Column([
+        ft.Text("Appearance", size=16, weight=ft.FontWeight.BOLD), sw_light,
+        ft.Row([ft.Text("Band colours on Live Spots"),
+                ft.TextButton(content=ft.Text("All normal"), on_click=reset_band_colors)],
+               vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        ft.Text("Text colour for each band's spots. Two bands can share a colour. "
+                "Alerts colour only the Alerts column (or the DX call if that column is hidden).",
+                size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+        band_grid,
+    ], spacing=6)
 
     display_section = ft.Column([
         ft.Text("Spot table", size=16, weight=ft.FontWeight.BOLD),
