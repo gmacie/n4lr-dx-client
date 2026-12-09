@@ -160,3 +160,12 @@ def test_2m_is_an_available_band():
     from engine.bandplan import band_for
     assert band_for(144174) == "2m"
     assert ALL_BANDS[-1] == watchlist.BANDS[-1] == A.BANDS[-1] == "2m"
+
+
+def test_4m_is_an_available_band():
+    from app import watchlist
+    from app.controller import ALL_BANDS
+    from engine.bandplan import band_for, guess_mode
+    assert band_for(70154) == "4m"
+    assert guess_mode(70155, "") == "FT8"
+    assert ALL_BANDS[-2] == watchlist.BANDS[-2] == A.BANDS[-2] == "4m"

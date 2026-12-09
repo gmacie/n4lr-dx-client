@@ -12,7 +12,7 @@ from dataclasses import replace
 
 from engine import Trigger
 
-BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m")
+BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "4m", "2m")
 
 
 def entries_of(trigger: Trigger) -> list[dict]:
