@@ -53,6 +53,7 @@ COLUMNS: tuple[Column, ...] = (
     Column("node", "Node", "Cluster node", 105),
     Column("alerts", "Alerts", "Alerts (names of matching alerts)", 140),
     Column("comment", "Comment", "Comment", None),
+    Column("block", "", "Block button (call, spotter, node)", 36),
 )
 BY_KEY = {c.key: c for c in COLUMNS}
 DEFAULT_COLUMNS = ["time", "band", "freq", "dx_call", "dxcc", "dx_grid", "deg", "dist", "spotter", "alerts",
@@ -172,10 +173,13 @@ class LiveSpots:
             if c.key == self.sort_key:
                 parts.append(ft.Icon(ft.Icons.ARROW_DROP_DOWN if self.sort_desc else ft.Icons.ARROW_DROP_UP,
                                      size=18, color=ft.Colors.PRIMARY))
+            if c.key == "block":
+                heads.append(self._cell(ft.Text(""), c.width))  # a button column: nothing to sort
+                continue
             head = ft.Container(ft.Row(parts, spacing=0, tight=True), on_click=lambda e, k=c.key: self._sort_click(k),
                                 tooltip="Click to sort")
             heads.append(self._cell(head, c.width))
-        self.header_row.controls = heads + [self._cell(ft.Text(""), DELETE_W), self._cell(ft.Text(""), DELETE_W)]
+        self.header_row.controls = heads + [self._cell(ft.Text(""), DELETE_W)]
 
     # ------------------------------------------------------------ sorting
 
@@ -243,6 +247,17 @@ class LiveSpots:
         keys = [c.key for c in self.columns]
         return "alerts" if "alerts" in keys else "dx_call"
 
+    def _block_button(self, sp) -> ft.Control:
+        items = [ft.PopupMenuItem(content=ft.Text(f"Block DX call {sp.dx_call}"),
+                                  on_click=lambda e, v=sp.dx_call: self._block("calls", v)),
+                 ft.PopupMenuItem(content=ft.Text(f"Block spotter {sp.spotter}"),
+                                  on_click=lambda e, v=sp.spotter: self._block("spotters", v))]
+        if sp.node:
+            items.append(ft.PopupMenuItem(content=ft.Text(f"Block node {sp.node}"),
+                                          on_click=lambda e, v=sp.node: self._block("nodes", v)))
+        return ft.PopupMenuButton(icon=ft.Icons.BLOCK, icon_size=16, tooltip="Block...", items=items,
+                                  icon_color=ft.Colors.OUTLINE)
+
     def _row(self, r: SpotRow) -> ft.Control:
         s = r.spot
         tc = self.band_text.get(s.band or "")  # band colour, or the normal text colour
@@ -255,6 +270,9 @@ class LiveSpots:
 
         cells = []
         for c in self.columns:
+            if c.key == "block":
+                cells.append(self._cell(self._block_button(s), c.width))
+                continue
             if c.key == hl_key:
                 # only this cell is filled with the alert's colour
                 on = r.text_color
@@ -283,17 +301,6 @@ class LiveSpots:
             icon=ft.Icons.CLOSE, icon_size=16, tooltip="Delete spot",
             icon_color=ft.Colors.RED_400,
             on_click=lambda e, k=r.key: self._delete(k)), DELETE_W))
-        sp = r.spot
-        items = [ft.PopupMenuItem(content=ft.Text(f"Block DX call {sp.dx_call}"),
-                                  on_click=lambda e, v=sp.dx_call: self._block("calls", v)),
-                 ft.PopupMenuItem(content=ft.Text(f"Block spotter {sp.spotter}"),
-                                  on_click=lambda e, v=sp.spotter: self._block("spotters", v))]
-        if sp.node:
-            items.append(ft.PopupMenuItem(content=ft.Text(f"Block node {sp.node}"),
-                                          on_click=lambda e, v=sp.node: self._block("nodes", v)))
-        cells.append(self._cell(ft.PopupMenuButton(
-            icon=ft.Icons.BLOCK, icon_size=16, tooltip="Block...", items=items,
-            icon_color=ft.Colors.OUTLINE), DELETE_W))
         tip = ", ".join(r.hits) if r.hits else None
         return ft.Container(
             ft.Row(cells, spacing=0),

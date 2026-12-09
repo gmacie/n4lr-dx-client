@@ -57,8 +57,8 @@ class BlockTab:
                                ft.Text("(local)", size=12, color=ft.Colors.TERTIARY)], spacing=0,
                               tooltip="Blocking works in this app only; the cluster still sends the spots."),
                     ft.Text("Blocked spots never show, highlight, alert or speak, even for Watch-list calls "
-                            "and Alerts. Wildcards * and ? work. You can also block from a spot's "
-                            "block button on Live Spots.", size=12, color=HINT, expand=True),
+                            "and Alerts. Wildcards * and ? work. To block straight from a spot, turn on "
+                            "the Block column in Settings > Spot table.", size=12, color=HINT, expand=True),
                     self.session], spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             self.err,
             ft.Row([card(k) for k in KINDS], spacing=12, expand=True,
