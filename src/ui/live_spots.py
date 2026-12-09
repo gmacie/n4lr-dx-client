@@ -76,10 +76,13 @@ class LiveSpots:
     def __init__(self, ctl: Controller, send_command: Callable[[str], None], on_triggers_changed: Callable[[], None],
                  columns: list[str] | None = None, distance_unit: str = "mi",
                  history: list[str] | None = None, on_command: Callable[[str], list[str]] | None = None,
-                 on_block: Callable[[str, str], None] | None = None):
+                 on_block: Callable[[str, str], None] | None = None,
+                 hidden_bands: list[str] | None = None,
+                 on_bands: Callable[[list[str]], None] | None = None):
         self.ctl = ctl
         self.on_command = on_command  # remembers a sent command, returns the new history
         self.on_block = on_block  # (kind, value): add to the block list
+        self.on_bands = on_bands  # (unticked bands): saves the band filter
         self.columns: list[Column] = []
         self.distance_unit = distance_unit
         # click-to-sort: None = newest first (with fresh highlights pinned on top)
@@ -128,7 +131,9 @@ class LiveSpots:
         table = ft.Column([header, ft.Divider(height=1, color=DIVIDER), self.list], spacing=0, expand=True)
 
         # --- band panel
-        self.band_boxes = {b: ft.Checkbox(label=b, value=True, on_change=self._on_band) for b in ALL_BANDS}
+        hidden = set(hidden_bands or [])
+        self.band_boxes = {b: ft.Checkbox(label=b, value=b not in hidden, on_change=self._on_band) for b in ALL_BANDS}
+        self.ctl.bands = {b for b in ALL_BANDS if b not in hidden}
         panel = ft.Container(
             ft.Column(
                 [ft.Column([ft.Text("Bands", weight=ft.FontWeight.BOLD),
@@ -370,10 +375,16 @@ class LiveSpots:
         self.matched_btn.selected = self.lotw_btn.selected = False
         for cb in self.band_boxes.values():
             cb.value = True
+        self._save_bands()
 
     def _on_band(self, e):
         self.ctl.bands = {b for b, cb in self.band_boxes.items() if cb.value}
         self.ctl.dirty = True
+        self._save_bands()
+
+    def _save_bands(self) -> None:
+        if self.on_bands is not None:
+            self.on_bands([b for b, cb in self.band_boxes.items() if not cb.value])
 
     def _set_all_bands(self, on: bool):
         for cb in self.band_boxes.values():

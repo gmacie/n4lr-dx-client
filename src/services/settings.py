@@ -89,7 +89,9 @@ class Settings:
     my_grid: str = ""
     distance_unit: str = "mi"  # "mi" | "km"
     theme: str = "dark"  # "dark" | "light"
-    band_colors: dict = field(default_factory=dict)  # band -> colour name (app.band_colors)
+    band_colors: dict = field(default_factory=dict)
+    # Live Spots band filter: the bands unticked (so a band added later starts ticked)
+    hidden_bands: list[str] = field(default_factory=list)  # band -> colour name (app.band_colors)
     # optional award tabs (and their spot highlights); most users won't want them
     show_ffma: bool = False
     show_vucc: bool = False

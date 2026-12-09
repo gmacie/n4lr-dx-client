@@ -42,7 +42,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.10"
+APP_VERSION = "0.9.11"
 REFRESH_S = 0.5
 
 
@@ -201,10 +201,15 @@ async def main(page: ft.Page):
         block_tab.add(kind, value)
         page.update()
 
+    def bands_changed(hidden: list[str]) -> None:
+        rt.settings.hidden_bands = hidden
+        rt.settings.save()
+
     live = LiveSpots(ctl, send_command, triggers_changed, columns=rt.settings.columns,
                      distance_unit=rt.settings.distance_unit,
                      history=rt.settings.command_history, on_command=command_sent,
-                     on_block=block_from_spot)
+                     on_block=block_from_spot,
+                     hidden_bands=rt.settings.hidden_bands, on_bands=bands_changed)
 
     class LogView:
         dirty = False
@@ -260,7 +265,8 @@ async def main(page: ft.Page):
 
     alerts_tab = AlertsTab(ctl, alerts_changed, entity_items, speaker, call_lookup=call_dxcc)
     wwv_log = wwv.WwvLog()
-    wwv_tab = WwvTab(wwv_log, send_command)
+    wcy_log = wwv.WwvLog()
+    wwv_tab = WwvTab(wwv_log, send_command, wcy_log)
 
     def stats_text() -> str:
         if not rt.logbook:
@@ -326,6 +332,7 @@ async def main(page: ft.Page):
         s.save(rt.folder / "settings.json")
         settings_note.value = "Saved. Reconnecting..." if pw_ok else \
             "Saved, but the cluster password couldn't be stored (Windows Credential Manager unavailable)."
+        ctl.clear()  # a fresh start on Live Spots for the (possibly new) server
         await start_cluster()
 
     # ---- spot table: my grid, units, columns (applied at once, saved at once)
@@ -729,6 +736,10 @@ async def main(page: ft.Page):
     def on_text(line: str):
         cluster_log.append(line)
         log_view.dirty = True
+        wcy = wwv.parse_wcy_line(line)  # first: a WCY row would also pass as WWV
+        if wcy is not None:
+            wcy_log.add(wcy)
+            return
         report = wwv.parse_line(line)
         if report is not None:
             wwv_log.add(report)

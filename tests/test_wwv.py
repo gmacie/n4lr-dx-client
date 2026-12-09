@@ -69,3 +69,24 @@ def test_real_n4zkf_reply():
     assert (reps[0].day, reps[0].hour, reps[0].a, reps[0].source) == (date(2026, 11, 29), 21, 12, "VE7CC")
     assert reps[9].day == date(2026, 12, 1) and reps[9].hour == 0  # " 1-Dec-2026    0"
     assert (reps[-1].sfi, reps[-1].forecast) == (114, "Minor w/R1 -> No Storms")
+
+
+from services.wwv import WcyReport, parse_wcy_line  # noqa: E402
+
+
+def test_wcy_reply_row():
+    r = parse_wcy_line(" 9-Dec-2026   10    121    6    2     1   42 eru     act        no <DK0WCY-2>", NOW)
+    assert r == WcyReport(date(2026, 12, 9), 10, 121, 6, 2, 1, 42, "eru", "act", False, "DK0WCY-2")
+    # a WCY row is not mistaken for a WWV one when checked first, and WWV rows aren't WCY
+    assert parse_wcy_line("02-Dec-2026   21   114   5   1 Minor w/R1 -> No Storms        <VE7CC>") is None
+
+
+def test_wcy_live_broadcast():
+    r = parse_wcy_line("WCY de DK0WCY-2 <21> : K=2 expK=1 A=6 R=42 SFI=121 SA=eru GMF=act Au=yes", NOW)
+    assert (r.day, r.hour, r.sfi, r.k, r.expk, r.r, r.sa, r.gmf, r.aurora, r.source) == \
+        (date(2026, 12, 2), 21, 121, 2, 1, 42, "eru", "act", True, "DK0WCY-2")
+
+
+def test_wcy_words():
+    from services.wwv import wcy_word
+    assert wcy_word("eru") == "eruptive" and wcy_word("ACT") == "active" and wcy_word("xyz") == "xyz"

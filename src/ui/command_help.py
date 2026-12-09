@@ -39,6 +39,7 @@ HELP: list[tuple[str, list[tuple[str, str]]]] = [
     ("Other", [
         ("SH/SETTINGS", "Show your profile (name, QTH, grid, home node) and display options"),
         ("SH/WWV/5", "Last 5 WWV propagation reports (also on the WWV tab)"),
+        ("SH/WCY/5", "Last 5 WCY reports from DK0WCY (WWV tab, WCY)"),
         ("DX <freq> <call> <comment>", "Send a spot, e.g. DX 14025 VP8PJ TNX QSO"),
         ("HELP", "The node's own list of commands"),
     ]),
