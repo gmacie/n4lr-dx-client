@@ -45,6 +45,8 @@ def main() -> None:
     ap.add_argument("--cty", default=str(ROOT / "tests" / "data" / "cty_sample.dat"),
                     help="CTY.DAT, needed for paper cards")
     ap.add_argument("--full", action="store_true", help="ignore the saved bookmark and download everything")
+    ap.add_argument("--all-qsos", action="store_true",
+                    help="also download all QSOs, not just confirmations (slow for a big log)")
     ap.add_argument("--forget-login", action="store_true")
     a = ap.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
@@ -91,7 +93,7 @@ def main() -> None:
             print("Saved." if credentials.save(user, pw) else "Couldn't save; you'll be asked next time.")
 
     try:
-        counts = sync_logbook(lb, user, pw, owncall=a.call.split("-")[0], progress=print,
+        counts = sync_logbook(lb, user, pw, owncall=a.call.split("-")[0], progress=print, include_qsos=a.all_qsos,
                               save_credits_to=data_dir() / "dxcc_credits.adi", dxcc_account_id=a.dxcc_account)
     except DxccAccountChoice as e:
         print("\nYour LoTW login has more than one DXCC award account:")

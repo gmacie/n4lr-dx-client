@@ -20,6 +20,9 @@ to sync with LoTW. Later: **Settings > Get latest CTY.DAT** and **Settings > Syn
 Windows may show a blue "Windows protected your PC" box because the app isn't code-signed.
 Click **More info**, then **Run anyway**.
 
+Questions about LoTW sync, upgrading, backups or where your files are: see the
+[FAQ](docs/FAQ.md).
+
 ## Layout
 
 ```

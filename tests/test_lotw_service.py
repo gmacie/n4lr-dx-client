@@ -127,7 +127,7 @@ def test_sync_updates_logbook_and_bookmarks(caplog):
     lb = Logbook()
     notes = []
     op = FakeOpener(CREDITS, QSLS, QSOS)  # QSLs first now, then the slow QSO report
-    counts = sync_logbook(lb, "n4lr", SECRET, owncall="N4LR", progress=notes.append, opener=op)
+    counts = sync_logbook(lb, "n4lr", SECRET, owncall="N4LR", progress=notes.append, opener=op, include_qsos=True)
     assert counts == {"credits": 1, "qsos": 1, "qsls": 1}
     assert 230 in lb.worked_dxcc and 339 in lb.confirmed_dxcc
     assert (240, "17m") in lb.confirmed_band and lb.dxcc_entity == 291
@@ -139,9 +139,24 @@ def test_sync_updates_logbook_and_bookmarks(caplog):
 
     # second sync is incremental
     op2 = FakeOpener(CREDITS, QSLS, QSOS)
-    sync_logbook(lb, "n4lr", SECRET, opener=op2)
+    sync_logbook(lb, "n4lr", SECRET, opener=op2, include_qsos=True)
     assert "qso_qslsince=2026-08-15" in op2.urls[1]
     assert "qso_qsorxsince=2026-08-16" in op2.urls[2]
+
+
+def test_all_qsos_only_when_asked(caplog):
+    """By default: credits and confirmations only (two steps), numbered."""
+    caplog.set_level(logging.INFO)
+    lb = Logbook()
+    notes, stages = [], []
+    op = FakeOpener(CREDITS, QSLS, QSOS)
+    counts = sync_logbook(lb, "n4lr", SECRET, owncall="N4LR", progress=notes.append, opener=op,
+                          on_stage=stages.append)
+    assert counts == {"credits": 1, "qsos": 0, "qsls": 1}
+    assert len(op.urls) == 2 and stages == ["credits", "qsls"]
+    assert any(n.startswith("Step 1 of 2 (DXCC credits)") for n in notes)
+    assert any(n.startswith("Step 2 of 2 (confirmations)") for n in notes)
+    assert "added 1 confirmations" in caplog.text and "qsls step done and saved" in caplog.text
 
 
 def test_stages_and_carrying_on_after_a_stop():
@@ -160,14 +175,15 @@ def test_stages_and_carrying_on_after_a_stop():
             raise Stop  # like closing the app mid-way
 
     try:
-        sync_logbook(lb, "n4lr", SECRET, owncall="N4LR", opener=FakeOpener(CREDITS, QSLS, QSOS), on_stage=on_stage)
+        sync_logbook(lb, "n4lr", SECRET, owncall="N4LR", opener=FakeOpener(CREDITS, QSLS, QSOS), on_stage=on_stage,
+                     include_qsos=True)
     except Stop:
         pass
     assert [n for n, _ in stages] == ["credits", "qsls"]
     assert stages[-1][1]  # the QSLs are in before the QSO download starts
     assert lb.lotw_last_qsl and lb.lotw_last_qso_rx is None and lb.last_sync
     op = FakeOpener(CREDITS, QSLS, QSOS)
-    sync_logbook(lb, "n4lr", SECRET, opener=op)
+    sync_logbook(lb, "n4lr", SECRET, opener=op, include_qsos=True)
     assert "qso_qslsince=2026-08-15" in op.urls[1]  # carries on
     assert "qso_qsorxsince=1900-01-01" in op.urls[2]  # QSOs never finished: full
 
@@ -235,7 +251,8 @@ def test_empty_credits_report_is_not_an_error():
 def test_sync_without_dxcc_account_still_gets_qsls_and_qsos():
     lb = Logbook()
     notes = []
-    counts = sync_logbook(lb, "n4lr", SECRET, progress=notes.append, opener=FakeOpener(EMPTY_CREDITS, QSLS, QSOS))
+    counts = sync_logbook(lb, "n4lr", SECRET, progress=notes.append, opener=FakeOpener(EMPTY_CREDITS, QSLS, QSOS),
+                          include_qsos=True)
     assert counts["credits"] == 0 and counts["qsls"] > 0 and counts["qsos"] > 0
     assert lb.stats()["dxcc_confirmed"] > 0
     assert any("No DXCC award credits" in n for n in notes)

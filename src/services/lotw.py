@@ -109,7 +109,8 @@ def fetch_report(
     since = qsl_since if confirmed_only else qso_rx_since
     log.info("LoTW: downloading %s%s", what, f" since {since}" if since else " (full)")
     if progress:
-        progress(f"Downloading LoTW {what}...")
+        progress(f"Downloading LoTW {what}... (LoTW builds the report first: "
+                 f"{'over an hour' if not since else 'a few minutes'} for a big log)")
 
     text = _download(REPORT_URL, params, what, timeout, progress, opener)
     if "<eoh>" not in text[:5000].lower():
@@ -232,18 +233,29 @@ def sync_logbook(
     save_credits_to: str | Path | None = None,
     dxcc_account_id: int | None = None,
     on_stage: Callable[[str], None] | None = None,
+    include_qsos: bool = False,
 ) -> dict:
     """Bring the logbook up to date from LoTW. Returns record counts.
 
-    Order: DXCC credits, then QSLs (confirmations), then all QSOs, the slow
-    one for a big log. on_stage(name) is called after each, so the caller can
+    Order: DXCC credits, then QSLs (confirmations), then (only with
+    include_qsos) all QSOs: slow for a big log, and only needed to tell a
+    never-worked entity from a worked-but-unconfirmed one. on_stage(name) is called after each, so the caller can
     save: the confirmations are usable early, and a sync stopped part way
     carries on from there next time (each report remembers how far it got).
 
     If the login has several DXCC award accounts, the one whose callsign is
     `owncall` is picked (and remembered in the logbook). If none or several
     match, DxccAccountChoice is raised so the caller can ask."""
+    steps = 3 if include_qsos else 2
+    outer = progress
+
+    def stepper(n: int, what: str):
+        if outer is None:
+            return None
+        return lambda msg: outer(f"Step {n} of {steps} ({what}): {msg}")
+
     acct = dxcc_account_id or logbook.dxcc_account_id
+    progress = stepper(1, "DXCC credits")
     kw = dict(save_to=save_credits_to, progress=progress, opener=opener)
     try:
         credits = fetch_dxcc_credits(username, password, account_id=acct, **kw)
@@ -258,6 +270,7 @@ def sync_logbook(
     if acct:
         logbook.dxcc_account_id = acct
     n_credits = logbook.add_dxcc_credits_adif(credits)  # also learns your DXCC entity
+    log.info("LoTW: added %d DXCC credits", n_credits)
     if n_credits == 0 and progress:
         progress("No DXCC award credits on LoTW (no DXCC account there?); using your LoTW QSLs instead")
     from datetime import datetime, timezone  # noqa: PLC0415
@@ -266,23 +279,29 @@ def sync_logbook(
         logbook.last_sync = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         if on_stage:
             on_stage(name)
+        log.info("LoTW: %s step done and saved", name)
 
     stage("credits")
 
     qsls = fetch_report(
         username, password, confirmed_only=True, owncall=owncall,
-        qsl_since=logbook.lotw_last_qsl, progress=progress, opener=opener,
+        qsl_since=logbook.lotw_last_qsl, progress=stepper(2, "confirmations"), opener=opener,
     )
     n_qsls = logbook.add_lotw_adif(qsls)
+    log.info("LoTW: added %d confirmations", n_qsls)
     stage("qsls")
 
-    qsos = fetch_report(
-        username, password, confirmed_only=False, owncall=owncall,
-        qso_rx_since=logbook.lotw_last_qso_rx, progress=progress, opener=opener,
-    )
-    n_qsos = logbook.add_lotw_adif(qsos)
-    stage("qsos")
+    n_qsos = 0
+    if include_qsos:
+        qsos = fetch_report(
+            username, password, confirmed_only=False, owncall=owncall,
+            qso_rx_since=logbook.lotw_last_qso_rx, progress=stepper(3, "all QSOs"), opener=opener,
+        )
+        n_qsos = logbook.add_lotw_adif(qsos)
+        log.info("LoTW: added %d QSOs", n_qsos)
+        stage("qsos")
 
+    progress = outer
     if progress:
         st = logbook.stats()
         progress(f"LoTW up to date: {st['dxcc_confirmed']} DXCC, {st['challenge_slots']} Challenge slots")

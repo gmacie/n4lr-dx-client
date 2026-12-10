@@ -1,0 +1,176 @@
+# N4LR DX Client: frequently asked questions
+
+- [LoTW sync](#lotw-sync)
+  - [Why does the first LoTW sync take so long?](#why-does-the-first-lotw-sync-take-so-long)
+  - [What does each step download, and what is it used for?](#what-does-each-step-download-and-what-is-it-used-for)
+  - [Should I tick "Also download all QSOs"?](#should-i-tick-also-download-all-qsos)
+  - [How do I know the sync worked?](#how-do-i-know-the-sync-worked)
+  - [Do the FFMA and VUCC switches change the download?](#do-the-ffma-and-vucc-switches-change-the-download)
+  - [My sync stopped with "no DXCC credits"](#my-sync-stopped-with-no-dxcc-credits)
+- [Upgrading and your settings](#upgrading-and-your-settings)
+  - [How do I install a new version without losing my settings?](#how-do-i-install-a-new-version-without-losing-my-settings)
+  - [How do I back up my settings?](#how-do-i-back-up-my-settings)
+  - [Where are my files?](#where-are-my-files)
+  - [Where are my passwords kept?](#where-are-my-passwords-kept)
+- [Using the app](#using-the-app)
+  - [What do "(local)" and "(server)" mean?](#what-do-local-and-server-mean)
+  - [How do the colours on Live Spots work?](#how-do-the-colours-on-live-spots-work)
+  - [The cluster sysop wants to see what my app sent and received](#the-cluster-sysop-wants-to-see-what-my-app-sent-and-received)
+  - [Windows says "Windows protected your PC"](#windows-says-windows-protected-your-pc)
+
+---
+
+## LoTW sync
+
+### Why does the first LoTW sync take so long?
+
+Almost all of the time is LoTW building your report on its own servers. The app
+only starts receiving it once it's ready, and then takes a couple of seconds to
+process it.
+
+As an example, here is a first (full) sync of a log with 76,000 QSOs and 54,000
+LoTW confirmations:
+
+| Step | Took | Size |
+|---|---|---|
+| 1. DXCC credits | 6 seconds | 1.3 MB |
+| 2. Confirmations | 1 hour 18 minutes | 35 MB |
+| 3. All QSOs (optional, off by default) | 1 hour 33 minutes | 49 MB |
+
+You only wait like this once. Later syncs ask LoTW only for what's new since the
+last one, which usually takes minutes.
+
+You can close the LoTW window while it runs. The sync carries on, and a small
+"LoTW" marker with a spinning circle shows in the bar at the top of the window.
+Hover over it to see progress, or click it to open the LoTW window again.
+
+### What does each step download, and what is it used for?
+
+1. **DXCC credits.** ARRL's record of your DXCC credits, including paper cards
+   (LoTW's DXCC award page). The DXCC counts and the Challenge tab come mainly
+   from this.
+2. **Confirmations.** Every QSO confirmed on LoTW, with grid squares. It adds
+   confirmations not yet applied to your DXCC record, and it's the only source
+   of grid squares, so the **FFMA** and **VUCC** tabs depend on it.
+3. **All QSOs** (only if you tick it). Every QSO you've uploaded, confirmed or
+   not.
+
+The app combines them into `logbook.json` and saves it after each step, so a
+sync that's stopped part way keeps what it already has. Sync again, and it
+carries on from there.
+
+### Should I tick "Also download all QSOs"?
+
+Usually not. The only thing it adds is telling a **"New DXCC (never worked)"**
+spot apart from an **"Unconfirmed DXCC"** one. Without it, an entity you've
+worked but never confirmed counts as never worked.
+
+For the 76,000-QSO log above, the all-QSOs step took an hour and a half and
+changed the saved log by 17 bytes. Tick it if that distinction matters to you;
+the app remembers your choice.
+
+### How do I know the sync worked?
+
+- The LoTW window ends with **"Done: …"**, followed by your DXCC, Challenge and
+  FFMA totals.
+- In the app's folder, `data\logbook.json` gets a new "date modified" after each
+  step.
+- `data\app.log` has a line for each step (for example "added 54416
+  confirmations" and "qsls step done and saved"), the final result, and any
+  error.
+
+### Do the FFMA and VUCC switches change the download?
+
+No. They only show or hide those tabs and their alerts. The download is the same
+either way.
+
+### My sync stopped with "no DXCC credits"
+
+Fixed in 0.9.7. That happened to anyone with no DXCC award account on LoTW. The
+sync now carries on and uses your LoTW confirmations for the counts.
+
+---
+
+## Upgrading and your settings
+
+### How do I install a new version without losing my settings?
+
+Unzip the new version into any folder, a new one is fine, and run it. On its
+first start it looks for your previous copy in the folders beside it and asks:
+
+> **Settings from your previous version** … *Copy my settings* / *Start fresh*
+
+Click **Copy my settings**. It copies your settings, alerts, filters, watch and
+block lists, and LoTW log. Your previous copy isn't changed, so you can delete
+its folder once you're happy with the new one.
+
+(This works from 0.9.8 on. If an older version asks to copy settings from
+`%APPDATA%`, ignore it: those are very old settings.)
+
+### How do I back up my settings?
+
+**Settings > Data > Back up now** saves your settings, alerts, watch and block
+lists and LoTW log in one small zip, in `Documents\N4LR DX Client backups`.
+
+**Restore...** lists your backups, newest first, and puts the one you pick back.
+Before it does, it backs up what you have now (marked "made before a restore").
+The app then closes; start it again to use the restored settings.
+
+### Where are my files?
+
+In a `data` folder next to the program (`.exe`):
+
+| File | What it is |
+|---|---|
+| `settings.json` | Your settings, filters and band colours |
+| `triggers.json` | Your alerts and watch list |
+| `logbook.json` | Your LoTW log (credits and confirmations) |
+| `dxcc_credits.adi` | The DXCC credits as LoTW sent them |
+| `cty.dat`, `lotw-user-activity.csv`, `clusters.json` | Downloaded lists; the app fetches them again if they're missing |
+| `app.log` | What the app did, and any errors |
+| `cluster.log` (and `.1`, `.2`, `.3`) | Everything sent to and received from the cluster: at most four files of about 5 MB each |
+
+`app.so`, `icudtl.dat` and `flutter_assets` in the same folder are part of the
+program itself (the Flutter runtime), not your data. Your files will move to a
+folder of their own called `userdata` in a later version
+([issue #6](https://github.com/gmacie/n4lr-dx-client/issues/6)).
+
+### Where are my passwords kept?
+
+Your LoTW and cluster passwords are in **Windows Credential Manager**, not in a
+file. So they aren't in backups. On the same PC a restore keeps them; on a new
+PC you type them in once.
+
+---
+
+## Using the app
+
+### What do "(local)" and "(server)" mean?
+
+- **(local)**, in yellow: a filter in this app only, for example the band tick
+  boxes, the search box or Highlighted only. The cluster still sends every spot;
+  the app just hides some.
+- **(server)**, in red: something sent to the cluster node, for example a cluster
+  command typed by Send. The node's filters decide what it sends you at all.
+  **Cluster Log > Show my filters** shows what the node has stored for you.
+
+### How do the colours on Live Spots work?
+
+- **Band colours:** each band's spots can have their own text colour, set in
+  **Settings > Appearance > Band colours**. Normal is the theme's ordinary text
+  colour.
+- **Alert colours:** a spot that matches an alert gets that alert's colour in
+  its **Alerts** column, with the alert's name. If the Alerts column is hidden,
+  the colour goes on the DX call instead. An alert set to bold makes the whole
+  row bold.
+
+### The cluster sysop wants to see what my app sent and received
+
+Everything is saved in `data\cluster.log`. **Cluster Log > Open folder** takes
+you there. Your cluster password is never written to it; it shows as
+"(password)".
+
+### Windows says "Windows protected your PC"
+
+The app isn't code-signed, so Windows shows this the first time. Click
+**More info**, then **Run anyway**.

@@ -91,7 +91,8 @@ class Settings:
     theme: str = "dark"  # "dark" | "light"
     band_colors: dict = field(default_factory=dict)
     # Live Spots band filter: the bands unticked (so a band added later starts ticked)
-    hidden_bands: list[str] = field(default_factory=list)  # band -> colour name (app.band_colors)
+    hidden_bands: list[str] = field(default_factory=list)
+    lotw_all_qsos: bool = False  # LoTW sync: also download all QSOs (slow)  # band -> colour name (app.band_colors)
     # optional award tabs (and their spot highlights); most users won't want them
     show_ffma: bool = False
     show_vucc: bool = False

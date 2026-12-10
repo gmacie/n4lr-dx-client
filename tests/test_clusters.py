@@ -110,3 +110,19 @@ def test_no_cache_and_no_network_uses_bundled(tmp_path):
 
     msg = clusters.refresh_if_old(tmp_path / "none.json", opener=down)
     assert clusters.by_node("N4ZKF-1") is not None and "2026-12-01" in msg
+
+
+def test_a_page_that_cannot_be_read_is_described_in_the_log(tmp_path, caplog):
+    import io
+    import logging
+
+    from services import clusters as C
+    page = "<html><head><title>Just a moment...</title></head><body>Checking your browser</body></html>"
+
+    def opener(req, timeout=0):
+        return io.BytesIO(page.encode())
+
+    caplog.set_level(logging.WARNING)
+    C.refresh_if_old(tmp_path / "clusters.json", opener=opener, force=True)
+    assert "gave only 0 servers" in caplog.text
+    assert "Just a moment" in caplog.text and "Checking your browser" in caplog.text

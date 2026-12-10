@@ -122,6 +122,10 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
     f_remember = ft.Checkbox(label="Remember login (Windows Credential Manager)", value=True)
     f_full = ft.Checkbox(label="Full download (slower; use if numbers look wrong)", value=current is None,
                          disabled=current is None)
+    f_qsos = ft.Checkbox(label="Also download all QSOs (slow)", value=bool(settings.lotw_all_qsos),
+                         tooltip="Your unconfirmed QSOs too. Only used to tell a \"New DXCC (never worked)\"\n"
+                                 "spot from an \"Unconfirmed DXCC\" one. For a big log this adds a long\n"
+                                 "download and changes very little.")
     f_acct = ft.Dropdown(label="DXCC award account", visible=False, width=360)
     status = ft.Text("", selectable=True)
     ring = ft.ProgressRing(width=18, height=18, visible=False)
@@ -133,8 +137,9 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
         page.pop_dialog()
 
     close_btn = ft.TextButton(content=ft.Text("Close"), on_click=close)
-    note = ft.Text("A first sync of a big log can take a long time: LoTW is slow to build the report. "
-                   "You can close this window; the sync carries on, with progress in the status bar.",
+    note = ft.Text("Step 1 is your DXCC credits (seconds). Step 2 is your confirmations: the first time, "
+                   "LoTW can take over an hour to build that report for a big log; later syncs only fetch "
+                   "what's new. You can close this window: the sync carries on, with a marker in the status bar.",
                    size=12, color=ft.Colors.ON_SURFACE_VARIANT)
 
     def show_progress(msg: str, running: bool) -> None:
@@ -161,6 +166,9 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
             return
         if f_remember.value:
             credentials.save(user, pw)
+        if bool(f_qsos.value) != bool(settings.lotw_all_qsos):
+            settings.lotw_all_qsos = bool(f_qsos.value)
+            settings.save(logbook_path.with_name("settings.json"))
         JOB.running = True
         JOB.tell("Starting...")
 
@@ -176,26 +184,29 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
             lb = Logbook.load(logbook_path) if logbook_path.exists() else Logbook()
             lb.account = settings.get_default_account()
         acct_id = int(f_acct.value) if f_acct.visible and f_acct.value else None
+        all_qsos = bool(f_qsos.value)
         stage_names = {"credits": "DXCC credits", "qsls": "confirmations", "qsos": "QSOs"}
+        next_step = {"credits": "step 2, your confirmations", "qsls": "step 3, all your QSOs (slow for a big log)"}
 
         def on_stage(name: str):  # worker thread: save, then hand the app a fresh copy
             lb.save(logbook_path)
             copy = Logbook.load(logbook_path)
             loop.call_soon_threadsafe(on_synced, copy)
-            if name != "qsos":
-                progress(f"Saved {stage_names[name]}. Next: downloading your "
-                         f"{'confirmations' if name == 'credits' else 'QSOs (slow for a big log)'}...")
+            if name == "credits" or (name == "qsls" and all_qsos):
+                progress(f"Saved {stage_names[name]}. Next: {next_step[name]}...")
 
         try:
             counts = await asyncio.to_thread(
                 sync_logbook, lb, user, pw, owncall=base_call, progress=progress,
                 save_credits_to=logbook_path.with_name("dxcc_credits.adi"), dxcc_account_id=acct_id,
-                on_stage=on_stage)
+                on_stage=on_stage, include_qsos=all_qsos)
             st = lb.stats()
             JOB.running = False
-            JOB.tell(f"Done: {counts['qsls']} new confirmations. "
-                     f"DXCC {st['dxcc_confirmed']}/{st['dxcc_total']}, Challenge {st['challenge_slots']}, "
-                     f"FFMA {st['ffma_confirmed']}/{st['ffma_total']}.")
+            done = (f"Done: {counts['qsls']} new confirmations. "
+                    f"DXCC {st['dxcc_confirmed']}/{st['dxcc_total']}, Challenge {st['challenge_slots']}, "
+                    f"FFMA {st['ffma_confirmed']}/{st['ffma_total']}.")
+            log.info("LoTW sync %s", done)
+            JOB.tell(done)
         except DxccAccountChoice as choice:
             f_acct.options = [ft.DropdownOption(key=str(a.id), text=f"{a.id}: {a.callsign} ({a.entity_name})")
                               for a in choice.accounts]
@@ -204,6 +215,7 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
             JOB.running = False
             JOB.tell("Your LoTW login has more than one DXCC award account. Pick one and sync again.")
         except LotwError as err:
+            log.warning("LoTW sync stopped: %s", err)
             JOB.running = False
             JOB.tell(f"LoTW: {err}. What was downloaded is saved; Sync again carries on from there.")
         except Exception as err:  # never leave the job stuck as running
@@ -216,8 +228,8 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
         modal=True,
         title=ft.Text("Sync with LoTW"),
         content=ft.Column([
-            ft.Text(f"Downloads your DXCC credits, QSOs and QSLs for {base_call or 'your callsign'}."),
-            f_user, f_pw, f_remember, f_full, f_acct,
+            ft.Text(f"Downloads your DXCC credits and LoTW confirmations for {base_call or 'your callsign'}."),
+            f_user, f_pw, f_remember, f_full, f_qsos, f_acct,
             ft.Row([ring, status], vertical_alignment=ft.CrossAxisAlignment.CENTER),
             note,
         ], tight=True, spacing=10, width=480),

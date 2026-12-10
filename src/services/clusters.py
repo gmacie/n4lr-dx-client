@@ -142,7 +142,8 @@ def refresh_if_old(cache: Path, opener: Callable = urllib.request.urlopen, force
             page = resp.read().decode("utf-8", errors="replace")
         found = parse_page(page)
         if len(found) < MIN_SERVERS:
-            log.warning("cluster list download gave only %d servers; keeping the old list", len(found))
+            log.warning("cluster list download gave only %d servers; keeping the old list. "
+                        "The page was %d characters and began: %r", len(found), len(page), _page_start(page))
             return load(cache) + " (update skipped: page looked wrong)"
         data = {"source": URL, "fetched": date.today().isoformat(), "clusters": [asdict(s) for s in found]}
         tmp = cache.with_suffix(".tmp")
@@ -152,6 +153,15 @@ def refresh_if_old(cache: Path, opener: Callable = urllib.request.urlopen, force
     except (urllib.error.URLError, OSError, TimeoutError) as e:
         log.warning("cluster list download failed: %s", e)
         return load(cache)
+
+
+def _page_start(page: str, n: int = 160) -> str:
+    """The page's title and first words, to see what the site sent when the
+    list couldn't be read (an error or "checking your browser" page, say)."""
+    title = re.search(r"<title[^>]*>(.*?)</title>", page, re.IGNORECASE | re.DOTALL)
+    body = " ".join(htmllib.unescape(_TAG.sub(" ", page)).split())
+    start = (f"[title: {title.group(1).strip()}] " if title else "") + body
+    return start[:n]
 
 
 def find(host: str, port: int) -> ClusterServer | None:
