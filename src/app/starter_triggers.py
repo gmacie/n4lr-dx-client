@@ -36,7 +36,8 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
         ),
         Trigger(
             id="challenge", name="Challenge",
-            conditions={"needs": {"any": ["new_band_dxcc"]}, "band": {"none": ["60m"]}},
+            # 60m isn't an ARRL Challenge band, but its slots are flagged too (0.9.14)
+            conditions={"needs": {"any": ["new_band_dxcc"]}},
             actions=[{"type": "highlight", "color": AMBER_200}, {"type": "bold"}],
         ),
         Trigger(
@@ -60,7 +61,8 @@ def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool) ->
     trigger is on, except FFMA / VUCC when those are turned off in Settings.
     Also repairs older files: a Watch / Voice trigger left with no call list
     (it used to be switched off instead) gets an empty one, which matches no
-    spots rather than every spot."""
+    spots rather than every spot. And the Challenge trigger no longer
+    leaves out 60m (it did until 0.9.13)."""
     want = {"ffma": show_ffma, "vucc": show_vucc}
 
     def calls_list(t: Trigger) -> dict:
@@ -79,6 +81,8 @@ def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool) ->
     out = []
     for t in triggers:
         cond = conds[t.id]
+        if t.id == "challenge" and cond.get("band") == {"none": ["60m"]}:
+            cond = {k: v for k, v in cond.items() if k != "band"}
         actions = list(t.actions)
         if t.id == "voice":
             # since 0.8.1 Voice only speaks; its calls are highlighted by Watch

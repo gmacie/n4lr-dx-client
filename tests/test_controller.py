@@ -190,3 +190,21 @@ def test_recolouring_keeps_a_spots_age(ctl):
     ctl.restyle()  # e.g. after an alert is edited
     ctl.clock.t += 2 * 60
     assert ctl.visible_rows() == []  # 21 minutes old, not 2
+
+
+def test_challenge_flags_60m_too(cty):
+    """60m isn't an ARRL Challenge band, but a 60m slot is flagged amber too."""
+    from app.starter_triggers import apply_switches
+    lb = Logbook()
+    lb.add_qso(dxcc=339, band="20m", mode_group="CW", confirmed=True)
+    c = Controller(starter_triggers(), cty, NeedsProvider(lb), LotwUsers(), clock=Clock())
+    c.on_spot(sp("JA1ABC", 5357, "FT8 -10 dB"))
+    r = c.visible_rows()[0]
+    assert r.spot.band == "60m" and "challenge" in r.hits and r.color == AMBER_200
+
+    # an older alerts file still has the 60m exclusion: it's taken out on start
+    old = [t for t in starter_triggers()]
+    old = [t if t.id != "challenge" else type(t)(id=t.id, name=t.name, conditions={
+        "needs": {"any": ["new_band_dxcc"]}, "band": {"none": ["60m"]}}, actions=list(t.actions)) for t in old]
+    fixed = next(t for t in apply_switches(old, True, True) if t.id == "challenge")
+    assert "band" not in fixed.conditions
