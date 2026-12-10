@@ -46,7 +46,7 @@ src/
     credentials.py   LoTW login in Windows Credential Manager (keyring)
     cluster.py       telnet cluster client: CC11 + "DX de" lines, auto-reconnect
     settings.py      settings, and the data folder beside the app
-    clusters.py      CC Cluster servers for Settings, refreshed weekly from dxcluster.info
+    clusters.py      CC Cluster servers for Settings: weekly from the repo copy (tools/update_clusters.py)
     sun.py, solar.py sunrise/sunset at your grid; SFI/SN/A/K from N0NBH
     cty_update.py    downloads and checks the current CTY.DAT
     wwv.py           WWV reports from the cluster (SH/WWV replies and broadcasts)
@@ -83,7 +83,7 @@ tools/watch.py --call N4LR-22 --cty path\to\cty.dat
 
 Releases are built by GitHub, not on your PC.
 
-1. Bump `version` in `pyproject.toml` and `APP_VERSION` in `src/main.py`.
+1. Bump `APP_VERSION` in `src/ui/app.py` (and `version` in `pyproject.toml`).
 2. Commit and push.
 3. Tag the commit and push the tag:
    ```
@@ -95,6 +95,20 @@ Releases are built by GitHub, not on your PC.
 
 To test a build without publishing it, go to **Actions**, open **Windows release**, and click
 **Run workflow**. The zip appears under that run's artifacts.
+
+### Refreshing the cluster server list
+
+The app downloads `src/services/data/clusters.json` from this repo once a week.
+To refresh it (every month or two is plenty): open
+https://dxcluster.info/telnet/DXCLUSTER.htm in your browser, wait for the list,
+save it with Ctrl+S ("Webpage, HTML only"), then run
+
+```
+uv run python tools/update_clusters.py %USERPROFILE%\Downloads\DXCLUSTER.htm
+```
+
+and commit and push `src/services/data/clusters.json`. No new release needed:
+every copy of the app picks it up within a week.
 
 Building on your own PC (`uv run flet build windows`) is optional. It needs Visual Studio 2022
 with the "Desktop development with C++" workload, plus Windows Developer Mode.
@@ -154,19 +168,25 @@ plus optional `mode` and `dxcc` columns. Grids only count from your home grid if
 ## App data folder
 
 Everything lives in a `data` folder beside the app (beside the `.exe` for a
-release, or in the project folder when run from source): `settings.json`,
-`triggers.json`, `logbook.json`, `cty.dat` and the downloaded lists. Each copy of
-the app has its own data, and deleting the app's folder removes it all.
+release, or in the project folder when run from source), one file per kind of
+thing: `settings.json`, `alerts.json`, `watch.json`, `blocks.json`,
+`logbook.json`, plus `cty.dat` and the downloaded lists. Each copy of the app has
+its own data, and deleting the app's folder removes it all. (Before 0.9.13 the
+alerts and watch list shared `triggers.json` and the block list was inside
+`settings.json`; the first start of 0.9.13 splits them, after a backup.)
 
 A new version is usually unzipped into a new folder of its own. When it starts
-with an empty `data` folder and an earlier copy of the app sits in a folder
-beside it, it offers to copy that copy's settings, alerts, watch and block lists
-and LoTW log over (the earlier copy is left as it is).
+with an empty `data` folder and earlier copies of the app sit in folders beside
+it, it offers to copy one of them over (you pick which if there are several):
+settings, alerts, watch list, block list and LoTW log. The earlier copy is left
+as it is.
 
-**Backups:** Settings > Data > *Back up now* saves your settings, alerts, watch and
-block lists and LoTW log in one zip in `Documents\N4LR DX Client backups`.
-*Restore...* lists those backups and puts one back (what you had is backed up
-first), then the app closes so it starts with the restored settings.
+**Backups:** Settings > Data > *Back up now* saves your settings, alerts, watch
+list, block list and LoTW log in one zip in `Documents\N4LR DX Client backups`.
+*Restore...* lists those backups; pick one, then tick what to put back (all of
+it by default). What you had is backed up first, then the app closes so it
+starts with what you restored. Backups from before 0.9.13 restore part by part
+too.
 
 If the app's folder can't be written to (for example under Program Files) it
 falls back to `%APPDATA%\N4LR-DX-Client`. The LoTW and cluster passwords are kept

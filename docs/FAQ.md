@@ -1,5 +1,7 @@
 # N4LR DX Client: frequently asked questions
 
+- [Getting started](#getting-started)
+  - [What do I need to run it?](#what-do-i-need-to-run-it)
 - [LoTW sync](#lotw-sync)
   - [Why does the first LoTW sync take so long?](#why-does-the-first-lotw-sync-take-so-long)
   - [What does each step download, and what is it used for?](#what-does-each-step-download-and-what-is-it-used-for)
@@ -14,9 +16,36 @@
   - [Where are my passwords kept?](#where-are-my-passwords-kept)
 - [Using the app](#using-the-app)
   - [What do "(local)" and "(server)" mean?](#what-do-local-and-server-mean)
+  - [How long are spots kept on Live Spots?](#how-long-are-spots-kept-on-live-spots)
   - [How do the colours on Live Spots work?](#how-do-the-colours-on-live-spots-work)
   - [The cluster sysop wants to see what my app sent and received](#the-cluster-sysop-wants-to-see-what-my-app-sent-and-received)
   - [Windows says "Windows protected your PC"](#windows-says-windows-protected-your-pc)
+  - [Where does the cluster server list come from?](#where-does-the-cluster-server-list-come-from)
+
+---
+
+## Getting started
+
+### What do I need to run it?
+
+- **Windows 10 or 11, 64-bit.** Windows 7 and 8 aren't supported by the
+  framework the app is built with (Flutter). A Windows 11 laptop with an Arm
+  processor (for example Snapdragon) should run it through Windows' built-in
+  emulation, but that hasn't been tested.
+- **Nothing to install.** Python and everything else the app needs are inside
+  the zip. Unzip it anywhere and run the `.exe`.
+- **Disk:** the download is about 40 MB. Your own data is small: the LoTW log is
+  under 1 MB even for a 76,000-QSO log, and the cluster log is capped at about
+  20 MB.
+- **Screen:** laid out for 1366 × 768 or larger. Smaller screens work, but more
+  things scroll.
+- **Network:** the cluster connection (telnet, usually port 7300 or 7373,
+  depending on the node), plus normal web (HTTPS) access for LoTW, CTY.DAT, the
+  LoTW user list, solar data and the update check. A firewall that blocks
+  unusual ports can block the cluster.
+- **Built into Windows, used by the app:** Windows Credential Manager (keeps
+  your LoTW and cluster passwords) and Windows' own speech voices (for spoken
+  alerts; any voice installed in Windows' speech settings works).
 
 ---
 
@@ -100,9 +129,11 @@ first start it looks for your previous copy in the folders beside it and asks:
 
 > **Settings from your previous version** … *Copy my settings* / *Start fresh*
 
-Click **Copy my settings**. It copies your settings, alerts, filters, watch and
-block lists, and LoTW log. Your previous copy isn't changed, so you can delete
-its folder once you're happy with the new one.
+If it finds more than one earlier copy, it lists them all with when each was
+last used, and ticks the most recent; pick the one you want. Click **Copy my
+settings**. It copies your settings, alerts, watch list, block list and LoTW
+log. Your previous copy isn't changed, so you can delete its folder once you're
+happy with the new one.
 
 (This works from 0.9.8 on. If an older version asks to copy settings from
 `%APPDATA%`, ignore it: those are very old settings.)
@@ -112,9 +143,15 @@ its folder once you're happy with the new one.
 **Settings > Data > Back up now** saves your settings, alerts, watch and block
 lists and LoTW log in one small zip, in `Documents\N4LR DX Client backups`.
 
-**Restore...** lists your backups, newest first, and puts the one you pick back.
-Before it does, it backs up what you have now (marked "made before a restore").
-The app then closes; start it again to use the restored settings.
+**Restore...** lists your backups, newest first. Click **Choose...** on one, and
+you see what's in it, with a count for each part (for example "Block list:
+12 entries"). Everything is ticked; untick anything you want to keep as it is
+now, then click **Restore**. Before restoring, it backs up what you have now
+(marked "made before a restore"). The app then closes; start it again to use
+what you restored.
+
+Backups made with older versions (0.9.8 to 0.9.12) can be restored part by part
+too.
 
 ### Where are my files?
 
@@ -123,12 +160,18 @@ In a `data` folder next to the program (`.exe`):
 | File | What it is |
 |---|---|
 | `settings.json` | Your settings, filters and band colours |
-| `triggers.json` | Your alerts and watch list |
+| `alerts.json` | Your alerts (and the built-in ones: Challenge, FFMA, VUCC...) |
+| `watch.json` | Your watch list, and which calls are spoken |
+| `blocks.json` | Your block list: calls, spotters and nodes |
 | `logbook.json` | Your LoTW log (credits and confirmations) |
 | `dxcc_credits.adi` | The DXCC credits as LoTW sent them |
 | `cty.dat`, `lotw-user-activity.csv`, `clusters.json` | Downloaded lists; the app fetches them again if they're missing |
 | `app.log` | What the app did, and any errors |
 | `cluster.log` (and `.1`, `.2`, `.3`) | Everything sent to and received from the cluster: at most four files of about 5 MB each |
+
+Before 0.9.13, the alerts and watch list shared `triggers.json`, and the block
+list was inside `settings.json`. The first start of 0.9.13 splits them into the
+files above, after saving a backup marked "made before the 0.9.13 update".
 
 `app.so`, `icudtl.dat` and `flutter_assets` in the same folder are part of the
 program itself (the Flutter runtime), not your data. Your files will move to a
@@ -154,6 +197,23 @@ PC you type them in once.
   command typed by Send. The node's filters decide what it sends you at all.
   **Cluster Log > Show my filters** shows what the node has stored for you.
 
+### How long are spots kept on Live Spots?
+
+**20 minutes** by default. Change it in **Settings > Spot table > Keep spots
+for** (5 minutes to 2 hours).
+
+- Spots are kept in memory only. They're cleared when you close the app or use
+  **Save and reconnect**.
+- The search box and the band tick boxes look through **every** kept spot, so
+  unticking a band and ticking it again brings its spots back, and searching
+  for a call spotted 15 minutes ago finds it.
+- The table shows up to the newest 200 spots that pass your filters.
+- Highlighted spots (alerts, Watch, Challenge needs) are also pinned at the top
+  for 15 minutes after they arrive, so newer spots don't push them out of sight.
+
+With skimmer (RBN) spots on, a busy node can send a few hundred spots a minute,
+so a longer time keeps a lot of spots; that's fine, the app handles it.
+
 ### How do the colours on Live Spots work?
 
 - **Band colours:** each band's spots can have their own text colour, set in
@@ -174,3 +234,11 @@ you there. Your cluster password is never written to it; it shows as
 
 The app isn't code-signed, so Windows shows this the first time. Click
 **More info**, then **Run anyway**.
+
+### Where does the cluster server list come from?
+
+From [dxcluster.info](https://dxcluster.info/telnet/DXCLUSTER.htm): the CC
+Cluster nodes that passed their last check. That site now asks browsers to wait
+a moment before showing the list, which the app can't do, so the app downloads
+a copy of the list kept on the app's GitHub page instead, once a week. Settings
+shows the date of the list.

@@ -5,8 +5,8 @@ names the folder after the zip), so it starts with an empty data folder.
 `find_previous` looks in the folders beside it for an earlier copy of the
 app that has settings, so the new one can offer to copy them over.
 
-Backups are zips of your own files (settings, alerts, watch and block
-lists, LoTW log) in a folder of their own, by default
+Backups are zips of your own files (settings, alerts, watch list, block
+list, LoTW log) in a folder of their own, by default
 Documents\\N4LR DX Client backups. Downloaded files (CTY.DAT, LoTW user
 list, cluster list) aren't included: the app fetches them again.
 """
@@ -22,8 +22,11 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-# Your own files: in backups and copied from a previous version.
-USER_FILES = ("settings.json", "triggers.json", "logbook.json", "dxcc_credits.adi")
+from services import userfiles  # noqa: E402
+
+# Your own files: in backups and copied from a previous version. triggers.json
+# is the pre-0.9.13 alerts + watch list, still taken from older copies.
+USER_FILES = userfiles.USER_FILES + userfiles.OLD_FILES
 # Downloads: copied from a previous version too (saves fetching them again).
 CACHE_FILES = ("cty.dat", "lotw-user-activity.csv", "clusters.json")
 INFO = "backup-info.json"
@@ -42,17 +45,25 @@ def _is_app_folder(d: Path) -> bool:
 
 def find_previous(data: Path) -> Path | None:
     """The data folder of the most recently used other copy of the app beside
-    this one, if this copy has no settings yet. Looks at the folders next to
-    this app's folder, and one level inside them."""
+    this one, if this copy has no settings yet."""
+    found = find_previous_all(data)
+    return found[0] if found else None
+
+
+def find_previous_all(data: Path) -> list[Path]:
+    """The data folders of every other copy of the app beside this one that
+    has settings, most recently used first (none if this copy already has
+    settings). Looks at the folders next to this app's folder, and one level
+    inside them."""
     data = Path(data)
     if (data / "settings.json").exists():
-        return None
+        return []
     app_dir = data.parent
     found = []
     try:
         siblings = [d for d in app_dir.parent.iterdir() if d.is_dir()]
     except OSError:
-        return None
+        return []
     for d in siblings:
         try:
             if d.resolve() == app_dir.resolve():
@@ -64,9 +75,7 @@ def find_previous(data: Path) -> Path | None:
             s = c / "data" / "settings.json"
             if s.is_file() and _is_app_folder(c) and c.resolve() != app_dir.resolve():
                 found.append((s.stat().st_mtime, c / "data"))
-    if not found:
-        return None
-    return max(found)[1]
+    return [d for _, d in sorted(found, key=lambda t: t[0], reverse=True)]
 
 
 def copy_previous(src: Path, dst: Path) -> list[str]:
@@ -133,10 +142,12 @@ def make_backup(data: Path, dest: Path, *, version: str = "", note: str = "",
 def backup_info(path: Path) -> dict:
     """What's in a backup: its info, or a best guess from the name."""
     try:
+        files = read_backup(path)
         with zipfile.ZipFile(path) as z:
-            names = z.namelist()
-            info = json.loads(z.read(INFO)) if INFO in names else {}
-            info.setdefault("files", [n for n in names if n in USER_FILES])
+            info = json.loads(z.read(INFO)) if INFO in z.namelist() else {}
+        info.setdefault("files", sorted(files))
+        parts = userfiles.parts_of(files)
+        info["parts"] = {p: userfiles.describe(p, parts[p]) for p in userfiles.PARTS if p in parts}
     except (OSError, ValueError, zipfile.BadZipFile, KeyError):
         return {}
     if "made" not in info:
@@ -159,20 +170,34 @@ def list_backups(dest: Path) -> list[tuple[Path, dict]]:
     return out
 
 
-def restore_backup(path: Path, data: Path, dest: Path, *, version: str = "") -> tuple[list[str], Path | None]:
-    """Put a backup's files back into `data`. Whatever is there now is saved
-    first as a "before-restore" backup in `dest`. Returns (files restored,
-    that safety backup or None if there was nothing to save)."""
+def read_backup(path: Path) -> dict[str, bytes]:
+    """A backup's own files, by name (nothing else, no folders)."""
     with zipfile.ZipFile(path) as z:
-        names = [n for n in z.namelist() if n in USER_FILES]  # nothing else, no paths
-        if "settings.json" not in names:
-            raise ValueError("that isn't an N4LR DX Client backup (no settings in it)")
-        safety = None
-        if (data / "settings.json").is_file():
-            safety = make_backup(data, dest, version=version, note="before-restore")
-        data.mkdir(parents=True, exist_ok=True)
-        for n in names:
-            tmp = data / (n + ".restoring")
-            tmp.write_bytes(z.read(n))
-            tmp.replace(data / n)
-    return names, safety
+        return {n: z.read(n) for n in z.namelist() if n in USER_FILES}
+
+
+def restore_backup(path: Path, data: Path, dest: Path, *, parts: list[str] | None = None,
+                   version: str = "") -> tuple[list[str], Path | None]:
+    """Put a backup's parts back into `data`: all of them, or just `parts`
+    (keys of userfiles.PARTS). Whatever is there now is saved first as a
+    "before-restore" backup in `dest`. Works with backups from before 0.9.13
+    too. Returns (the parts restored, that safety backup or None)."""
+    available = userfiles.parts_of(read_backup(path))
+    if not available:
+        raise ValueError("that isn't an N4LR DX Client backup (nothing in it to restore)")
+    chosen = [p for p in (parts or list(userfiles.PARTS)) if p in available]
+    if not chosen:
+        raise ValueError("none of the chosen parts are in that backup")
+    safety = None
+    if (data / "settings.json").is_file():
+        safety = make_backup(data, dest, version=version, note="before-restore")
+    data.mkdir(parents=True, exist_ok=True)
+    for part in chosen:
+        for name, content in available[part].items():
+            tmp = data / (name + ".restoring")
+            tmp.write_bytes(content)
+            tmp.replace(data / name)
+    old = data / userfiles.OLD_TRIGGERS
+    if old.exists() and ("alerts" in chosen or "watch" in chosen):
+        old.unlink()  # superseded by the restored alerts.json / watch.json
+    return chosen, safety

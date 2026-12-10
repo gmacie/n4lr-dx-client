@@ -1,7 +1,7 @@
 """User alerts: the editor's form <-> engine Triggers.
 
 The Alerts tab edits AlertForm objects; they're stored as ordinary
-triggers in triggers.json, with ids starting "user-". The five built-in
+triggers in alerts.json, with ids starting "user-". The five built-in
 triggers (Watch, Voice, Challenge, FFMA, VUCC) are not shown there.
 
 Priority, used for a row's colour when a spot matches several: Watch,

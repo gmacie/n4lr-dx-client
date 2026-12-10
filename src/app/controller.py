@@ -55,7 +55,9 @@ class SpotRow:
 
 
 class Controller:
-    MAX_ROWS = 500
+    # Spots are kept for keep_minutes (Settings > Spot table), in memory only.
+    # MAX_ROWS is just a safety cap for a very busy feed.
+    MAX_ROWS = 20000
 
     def __init__(
         self,
@@ -66,11 +68,13 @@ class Controller:
         pinned_minutes: float = 15,
         clock: Callable[[], float] = time.monotonic,
         home_grid: str | None = None,
+        keep_minutes: float = 20,
     ):
         self.cty = cty
         self.needs = needs
         self.lotw_users = lotw_users if lotw_users is not None else LotwUsers()  # an empty list is still THE list
         self.pinned_s = pinned_minutes * 60
+        self.keep_s = keep_minutes * 60
         self._clock = clock
         self._keys = itertools.count(1)
         self.rows: deque[SpotRow] = deque(maxlen=self.MAX_ROWS)
@@ -127,7 +131,8 @@ class Controller:
         for coll in (self.rows, self.pinned):
             for i, r in enumerate(coll):
                 enrich(r.spot, self.cty, self.needs)
-                coll[i] = self._make_row(r.spot, [t for t in self.engine.matching(r.spot)], key=r.key)
+                coll[i] = self._make_row(r.spot, [t for t in self.engine.matching(r.spot)], key=r.key,
+                                         arrived=r.arrived)  # keeps its age (list time, pinned time)
         self.pinned = [r for r in self.pinned if r.highlighted]
         self.dirty = True
 
@@ -148,6 +153,7 @@ class Controller:
         result = self.engine.process(spot)
         row = self._make_row(spot, list(result.hits))
         self.rows.appendleft(row)
+        self._drop_old()
         if row.highlighted:
             # a newer spot of the same call/band replaces the pinned one
             self.pinned = [p for p in self.pinned
@@ -157,7 +163,20 @@ class Controller:
         self.dirty = True
         return result.alerts
 
-    def _make_row(self, spot: Spot, hits: list[Trigger], key: int | None = None) -> SpotRow:
+    def set_keep_minutes(self, minutes: float) -> None:
+        """How long spots stay in the list (Settings > Spot table)."""
+        self.keep_s = float(minutes) * 60
+        self._drop_old()
+        self.dirty = True
+
+    def _drop_old(self) -> None:
+        """Forget spots older than keep_s (oldest are at the right)."""
+        cutoff = self._clock() - self.keep_s
+        while self.rows and self.rows[-1].arrived < cutoff:
+            self.rows.pop()
+
+    def _make_row(self, spot: Spot, hits: list[Trigger], key: int | None = None,
+                  arrived: float | None = None) -> SpotRow:
         color = next((c for t in hits if (c := self.trigger_color(t))), None)
         acts = [a.get("type") for t in hits for a in t.actions if isinstance(a, dict)]
         hit = self.cty.lookup(spot.dx_call) if self.cty else None
@@ -184,7 +203,7 @@ class Controller:
             lotw=self.lotw_users.status(spot.dx_call),
             prefix=hit.entity.primary if hit else "",
             country=hit.entity.name if hit else "",
-            arrived=self._clock(),
+            arrived=self._clock() if arrived is None else arrived,
             deg=deg,
             km=km,
         )
@@ -229,6 +248,9 @@ class Controller:
         self.dirty = True
 
     def visible_rows(self, limit: int = 200) -> list[SpotRow]:
+        """Pinned highlights first, then the newest spots that pass the
+        filters. Search and band filters look through every kept spot."""
+        self._drop_old()
         now = self._clock()
         self.pinned = [r for r in self.pinned if now - r.arrived < self.pinned_s]
         pinned_keys = {r.key for r in self.pinned}

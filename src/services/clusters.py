@@ -8,10 +8,13 @@ connection attempt failed. We keep only nodes that:
 A node shown without a port uses telnet port 23 (the page's own checker
 does the same).
 
-The list ships with the app (data/clusters.json) and is refreshed once a
-week in the background into the app data folder. A download is only
-accepted if it parses into a sensible number of servers; otherwise the
-last good list stays.
+The list ships with the app (data/clusters.json). Once a week the app
+downloads the current copy of that same file from the project's GitHub
+repo into the app data folder. (dxcluster.info now answers automated
+downloads with a "One moment, please..." browser check, so the app no longer
+reads it directly.) The repo copy is refreshed with tools/update_clusters.py
+from the page saved in a browser. A download is only accepted if it holds a
+sensible number of servers; otherwise the last good list stays.
 """
 
 from __future__ import annotations
@@ -30,7 +33,8 @@ from typing import Callable
 
 log = logging.getLogger(__name__)
 
-URL = "https://dxcluster.info/telnet/DXCLUSTER.htm"
+PAGE_URL = "https://dxcluster.info/telnet/DXCLUSTER.htm"  # where the list comes from
+URL = "https://raw.githubusercontent.com/gmacie/n4lr-dx-client/main/src/services/data/clusters.json"
 BUNDLED = Path(__file__).with_name("data") / "clusters.json"
 DEFAULT_NODE = "N4ZKF-1"
 REFRESH_DAYS = 7
@@ -139,20 +143,31 @@ def refresh_if_old(cache: Path, opener: Callable = urllib.request.urlopen, force
     try:
         req = urllib.request.Request(URL, headers={"User-Agent": "N4LR-DX-Client"})
         with opener(req, timeout=30) as resp:
-            page = resp.read().decode("utf-8", errors="replace")
-        found = parse_page(page)
+            text = resp.read().decode("utf-8", errors="replace")
+        try:
+            d = json.loads(text)
+            found = [ClusterServer(r["node"], r["host"].lower(), int(r["port"])) for r in d["clusters"]]
+            listed = d.get("fetched") or date.today().isoformat()
+        except (ValueError, KeyError, TypeError, AttributeError):
+            found, listed = [], ""
         if len(found) < MIN_SERVERS:
             log.warning("cluster list download gave only %d servers; keeping the old list. "
-                        "The page was %d characters and began: %r", len(found), len(page), _page_start(page))
-            return load(cache) + " (update skipped: page looked wrong)"
-        data = {"source": URL, "fetched": date.today().isoformat(), "clusters": [asdict(s) for s in found]}
-        tmp = cache.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
-        tmp.replace(cache)
+                        "The reply was %d characters and began: %r", len(found), len(text), _page_start(text))
+            return load(cache) + " (update skipped: download looked wrong)"
+        write_list(cache, found, listed)
         return load(cache)
     except (urllib.error.URLError, OSError, TimeoutError) as e:
         log.warning("cluster list download failed: %s", e)
         return load(cache)
+
+
+def write_list(path: Path, found: list[ClusterServer], listed: str) -> None:
+    """Save a list in the clusters.json format (the app's cache, or the copy
+    in the repo)."""
+    data = {"source": PAGE_URL, "fetched": listed, "clusters": [asdict(s) for s in found]}
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    tmp.replace(path)
 
 
 def _page_start(page: str, n: int = 160) -> str:

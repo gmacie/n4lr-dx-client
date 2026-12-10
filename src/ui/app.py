@@ -16,6 +16,7 @@ from app.controller import Controller
 from app.runtime import load_runtime
 from engine import CtyDat, NeedsProvider
 from services import backup as backup_mod
+from services import userfiles as userfiles_mod
 from services import cluster_log as cluster_log_mod
 from services import clusters, credentials, cty_update, solar, speech, wwv
 from services.cluster import ClusterClient, ClusterConfig
@@ -42,37 +43,55 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.12"
+APP_VERSION = "0.9.13"
 REFRESH_S = 0.5
 
 
 async def offer_previous_copy(page: ft.Page) -> None:
     """A new version unzipped into a new folder starts with an empty data
-    folder. If an earlier copy of the app beside it has settings, offer to
-    copy them over. Never automatic, so a fresh copy can start fresh."""
+    folder. If earlier copies of the app beside it have settings, offer to
+    copy one over; with several, the user picks which (newest is ticked).
+    Never automatic, so a fresh copy can start fresh."""
+    import os  # noqa: PLC0415
+    from datetime import datetime  # noqa: PLC0415
+
     data = settings_mod.data_dir()
-    old = backup_mod.find_previous(data)
-    if old is None:
+    found = backup_mod.find_previous_all(data)
+    if not found:
         return
     done: asyncio.Future = asyncio.get_running_loop().create_future()
+
+    def used(d) -> str:
+        try:
+            return datetime.fromtimestamp(os.path.getmtime(d / "settings.json")).strftime("%Y-%m-%d %H:%M")
+        except OSError:
+            return "?"
+
+    pick = ft.RadioGroup(value=str(found[0]), content=ft.Column([
+        ft.Radio(value=str(d), label=f"{d.parent}   (last used {used(d)})") for d in found[:10]], spacing=0))
 
     def choose(do_copy: bool):
         page.pop_dialog()
         if do_copy:
+            old = next((d for d in found if str(d) == pick.value), found[0])
             copied = backup_mod.copy_previous(old, data)
             log.info("copied %s from %s", ", ".join(copied), old)
         if not done.done():
             done.set_result(None)
 
+    if len(found) == 1:
+        where = [ft.Text("This copy of the app has no settings yet. An earlier copy beside it has:"),
+                 ft.Text(str(found[0].parent), font_family="Consolas", size=12, selectable=True)]
+    else:
+        where = [ft.Text(f"This copy of the app has no settings yet. {len(found)} earlier copies beside it have "
+                         "settings; pick the one to copy from (the most recently used is ticked):"), pick]
     page.show_dialog(ft.AlertDialog(
         modal=True,
         title=ft.Text("Settings from your previous version"),
-        content=ft.Column([
-            ft.Text("This copy of the app has no settings yet. An earlier copy beside it has:"),
-            ft.Text(str(old.parent), font_family="Consolas", size=12, selectable=True),
-            ft.Text("Copy its settings, alerts, watch and block lists and LoTW log into this copy? "
+        content=ft.Column(where + [
+            ft.Text("Copy its settings, alerts, watch list, block list and LoTW log into this copy? "
                     "(The earlier copy is left as it is.)"),
-        ], tight=True, spacing=8, width=560),
+        ], tight=True, spacing=8, width=620),
         actions=[ft.TextButton(content=ft.Text("Start fresh"), on_click=lambda e: choose(False)),
                  ft.Button(content=ft.Text("Copy my settings"), on_click=lambda e: choose(True))],
     ))
@@ -101,7 +120,8 @@ async def main(page: ft.Page):
     page.theme_mode = ft.ThemeMode.LIGHT if rt.settings.theme == "light" else ft.ThemeMode.DARK
     rt.triggers = alerts.order(apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc))
     rt.save_triggers(rt.triggers)
-    ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users, home_grid=rt.settings.home_grid())
+    ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users, home_grid=rt.settings.home_grid(),
+                     keep_minutes=rt.settings.spot_minutes or 20)
     client: ClusterClient | None = None
     cluster_log: deque[str] = deque(maxlen=1000)
     session_file = cluster_log_mod.ClusterLogFile(rt.folder / "cluster.log")
@@ -187,12 +207,11 @@ async def main(page: ft.Page):
         rt.settings.save()
         return rt.settings.command_history
 
-    blocklist = BlockList.from_dict(rt.settings.blocklist)
+    blocklist = BlockList.from_dict(rt.blocks)
     ctl.set_blocklist(blocklist)
 
     def blocklist_changed(bl: BlockList) -> None:
-        rt.settings.blocklist = bl.to_dict()
-        rt.settings.save()
+        rt.save_blocks(bl.to_dict())
         ctl.set_blocklist(bl)  # also clears rows it now blocks
 
     block_tab = BlockTab(blocklist, blocklist_changed, lambda: ctl.blocked_count)
@@ -476,11 +495,31 @@ async def main(page: ft.Page):
         band_grid,
     ], spacing=6)
 
+    # ---- how long Live Spots keeps spots (in memory; search/bands look through them all)
+    KEEP_CHOICES = (5, 10, 15, 20, 30, 45, 60, 90, 120)
+
+    def on_keep(e):
+        try:
+            s.spot_minutes = int(f_keep.value)
+        except (TypeError, ValueError):
+            return
+        ctl.set_keep_minutes(s.spot_minutes)
+        save_display()
+        page.update()
+
+    keep_now = s.spot_minutes if s.spot_minutes in KEEP_CHOICES else 20
+    f_keep = ft.Dropdown(label="Keep spots for", value=str(keep_now), width=170, on_select=on_keep,
+                         options=[ft.DropdownOption(key=str(m), text=f"{m} minutes") for m in KEEP_CHOICES])
+    keep_note = ft.Text("Spots are kept in memory only, and cleared when the app closes or reconnects. "
+                        "Search and the band tick boxes look through all of them.",
+                        size=12, color=ft.Colors.ON_SURFACE_VARIANT, width=520)
+
     display_section = ft.Column([
         ft.Text("Spot table", size=16, weight=ft.FontWeight.BOLD),
         ft.Row([f_my_grid, ft.Container(width=20), ft.Text("Distance in:"), f_unit],
                vertical_alignment=ft.CrossAxisAlignment.CENTER),
         display_note,
+        ft.Row([f_keep, keep_note], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
         ft.Row([ft.Text("Columns to show, in order (top = leftmost):"),
                 ft.TextButton(content=ft.Text("Reset to standard"), on_click=reset_cols)],
                vertical_alignment=ft.CrossAxisAlignment.CENTER),
@@ -609,16 +648,72 @@ async def main(page: ft.Page):
         found = backup_mod.list_backups(d)
         cluster_log_mod.show_in_folder(found[0][0] if found else d / "x")
 
-    def restored_dialog(names: list[str], safety) -> ft.AlertDialog:
+    def restored_dialog(parts: list[str], safety) -> ft.AlertDialog:
         import os  # noqa: PLC0415
+        names = [userfiles_mod.PARTS[p][0] for p in parts]
         lines = [ft.Text(f"Restored: {', '.join(names)}.")]
         if safety is not None:
             lines.append(ft.Text(f"What you had before is saved as {safety.name}, in case you want it back.",
                                  size=12, color=ft.Colors.ON_SURFACE_VARIANT))
-        lines.append(ft.Text("The app now closes; start it again to use the restored settings."))
+        lines.append(ft.Text("The app now closes; start it again to use what you restored."))
         return ft.AlertDialog(modal=True, title=ft.Text("Backup restored"),
                               content=ft.Column(lines, tight=True, spacing=8, width=520),
                               actions=[ft.Button(content=ft.Text("Close the app"), on_click=lambda e: os._exit(0))])
+
+    def when(info) -> str:
+        return info.get("made", "?").replace("T", " ")[:16]
+
+    def choose_parts(path, info):
+        """Second step: which parts of this backup to put back (all, by default)."""
+        parts = info.get("parts") or {}
+        boxes = {}
+        rows = []
+        for key, (label, _files) in userfiles_mod.PARTS.items():
+            if key not in parts:
+                continue
+            boxes[key] = ft.Checkbox(label=label, value=True)
+            rows.append(ft.Row([ft.Container(boxes[key], width=170),
+                                ft.Text(parts[key], size=12, color=ft.Colors.ON_SURFACE_VARIANT)],
+                               vertical_alignment=ft.CrossAxisAlignment.CENTER))
+        missing = [label for key, (label, _f) in userfiles_mod.PARTS.items() if key not in parts]
+        go_btn = ft.Button(content=ft.Text("Restore"))
+
+        def ticked() -> list[str]:
+            return [k for k, cb in boxes.items() if cb.value]
+
+        def on_tick(e):
+            go_btn.disabled = not ticked()
+            page.update()
+
+        for cb in boxes.values():
+            cb.on_change = on_tick
+
+        async def go(e):
+            chosen = ticked()
+            page.pop_dialog()
+            try:
+                done, safety = await asyncio.to_thread(
+                    backup_mod.restore_backup, path, rt.folder, backup_mod.backup_dir(),
+                    parts=chosen, version=APP_VERSION)
+            except Exception as err:
+                backup_note.value = f"Restore failed: {err}"
+                backup_note.color = ft.Colors.ERROR
+                page.update()
+                return
+            page.show_dialog(restored_dialog(done, safety))
+
+        go_btn.on_click = go
+        body = [ft.Text("Untick anything you want to keep as it is now. What you have now is backed up first.",
+                        size=12, color=ft.Colors.ON_SURFACE_VARIANT), *rows]
+        if missing:
+            body.append(ft.Text(f"Not in this backup: {', '.join(missing)}.", size=12,
+                                color=ft.Colors.ON_SURFACE_VARIANT))
+        page.pop_dialog()
+        page.show_dialog(ft.AlertDialog(
+            title=ft.Text(f"Restore the backup from {when(info)}"),
+            content=ft.Column(body, tight=True, spacing=6, width=520),
+            actions=[ft.TextButton(content=ft.Text("Back"), on_click=lambda e: (page.pop_dialog(), open_restore(None))),
+                     ft.TextButton(content=ft.Text("Cancel"), on_click=lambda e: page.pop_dialog()), go_btn]))
 
     def open_restore(e):
         found = backup_mod.list_backups(backup_mod.backup_dir())
@@ -628,33 +723,22 @@ async def main(page: ft.Page):
             page.update()
             return
 
-        def pick(path):
-            async def go(e):
-                page.pop_dialog()
-                try:
-                    names, safety = await asyncio.to_thread(
-                        backup_mod.restore_backup, path, rt.folder, backup_mod.backup_dir(), version=APP_VERSION)
-                except Exception as err:
-                    backup_note.value = f"Restore failed: {err}"
-                    backup_note.color = ft.Colors.ERROR
-                    page.update()
-                    return
-                page.show_dialog(restored_dialog(names, safety))
-            return go
-
         def row(path, info):
-            made = info.get("made", "?").replace("T", " ")[:16]
             bits = [b for b in (info.get("callsign"), f"v{info['app_version']}" if info.get("app_version") else "",
-                                "made before a restore" if "before-restore" in path.name else "") if b]
-            return ft.ListTile(title=ft.Text(made), subtitle=ft.Text(" · ".join(bits) or path.name),
-                               trailing=ft.Button(content=ft.Text("Restore"), on_click=pick(path)), dense=True)
+                                "made before a restore" if "before-restore" in path.name else "",
+                                "made before the 0.9.13 update" if "before-0.9.13" in path.name else "") if b]
+            return ft.ListTile(title=ft.Text(when(info)), subtitle=ft.Text(" · ".join(bits) or path.name),
+                               trailing=ft.Button(content=ft.Text("Choose..."),
+                                                  on_click=lambda e, p=path, i=info: choose_parts(p, i)),
+                               dense=True)
 
         page.show_dialog(ft.AlertDialog(
             title=ft.Text("Restore a backup"),
             content=ft.Column([
-                ft.Text("Your settings, alerts, watch and block lists and LoTW log are replaced by the backup's. "
-                        "What you have now is backed up first.", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
-                ft.Column([row(p, i) for p, i in found[:30]], scroll=ft.ScrollMode.AUTO, height=min(320, 56 * len(found[:30])), spacing=0),
+                ft.Text("Pick a backup; next you choose what to put back (everything, unless you untick it).",
+                        size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+                ft.Column([row(p, i) for p, i in found[:30]], scroll=ft.ScrollMode.AUTO,
+                          height=min(320, 56 * len(found[:30])), spacing=0),
             ], tight=True, spacing=8, width=560),
             actions=[ft.TextButton(content=ft.Text("Cancel"), on_click=lambda e: page.pop_dialog())]))
 
@@ -799,9 +883,10 @@ async def main(page: ft.Page):
         await asyncio.to_thread(clusters.load, clusters_cache)
 
     async def cluster_list_loop():
-        while True:  # weekly, from dxcluster.info; CC Cluster nodes with no error only
+        while True:  # weekly, the repo's copy of the dxcluster.info list (CC Cluster nodes with no error)
             msg = await asyncio.to_thread(clusters.refresh_if_old, clusters_cache)
-            server_note.value = f"{msg}, from dxcluster.info. Updated weekly; servers that failed their check are left out."
+            server_note.value = (f"{msg}, from dxcluster.info (via the app's GitHub page). Updated weekly; "
+                                 "servers that failed their check are left out.")
             keep = f_server.value
             f_server.options = server_options()
             f_server.value = keep if keep == CUSTOM or clusters.by_node(keep) else CUSTOM

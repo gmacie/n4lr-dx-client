@@ -77,10 +77,23 @@ def big_page():
     return as_list_items(rows)
 
 
+def big_json(fetched="2026-12-10"):
+    """What the repo's clusters.json looks like (built from the page)."""
+    from dataclasses import asdict
+    found = clusters.parse_page(big_page())
+    return json.dumps({"source": clusters.PAGE_URL, "fetched": fetched,
+                       "clusters": [asdict(x) for x in found]}).encode()
+
+
+def test_downloads_from_the_repo_not_the_page():
+    assert clusters.URL.startswith("https://raw.githubusercontent.com/gmacie/n4lr-dx-client/")
+    assert clusters.URL.endswith("/src/services/data/clusters.json")
+
+
 def test_weekly_refresh_writes_cache(tmp_path):
     cache = tmp_path / "clusters.json"
-    msg = clusters.refresh_if_old(cache, opener=lambda r, timeout: Resp(big_page().encode()))
-    assert cache.exists() and "15 CC Cluster servers" in msg
+    msg = clusters.refresh_if_old(cache, opener=lambda r, timeout: Resp(big_json()))
+    assert cache.exists() and "15 CC Cluster servers (list from 2026-12-10)" in msg
     assert clusters.by_node("W3ABC").host == "dxc3.example.net"
 
     def boom(*a, **k):
@@ -91,7 +104,7 @@ def test_weekly_refresh_writes_cache(tmp_path):
 
 def test_broken_download_keeps_old_list(tmp_path):
     cache = tmp_path / "clusters.json"
-    clusters.refresh_if_old(cache, opener=lambda r, timeout: Resp(big_page().encode()))
+    clusters.refresh_if_old(cache, opener=lambda r, timeout: Resp(big_json()))
     old = time.time() - 8 * 86400
     os.utime(cache, (old, old))
     msg = clusters.refresh_if_old(cache, opener=lambda r, timeout: Resp(b"<html>Site maintenance</html>"))
@@ -126,3 +139,30 @@ def test_a_page_that_cannot_be_read_is_described_in_the_log(tmp_path, caplog):
     C.refresh_if_old(tmp_path / "clusters.json", opener=opener, force=True)
     assert "gave only 0 servers" in caplog.text
     assert "Just a moment" in caplog.text and "Checking your browser" in caplog.text
+
+
+def test_update_tool_builds_the_repo_list_from_a_saved_page(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+    page = tmp_path / "DXCLUSTER.htm"
+    page.write_text(big_page(), encoding="utf-8")
+    out = tmp_path / "clusters.json"
+    tool = Path(__file__).resolve().parents[1] / "tools" / "update_clusters.py"
+    r = subprocess.run([sys.executable, str(tool), str(page), "--out", str(out), "--date", "2026-12-10"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    d = json.loads(out.read_text())
+    assert d["fetched"] == "2026-12-10" and len(d["clusters"]) == 15 and "15" in r.stdout
+
+
+def test_update_tool_refuses_the_browser_check_page(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+    page = tmp_path / "DXCLUSTER.htm"
+    page.write_text("<title>One moment, please...</title>", encoding="utf-8")
+    out = tmp_path / "clusters.json"
+    tool = Path(__file__).resolve().parents[1] / "tools" / "update_clusters.py"
+    r = subprocess.run([sys.executable, str(tool), str(page), "--out", str(out)], capture_output=True, text=True)
+    assert r.returncode != 0 and not out.exists() and "One moment" in (r.stdout + r.stderr)

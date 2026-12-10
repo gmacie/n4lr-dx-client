@@ -34,6 +34,15 @@ def test_picks_most_recently_used_copy(tmp_path):
     assert B.find_previous(new / "data") == b / "data"
 
 
+def test_lists_every_earlier_copy_newest_first(tmp_path):
+    import os
+    a = make_copy(tmp_path, "v1", {"callsign": "A"})
+    b = make_copy(tmp_path, "v2", {"callsign": "B"})
+    os.utime(a / "data" / "settings.json", (1, 1))
+    new = make_copy(tmp_path, "v3")
+    assert B.find_previous_all(new / "data") == [b / "data", a / "data"]
+
+
 def test_looks_one_level_inside_a_sibling(tmp_path):
     old = make_copy(tmp_path / "N4LR-DX-Client-v0.9.7", "N4LR DX Client", {"callsign": "N4LR"})
     new = make_copy(tmp_path, "N4LR-DX-Client-v0.9.8")
@@ -53,28 +62,86 @@ def test_copy_previous_skips_logs(tmp_path):
     old = make_copy(tmp_path, "old", {"callsign": "N4LR"}, triggers_json="[]", cty_dat="x", app_log="no")
     new = make_copy(tmp_path, "new")
     assert sorted(B.copy_previous(old / "data", new / "data")) == ["cty.dat", "settings.json", "triggers.json"]
+    # (an older copy's triggers.json is copied as is; the app splits it on start)
     assert not (new / "data" / "app.log").exists()
 
 
+def _new_layout(data):
+    from app.starter_triggers import starter_triggers
+    from services import userfiles as U
+    from app import watchlist as W
+    trig = starter_triggers()
+    trig = [W.with_entries(t, [{"call": "3Y0J"}, {"call": "VP8PJ", "bands": ["20m"]}]) if t.id == "watch" else t
+            for t in trig]
+    U.save_alerts_and_watch(data, trig)
+    U.save_blocks(data, {"calls": ["K1ABC"], "spotters": ["W1XX-#"], "nodes": []})
+
+
 def test_backup_and_restore(tmp_path):
-    data = make_copy(tmp_path, "app", {"callsign": "N4LR"}, triggers_json="[1]", cty_dat="x") / "data"
+    data = make_copy(tmp_path, "app", {"callsign": "N4LR"}, cty_dat="x") / "data"
+    _new_layout(data)
     dest = tmp_path / "backups"
-    z = B.make_backup(data, dest, version="0.9.8", now=datetime(2026, 12, 8, 7, 45, 0))
+    z = B.make_backup(data, dest, version="0.9.13", now=datetime(2026, 12, 8, 7, 45, 0))
     assert z.name == "n4lr-dx-client-backup-2026-12-08-074500.zip"
     with zipfile.ZipFile(z) as f:
-        assert sorted(f.namelist()) == ["backup-info.json", "settings.json", "triggers.json"]
+        assert sorted(f.namelist()) == ["alerts.json", "backup-info.json", "blocks.json", "settings.json",
+                                        "watch.json"]
     [(p, info)] = B.list_backups(dest)
-    assert p == z and info["callsign"] == "N4LR" and info["app_version"] == "0.9.8"
+    assert p == z and info["callsign"] == "N4LR" and info["app_version"] == "0.9.13"
+    assert info["parts"] == {"settings": "N4LR", "alerts": "0 of your own, plus the built-in ones",
+                             "watch": "2 calls", "blocks": "2 entries"}
 
     (data / "settings.json").write_text(json.dumps({"callsign": "CHANGED"}))
-    (data / "triggers.json").write_text("[2]")
-    restored, safety = B.restore_backup(z, data, dest, version="0.9.8")
-    assert sorted(restored) == ["settings.json", "triggers.json"]
+    (data / "blocks.json").write_text(json.dumps({"calls": [], "spotters": [], "nodes": []}))
+    restored, safety = B.restore_backup(z, data, dest, version="0.9.13")
+    assert restored == ["settings", "alerts", "watch", "blocks"]
     assert json.loads((data / "settings.json").read_text())["callsign"] == "N4LR"
-    assert (data / "triggers.json").read_text() == "[1]"
+    assert json.loads((data / "blocks.json").read_text())["calls"] == ["K1ABC"]
     assert safety is not None and "before-restore" in safety.name
     assert B.backup_info(safety)["callsign"] == "CHANGED"
     assert len(B.list_backups(dest)) == 2
+
+
+def test_restore_just_one_part(tmp_path):
+    data = make_copy(tmp_path, "app", {"callsign": "N4LR"}) / "data"
+    _new_layout(data)
+    z = B.make_backup(data, tmp_path / "b")
+    (data / "settings.json").write_text(json.dumps({"callsign": "KEEP"}))
+    (data / "blocks.json").write_text(json.dumps({"calls": [], "spotters": [], "nodes": []}))
+    restored, _ = B.restore_backup(z, data, tmp_path / "b", parts=["blocks"])
+    assert restored == ["blocks"]
+    assert json.loads((data / "blocks.json").read_text())["calls"] == ["K1ABC"]
+    assert json.loads((data / "settings.json").read_text())["callsign"] == "KEEP"  # untouched
+
+
+def test_restore_an_old_backup_part_by_part(tmp_path):
+    """A 0.9.8-0.9.12 backup: triggers.json, block list inside settings.json."""
+    from services import userfiles as U
+    from engine import load_triggers
+    old = tmp_path / "old"
+    old.mkdir()
+    _new_layout(old)
+    trig = U.load_alerts_and_watch(old)
+    from engine import save_triggers
+    save_triggers(old / "triggers.json", trig)
+    (old / "settings.json").write_text(json.dumps({"callsign": "N4LR", "blocklist": {"calls": ["K1ABC"]}}))
+    z = tmp_path / "n4lr-dx-client-backup-2026-12-01-120000.zip"
+    with zipfile.ZipFile(z, "w") as f:
+        for n in ("triggers.json", "settings.json"):
+            f.write(old / n, n)
+    assert set(B.backup_info(z)["parts"]) == {"settings", "alerts", "watch", "blocks"}
+
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "settings.json").write_text(json.dumps({"callsign": "N4LR"}))
+    restored, _ = B.restore_backup(z, data, tmp_path / "b")
+    assert restored == ["settings", "alerts", "watch", "blocks"]
+    assert "blocklist" not in json.loads((data / "settings.json").read_text())
+    assert json.loads((data / "blocks.json").read_text())["calls"] == ["K1ABC"]
+    watch = json.loads((data / "watch.json").read_text())["watch"]
+    assert [e["call"] for e in watch] == ["3Y0J", "VP8PJ"]
+    assert not (data / "triggers.json").exists()
+    assert [t.id for t in load_triggers(data / "alerts.json")]
 
 
 def test_restore_refuses_a_zip_without_settings(tmp_path):

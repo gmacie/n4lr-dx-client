@@ -1,10 +1,15 @@
 """Load everything the app needs at start-up, from the app data folder.
 
-  settings.json   callsign, cluster, award accounts
+  settings.json   callsign, cluster, award accounts, display
+  alerts.json     alerts (created from the starter triggers on first run)
+  watch.json      the Watch tab's calls
+  blocks.json     the Block tab's list
   cty.dat         country file (copy the current one here from country-files.com)
   logbook.json    from LoTW sync
-  triggers.json   created from the starter triggers on first run
   lotw-user-activity.csv   downloaded weekly
+
+(Before 0.9.13: triggers.json held alerts + watch list, and the block list
+was inside settings.json; services.userfiles.migrate splits them.)
 
 Missing pieces are reported in `problems`, never fatal: the app still
 runs and shows spots, just without whatever is missing.
@@ -16,10 +21,11 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from engine import CtyDat, Logbook, NeedsProvider, Trigger, load_triggers, save_triggers
+from engine import CtyDat, Logbook, NeedsProvider, Trigger, load_triggers
 from services.lotw_users import LotwUsers
 from services.settings import Settings, data_dir
 
+from services import userfiles
 from .starter_triggers import starter_triggers
 
 log = logging.getLogger(__name__)
@@ -33,25 +39,35 @@ class Runtime:
     logbook: Logbook | None
     needs: NeedsProvider | None
     triggers: list[Trigger]
+    blocks: dict = field(default_factory=lambda: dict(userfiles.EMPTY_BLOCKS))
     lotw_users: LotwUsers = field(default_factory=LotwUsers)
     problems: list[str] = field(default_factory=list)
 
-    @property
-    def triggers_path(self) -> Path:
-        return self.folder / "triggers.json"
 
     @property
     def lotw_users_path(self) -> Path:
         return self.folder / "lotw-user-activity.csv"
 
     def save_triggers(self, triggers) -> None:
-        save_triggers(self.triggers_path, triggers)
+        """Alerts to alerts.json, the Watch/Voice call lists to watch.json."""
+        userfiles.save_alerts_and_watch(self.folder, list(triggers))
+
+    def save_blocks(self, blocks: dict) -> None:
+        self.blocks = dict(blocks)
+        userfiles.save_blocks(self.folder, self.blocks)
 
 
 def load_runtime(folder: Path | None = None) -> Runtime:
     folder = folder or data_dir()
     folder.mkdir(parents=True, exist_ok=True)
     problems: list[str] = []
+    if userfiles.needs_migration(folder):
+        try:
+            _backup_before_migrating(folder)
+            userfiles.migrate(folder)
+        except Exception as e:  # never stop the app; the old files are still there
+            log.exception("splitting the data files failed")
+            problems.append(f"Couldn't split the data files ({e}); using them as they are")
     settings = Settings.load(folder / "settings.json")
 
     cty = None
@@ -78,15 +94,31 @@ def load_runtime(folder: Path | None = None) -> Runtime:
     else:
         problems.append("No LoTW logbook yet: use Settings > Sync LoTW (needed-spot colours stay off)")
 
-    tpath = folder / "triggers.json"
-    if tpath.exists():
-        try:
-            triggers = load_triggers(tpath)
-        except Exception as e:
-            problems.append(f"triggers.json has a problem: {e}. Using the starter triggers.")
-            triggers = starter_triggers()
-    else:
+    try:
+        triggers = userfiles.load_alerts_and_watch(folder)
+        if triggers is None and (folder / userfiles.OLD_TRIGGERS).exists():  # migration failed: read the old file
+            triggers = load_triggers(folder / userfiles.OLD_TRIGGERS)
+    except Exception as e:
+        problems.append(f"alerts.json or watch.json has a problem: {e}. Using the starter alerts.")
         triggers = starter_triggers()
-        save_triggers(tpath, triggers)
+    if triggers is None:
+        triggers = starter_triggers()
+        userfiles.save_alerts_and_watch(folder, triggers)
 
-    return Runtime(folder, settings, cty, logbook, needs, triggers, problems=problems)
+    try:
+        blocks = userfiles.load_blocks(folder)
+    except Exception as e:
+        problems.append(f"blocks.json has a problem: {e}. Starting with an empty block list.")
+        blocks = dict(userfiles.EMPTY_BLOCKS)
+
+    return Runtime(folder, settings, cty, logbook, needs, triggers, blocks=blocks, problems=problems)
+
+
+def _backup_before_migrating(folder: Path) -> None:
+    """A backup of the old layout, just in case, before splitting the files."""
+    from services import backup  # noqa: PLC0415
+
+    try:
+        backup.make_backup(folder, backup.backup_dir(), note="before-0.9.13")
+    except FileNotFoundError:
+        pass  # nothing to back up

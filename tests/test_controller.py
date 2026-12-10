@@ -166,3 +166,27 @@ def test_no_home_no_bearing(cty):
     assert c.visible_rows()[0].deg is None
     c.set_home_grid("XX99")  # bad grid: ignored, not a crash
     assert c.home is None
+
+
+def test_spots_are_kept_for_keep_minutes(ctl):
+    """Default 20 minutes; search and bands look through everything kept."""
+    assert ctl.keep_s == 20 * 60
+    ctl.on_spot(sp("W1AW", 14025))
+    ctl.clock.t += 15 * 60
+    ctl.on_spot(sp("K1ABC", 14030))
+    ctl.search = "W1AW"
+    assert [r.spot.dx_call for r in ctl.visible_rows()] == ["W1AW"]  # 15 minutes old: still there
+    ctl.clock.t += 6 * 60
+    assert ctl.visible_rows() == []  # 21 minutes old: gone
+    ctl.search = ""
+    assert [r.spot.dx_call for r in ctl.visible_rows()] == ["K1ABC"]
+    ctl.set_keep_minutes(5)
+    assert ctl.visible_rows() == []  # K1ABC is 6 minutes old
+
+
+def test_recolouring_keeps_a_spots_age(ctl):
+    ctl.on_spot(sp("W1AW", 14025))
+    ctl.clock.t += 19 * 60
+    ctl.restyle()  # e.g. after an alert is edited
+    ctl.clock.t += 2 * 60
+    assert ctl.visible_rows() == []  # 21 minutes old, not 2
