@@ -24,6 +24,7 @@ from services.sun import countdown
 
 from app import alerts, entity_search
 from app import band_colors as band_colors_mod
+from app import dxbm
 from app import columns as columns_mod
 from app.controller import ALL_BANDS
 from app.starter_triggers import apply_switches
@@ -37,6 +38,7 @@ from .help_tab import HelpTab
 from .challenge import ChallengeView
 from .grids import ffma_view, vucc_view
 from .command_bar import CommandBar
+from .node_tab import NodeSettings
 from .live_spots import COLUMNS, LiveSpots
 from .setup import JOB as LOTW_JOB
 from .setup import first_run_dialog, lotw_sync_dialog
@@ -44,7 +46,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.14"
+APP_VERSION = "0.9.15"
 REFRESH_S = 0.5
 
 
@@ -774,8 +776,8 @@ async def main(page: ft.Page):
     ], spacing=10)
 
     problems = ft.Column([ft.Text(p, color=ft.Colors.TERTIARY) for p in rt.problems])
-    settings_tab = ft.Container(ft.Column(
-        [ft.Text("Settings", size=20, weight=ft.FontWeight.BOLD), ft.Row([f_call, f_cluster_pw], spacing=16),
+    app_settings = ft.Container(ft.Column(
+        [ft.Row([f_call, f_cluster_pw], spacing=16),
          f_server, ft.Row([f_host, f_port]),
          server_note,
          ft.Button(content=ft.Text("Save and reconnect"), on_click=save_settings), settings_note,
@@ -784,7 +786,19 @@ async def main(page: ft.Page):
          ft.Divider(), display_section,
          ft.Divider(), optional_section,
          ft.Divider(), ft.Text(f"Data folder: {rt.folder}", selectable=True), problems],
-        spacing=12, scroll=ft.ScrollMode.AUTO), padding=20)
+        spacing=12, scroll=ft.ScrollMode.AUTO), padding=ft.Padding(20, 20, 20, 20))
+
+    # Settings has two inner tabs: this app (local) and the cluster node (server)
+    node_settings = NodeSettings(send_command, lambda: client is not None)
+    settings_tabs = ft.Tabs(length=2, selected_index=0, expand=True, content=ft.Column([
+        ft.TabBar(tabs=[ft.Tab(label="This app (local)", icon=ft.Icons.COMPUTER),
+                        ft.Tab(label="Cluster node (server)", icon=ft.Icons.DNS)],
+                  tab_alignment=ft.TabAlignment.START),
+        ft.TabBarView(controls=[app_settings, ft.Container(node_settings.control, padding=ft.Padding(20, 12, 20, 20))],
+                      expand=True),
+    ], expand=True, spacing=0))
+    settings_tab = ft.Container(ft.Column([ft.Text("Settings", size=20, weight=ft.FontWeight.BOLD), settings_tabs],
+                                          spacing=4, expand=True), padding=ft.Padding(20, 12, 20, 0))
 
     help_tab = HelpTab(APP_VERSION)
     pad = ft.Padding(0, 8, 0, 0)
@@ -837,6 +851,10 @@ async def main(page: ft.Page):
     def on_text(line: str):
         cluster_log.append(line)
         log_view.dirty = True
+        rejected = dxbm.parse_reject_line(line)
+        if rejected is not None:  # the node's band settings (Ask / Tell): tick the boxes
+            node_settings.set_rejected(rejected)
+            return
         wcy = wwv.parse_wcy_line(line)  # first: a WCY row would also pass as WWV
         if wcy is not None:
             wcy_log.add(wcy)

@@ -16,6 +16,7 @@
   - [Where are my passwords kept?](#where-are-my-passwords-kept)
 - [Using the app](#using-the-app)
   - [What do "(local)" and "(server)" mean?](#what-do-local-and-server-mean)
+  - [How do I change which bands my cluster node sends me?](#how-do-i-change-which-bands-my-cluster-node-sends-me)
   - [How long are spots kept on Live Spots?](#how-long-are-spots-kept-on-live-spots)
   - [How do the colours on Live Spots work?](#how-do-the-colours-on-live-spots-work)
   - [What's the difference between the Alarms tab and the Alerts column?](#whats-the-difference-between-the-alarms-tab-and-the-alerts-column)
@@ -214,6 +215,24 @@ for** (5 minutes to 2 hours).
 
 With skimmer (RBN) spots on, a busy node can send a few hundred spots a minute,
 so a longer time keeps a lot of spots; that's fine, the app handles it.
+
+### How do I change which bands my cluster node sends me?
+
+**Settings > Cluster node (server) > Bands.** It works like VE7CC's Bands tab:
+
+- **Ask** reads your node's band settings and ticks the boxes to match (it
+  sends `SH/FILTER DXBM`).
+- Tick the slots you want, untick the ones you don't, then press **Tell** to
+  send them to the node (`SET/FILTER DXBM/OFF`, then
+  `SET/FILTER DXBM/REJECT` with the unticked slots).
+
+Each slot is a part of a band (CW, Digital, Phone, FM), by frequency rather than
+by the mode the spotter typed. Unticked slots are never sent to you, which also
+cuts the traffic. The setting is kept on the node, so it applies to any program
+you use with that login.
+
+The band tick boxes on Live Spots are different: they only hide spots in this
+app and don't change what the node sends.
 
 ### How do the colours on Live Spots work?
 
