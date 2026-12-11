@@ -79,6 +79,7 @@ class LiveSpots:
                  on_block: Callable[[str, str], None] | None = None,
                  hidden_bands: list[str] | None = None,
                  node_off: set[str] | None = None,
+                 callsign: str = "", beta: bool = False,
                  on_bands: Callable[[list[str]], None] | None = None):
         self.ctl = ctl
         self.on_command = on_command  # remembers a sent command, returns the new history
@@ -114,11 +115,19 @@ class LiveSpots:
         self.command_bar = CommandBar(send_command, history, on_command)
         self.chips = ft.Row(spacing=6, wrap=True)
         self._build_chips()
+        # your callsign (and BETA while the app is in beta), big, right of the colour key
+        self.call_text = ft.Text("", size=26, weight=ft.FontWeight.BOLD, color=ft.Colors.PRIMARY,
+                                 tooltip="Your callsign (Settings)")
+        self.set_callsign(callsign)
+        beta_badge = ft.Container(ft.Text("BETA", size=18, weight=ft.FontWeight.BOLD, color="#000000"),
+                                  bgcolor="#FFB300", border_radius=6, padding=ft.Padding(10, 2, 10, 2),
+                                  tooltip="This is a beta version: please report anything odd", visible=beta)
         command_row = ft.Row(
             [_label("Command", "(server)", ft.Colors.ERROR,
                     "Sent to the cluster node. Filters set here (SET/FILTER ...) change what the server sends."),
              *self.command_bar.controls,
-             ft.Container(width=12), self.chips],
+             ft.Container(width=12), self.chips,
+             ft.Container(width=24), self.call_text, beta_badge],
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
         # --- table
@@ -374,6 +383,10 @@ class LiveSpots:
     def _apply_bands(self) -> None:
         self.ctl.bands = {b for b, cb in self.band_boxes.items() if cb.value and b not in self.node_off}
         self.ctl.dirty = True
+
+    def set_callsign(self, callsign: str) -> None:
+        """Show your callsign without the SSID (N4LR-22 -> N4LR)."""
+        self.call_text.value = (callsign or "").upper().split("-")[0]
 
     def set_node_off(self, bands: set[str]) -> None:
         """Bands the cluster node doesn't send (Settings > Cluster node): their

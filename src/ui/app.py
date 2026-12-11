@@ -47,6 +47,7 @@ from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
 APP_VERSION = "0.9.15"
+IS_BETA = True  # shows BETA beside your callsign on Live Spots; False for the first full release
 REFRESH_S = 0.5
 
 
@@ -238,7 +239,8 @@ async def main(page: ft.Page):
                      history=rt.settings.command_history, on_command=command_sent,
                      on_block=block_from_spot,
                      hidden_bands=rt.settings.hidden_bands, on_bands=bands_changed,
-                     node_off=dxbm.bands_off(set(rt.settings.node_rejected or [])))
+                     node_off=dxbm.bands_off(set(rt.settings.node_rejected or [])),
+                     callsign=rt.settings.callsign, beta=IS_BETA)
 
     class LogView:
         dirty = False
@@ -363,6 +365,7 @@ async def main(page: ft.Page):
 
     async def save_settings(e):
         s.callsign = (f_call.value or "").strip().upper()
+        live.set_callsign(s.callsign)
         pw_ok = credentials.save_cluster_password(f_cluster_pw.value or "")
         s.cluster_host = (f_host.value or "").strip()
         try:
