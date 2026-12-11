@@ -78,6 +78,7 @@ class LiveSpots:
                  history: list[str] | None = None, on_command: Callable[[str], list[str]] | None = None,
                  on_block: Callable[[str, str], None] | None = None,
                  hidden_bands: list[str] | None = None,
+                 node_off: set[str] | None = None,
                  on_bands: Callable[[list[str]], None] | None = None):
         self.ctl = ctl
         self.on_command = on_command  # remembers a sent command, returns the new history
@@ -130,7 +131,8 @@ class LiveSpots:
         # --- band panel
         hidden = set(hidden_bands or [])
         self.band_boxes = {b: ft.Checkbox(label=b, value=b not in hidden, on_change=self._on_band) for b in ALL_BANDS}
-        self.ctl.bands = {b for b in ALL_BANDS if b not in hidden}
+        self.node_off: set[str] = set()  # bands the cluster node sends nothing on: not shown at all
+        self.set_node_off(node_off or set())
         panel = ft.Container(
             ft.Column(
                 [ft.Column([ft.Text("Bands", weight=ft.FontWeight.BOLD),
@@ -358,6 +360,7 @@ class LiveSpots:
 
     def _on_reset(self, e):
         self.ctl.reset_filters()
+        self._apply_bands()
         self.search.value = ""
         self.matched_btn.selected = self.lotw_btn.selected = False
         for cb in self.band_boxes.values():
@@ -365,9 +368,20 @@ class LiveSpots:
         self._save_bands()
 
     def _on_band(self, e):
-        self.ctl.bands = {b for b, cb in self.band_boxes.items() if cb.value}
-        self.ctl.dirty = True
+        self._apply_bands()
         self._save_bands()
+
+    def _apply_bands(self) -> None:
+        self.ctl.bands = {b for b, cb in self.band_boxes.items() if cb.value and b not in self.node_off}
+        self.ctl.dirty = True
+
+    def set_node_off(self, bands: set[str]) -> None:
+        """Bands the cluster node doesn't send (Settings > Cluster node): their
+        tick boxes are hidden, and so are any of their spots."""
+        self.node_off = set(bands)
+        for b, cb in self.band_boxes.items():
+            cb.visible = b not in self.node_off
+        self._apply_bands()
 
     def _save_bands(self) -> None:
         if self.on_bands is not None:

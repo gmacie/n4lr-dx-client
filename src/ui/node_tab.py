@@ -25,6 +25,7 @@ class NodeSettings:
         self.connected = connected
         self.boxes: dict[str, ft.Checkbox] = {}
         self.unknown: set[str] = set()  # rejected slots the grid doesn't show: kept as they are
+        self.refused_slots: set[str] = set()  # slots the node answered "Invalid Filter" to
         self.note = ft.Text("Press Ask to read your node's band settings.", size=12, color=HINT)
 
         def box(slot: str) -> ft.Checkbox:
@@ -39,7 +40,7 @@ class NodeSettings:
         rows = [head]
         for label, prefix, ms in dxbm.ROWS:
             cells = [ft.Container(ft.Text(label, weight=ft.FontWeight.BOLD), width=LABEL_W)]
-            if ms[0] in dxbm.WHOLE_BAND:  # one slot for the whole band (4m, MW)
+            if ms[0] in dxbm.WHOLE_BAND:  # one slot for the whole band (MW)
                 cells += [ft.Container(box(f"{prefix}-{ms[0]}"), width=COL_W, height=34, alignment=centre),
                           ft.Container(ft.Text("whole band", size=12, color=HINT), width=COL_W, alignment=centre)]
             else:
@@ -79,6 +80,11 @@ class NodeSettings:
         ], spacing=10, scroll=ft.ScrollMode.AUTO, expand=True)
 
     # ------------------------------------------------------------ node replies
+    def refused(self, slot: str) -> None:
+        """The node said "Invalid Filter = <slot>": it doesn't know that slot."""
+        self.refused_slots.add(slot)
+        self.unknown.discard(slot)
+
     def set_rejected(self, rejected: set[str]) -> None:
         """The node said which slots it rejects: tick the rest."""
         for slot, cb in self.boxes.items():
@@ -89,6 +95,8 @@ class NodeSettings:
         listed = sorted(rejected, key=lambda t: (order.get(t, len(order)), t))  # in grid order
         self.note.value = ("Your node sends every band slot." if n == 0
                            else f"Your node leaves out {n} slot{'s' if n != 1 else ''}: {', '.join(listed)}.")
+        if self.refused_slots:
+            self.note.value += f" It didn't accept: {', '.join(sorted(self.refused_slots))}."
         self.note.color = ft.Colors.SECONDARY
 
     # ------------------------------------------------------------ buttons
@@ -117,7 +125,8 @@ class NodeSettings:
     def _tell(self, e) -> None:
         if self._not_connected(e):
             return
-        rejected = {s for s, cb in self.boxes.items() if not cb.value} | self.unknown
+        rejected = ({s for s, cb in self.boxes.items() if not cb.value} | self.unknown) - self.refused_slots
+        self.refused_slots = set()
         for cmd in dxbm.tell_commands(rejected):
             self.send_command(cmd)
         self.note.value = "Sent to the node; waiting for its answer..."

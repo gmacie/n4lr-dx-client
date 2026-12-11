@@ -93,7 +93,9 @@ class Settings:
     # Live Spots band filter: the bands unticked (so a band added later starts ticked)
     hidden_bands: list[str] = field(default_factory=list)
     lotw_all_qsos: bool = False  # LoTW sync: also download all QSOs (slow)
-    spot_minutes: int = 20  # Live Spots: how long spots are kept (in memory)  # band -> colour name (app.band_colors)
+    spot_minutes: int = 20  # Live Spots: how long spots are kept (in memory)
+    # the node's band filter as it last reported it (DXBM rejects); None = not known yet
+    node_rejected: list[str] | None = None  # band -> colour name (app.band_colors)
     # optional award tabs (and their spot highlights); most users won't want them
     show_ffma: bool = False
     show_vucc: bool = False

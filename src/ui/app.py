@@ -185,6 +185,8 @@ async def main(page: ft.Page):
         conn.value = conn.tooltip = f"Cluster: {msg}"
         if ok and settings_note.value == "Saved. Reconnecting...":
             settings_note.value = "Saved. Connected."
+        if ok:  # read the node's band settings once logged in, so the band lists match it
+            asyncio.get_running_loop().call_later(3, lambda: client is not None and send_command("SH/FILTER DXBM"))
         conn.color = ft.Colors.SECONDARY if ok else ft.Colors.TERTIARY if "ing" in msg else ft.Colors.ERROR
         cluster_log.append(f"== {msg}")
         session_file.note(msg)
@@ -235,7 +237,8 @@ async def main(page: ft.Page):
                      distance_unit=rt.settings.distance_unit,
                      history=rt.settings.command_history, on_command=command_sent,
                      on_block=block_from_spot,
-                     hidden_bands=rt.settings.hidden_bands, on_bands=bands_changed)
+                     hidden_bands=rt.settings.hidden_bands, on_bands=bands_changed,
+                     node_off=dxbm.bands_off(set(rt.settings.node_rejected or [])))
 
     class LogView:
         dirty = False
@@ -851,9 +854,16 @@ async def main(page: ft.Page):
     def on_text(line: str):
         cluster_log.append(line)
         log_view.dirty = True
+        bad = dxbm.parse_invalid_line(line)
+        if bad is not None:
+            node_settings.refused(bad)
         rejected = dxbm.parse_reject_line(line)
         if rejected is not None:  # the node's band settings (Ask / Tell): tick the boxes
             node_settings.set_rejected(rejected)
+            live.set_node_off(dxbm.bands_off(rejected))  # Live Spots shows only bands the node sends
+            if sorted(rejected) != sorted(rt.settings.node_rejected or []) or rt.settings.node_rejected is None:
+                rt.settings.node_rejected = sorted(rejected)
+                rt.settings.save()
             return
         wcy = wwv.parse_wcy_line(line)  # first: a WCY row would also pass as WWV
         if wcy is not None:
