@@ -116,7 +116,7 @@ class LiveSpots:
         self.command_bar = CommandBar(send_command, history, on_command)
         self.chips = ft.Row(spacing=6, wrap=True)
         self._build_chips()
-        # your callsign (and BETA while the app is in beta), big, right of the colour key
+        # your callsign (and BETA while the app is in beta), big
         self.call_text = ft.Text("", size=26, weight=ft.FontWeight.BOLD, color=ft.Colors.PRIMARY,
                                  tooltip="Your callsign (Settings)")
         self.set_callsign(callsign)
@@ -136,9 +136,11 @@ class LiveSpots:
              ft.Button(content=ft.Text("Spot"), icon=ft.Icons.CAMPAIGN, on_click=self._send_spot,
                        tooltip="Send this spot to the cluster"),
              ft.Container(self.spot_note, width=190),  # fixed, so a long message can't push the rest off
-             self.chips,
-             ft.Container(width=24), self.call_text, beta_badge],
+             self.chips],
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        # callsign and BETA on the Filters row, right-hand end: that row has room to spare,
+        # the Spot row doesn't once the FFMA and VUCC labels are on
+        filter_row.controls += [ft.Container(expand=True), self.call_text, beta_badge]
         command_row = ft.Row(
             [_label("Command", "(server)", ft.Colors.ERROR,
                     "Sent to the cluster node. Filters set here (SET/FILTER ...) change what the server sends."),
