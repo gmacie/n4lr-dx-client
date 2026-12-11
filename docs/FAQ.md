@@ -17,6 +17,7 @@
 - [Using the app](#using-the-app)
   - [What do "(local)" and "(server)" mean?](#what-do-local-and-server-mean)
   - [How do I change which bands my cluster node sends me?](#how-do-i-change-which-bands-my-cluster-node-sends-me)
+  - [How do I send a spot?](#how-do-i-send-a-spot)
   - [How long are spots kept on Live Spots?](#how-long-are-spots-kept-on-live-spots)
   - [How do the colours on Live Spots work?](#how-do-the-colours-on-live-spots-work)
   - [What's the difference between the Alarms tab and the Alerts column?](#whats-the-difference-between-the-alarms-tab-and-the-alerts-column)
@@ -198,6 +199,18 @@ PC you type them in once.
 - **(server)**, in red: something sent to the cluster node, for example a cluster
   command typed by Send. The node's filters decide what it sends you at all.
   **Cluster Log > Show my filters** shows what the node has stored for you.
+
+### How do I send a spot?
+
+On Live Spots, fill in the **Spot** row near the top: the frequency in kHz (for
+example `14025` or `7074.5`), the DX call, and an optional comment (up to 30
+characters), then press **Spot** or Enter. The app sends
+`DX 14025.0 K1ABC your comment` to your cluster node, and everyone on the
+network sees it. If the frequency or call doesn't look right (for example
+`14.025`, which is in MHz), it tells you instead of sending.
+
+Cluster commands are typed in the **Command** box at the bottom of Live Spots
+(and of the Cluster Log).
 
 ### How long are spots kept on Live Spots?
 

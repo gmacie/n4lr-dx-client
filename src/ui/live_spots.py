@@ -14,6 +14,7 @@ import flet as ft
 
 from app import columns as columns_mod
 from app import sorting
+from app.spot_command import spot_command
 from app.controller import ALL_BANDS, Controller, SpotRow
 
 GREEN = ft.Colors.GREEN
@@ -122,12 +123,26 @@ class LiveSpots:
         beta_badge = ft.Container(ft.Text("BETA", size=18, weight=ft.FontWeight.BOLD, color="#000000"),
                                   bgcolor="#FFB300", border_radius=6, padding=ft.Padding(10, 2, 10, 2),
                                   tooltip="This is a beta version: please report anything odd", visible=beta)
+        # --- send a spot (top), cluster command (bottom of the page)
+        self.spot_freq = ft.TextField(hint_text="Freq kHz", width=120, dense=True, on_submit=self._send_spot)
+        self.spot_call = ft.TextField(hint_text="DX call", width=130, dense=True, on_submit=self._send_spot,
+                                      capitalization=ft.TextCapitalization.CHARACTERS)
+        self.spot_comment = ft.TextField(hint_text="Comment (optional)", width=260, dense=True, on_submit=self._send_spot)
+        self.spot_note = ft.Text("", size=12, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS)
+        spot_row = ft.Row(
+            [_label("Spot", "(server)", ft.Colors.ERROR,
+                    "Sends a spot to the cluster (DX <freq> <call> <comment>): everyone on the network sees it."),
+             self.spot_freq, self.spot_call, self.spot_comment,
+             ft.Button(content=ft.Text("Spot"), icon=ft.Icons.CAMPAIGN, on_click=self._send_spot,
+                       tooltip="Send this spot to the cluster"),
+             ft.Container(self.spot_note, width=190),  # fixed, so a long message can't push the rest off
+             self.chips,
+             ft.Container(width=24), self.call_text, beta_badge],
+            spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
         command_row = ft.Row(
             [_label("Command", "(server)", ft.Colors.ERROR,
                     "Sent to the cluster node. Filters set here (SET/FILTER ...) change what the server sends."),
-             *self.command_bar.controls,
-             ft.Container(width=12), self.chips,
-             ft.Container(width=24), self.call_text, beta_badge],
+             *self.command_bar.controls],
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
         # --- table
@@ -156,8 +171,9 @@ class LiveSpots:
             bgcolor=ft.Colors.with_opacity(0.06, ft.Colors.ON_SURFACE))
 
         self.control = ft.Column(
-            [filter_row, command_row, ft.Divider(height=1, color=DIVIDER),
-             ft.Row([table, panel], expand=True, vertical_alignment=ft.CrossAxisAlignment.START)],
+            [filter_row, spot_row, ft.Divider(height=1, color=DIVIDER),
+             ft.Row([table, panel], expand=True, vertical_alignment=ft.CrossAxisAlignment.START),
+             ft.Divider(height=1, color=DIVIDER), command_row],
             spacing=10, expand=True)
 
     # ------------------------------------------------------------ table
@@ -383,6 +399,19 @@ class LiveSpots:
     def _apply_bands(self) -> None:
         self.ctl.bands = {b for b, cb in self.band_boxes.items() if cb.value and b not in self.node_off}
         self.ctl.dirty = True
+
+    def _send_spot(self, e) -> None:
+        """DX <freq kHz> <call> <comment>, after a quick check of the fields."""
+        cmd, problem = spot_command(self.spot_freq.value, self.spot_call.value, self.spot_comment.value)
+        if problem:
+            self.spot_note.value, self.spot_note.color = problem, ft.Colors.ERROR
+            self.spot_note.tooltip = problem
+        else:
+            self.send_command(cmd)
+            self.spot_note.value, self.spot_note.color = f"Sent: {cmd}", ft.Colors.SECONDARY
+            self.spot_note.tooltip = cmd
+            self.spot_freq.value = self.spot_call.value = self.spot_comment.value = ""
+        e.page.update()
 
     def set_callsign(self, callsign: str) -> None:
         """Show your callsign without the SSID (N4LR-22 -> N4LR)."""
