@@ -109,17 +109,14 @@ class LiveSpots:
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
         # --- command row + trigger chips
-        self.command = ft.TextField(hint_text="Cluster Command", width=400, dense=True, on_submit=self._on_send)
-        self.history_btn = ft.PopupMenuButton(icon=ft.Icons.ARROW_DROP_DOWN, tooltip="Last 10 commands")
-        self._set_history(history or [])
+        from .command_bar import CommandBar
+        self.command_bar = CommandBar(send_command, history, on_command)
         self.chips = ft.Row(spacing=6, wrap=True)
         self._build_chips()
         command_row = ft.Row(
             [_label("Command", "(server)", ft.Colors.ERROR,
                     "Sent to the cluster node. Filters set here (SET/FILTER ...) change what the server sends."),
-             ft.Row([self.command, self.history_btn], spacing=0, tight=True),
-             ft.IconButton(icon=ft.Icons.HELP_OUTLINE, tooltip="Cluster command help", on_click=self._help),
-             ft.TextButton(content=ft.Text("Send"), on_click=self._on_send),
+             *self.command_bar.controls,
              ft.Container(width=12), self.chips],
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
@@ -246,28 +243,12 @@ class LiveSpots:
         self._rows = {}
         self.ctl.dirty = True
 
-    def _highlight_key(self) -> str:
-        """The one cell that carries an alert's colour: the Alerts column, or
-        the DX call if Alerts isn't shown."""
-        keys = [c.key for c in self.columns]
-        return "alerts" if "alerts" in keys else "dx_call"
-
-    def _block_button(self, sp) -> ft.Control:
-        items = [ft.PopupMenuItem(content=ft.Text(f"Block DX call {sp.dx_call}"),
-                                  on_click=lambda e, v=sp.dx_call: self._block("calls", v)),
-                 ft.PopupMenuItem(content=ft.Text(f"Block spotter {sp.spotter}"),
-                                  on_click=lambda e, v=sp.spotter: self._block("spotters", v))]
-        if sp.node:
-            items.append(ft.PopupMenuItem(content=ft.Text(f"Block node {sp.node}"),
-                                          on_click=lambda e, v=sp.node: self._block("nodes", v)))
-        return ft.PopupMenuButton(icon=ft.Icons.BLOCK, icon_size=16, tooltip="Block...", items=items,
-                                  icon_color=ft.Colors.OUTLINE)
-
-    def _row(self, r: SpotRow) -> ft.Control:
+    def _row(self, r: SpotRow, last_pinned: bool = False) -> ft.Control:
         s = r.spot
         tc = self.band_text.get(s.band or "")  # band colour, or the normal text colour
         bold = ft.FontWeight.BOLD if r.bold else None
-        hl_key = self._highlight_key() if r.color else None
+        # an alert's colour fills the DX call and the Alerts cell (when shown)
+        hl_keys = {"dx_call", "alerts"} if r.color else set()
 
         def t(v, weight=None, tooltip=None, color=None):
             return ft.Text(v, color=color or tc, weight=weight, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS,
@@ -278,7 +259,7 @@ class LiveSpots:
             if c.key == "block":
                 cells.append(self._cell(self._block_button(s), c.width))
                 continue
-            if c.key == hl_key:
+            if c.key in hl_keys:
                 # only this cell is filled with the alert's colour
                 on = r.text_color
                 if c.key == "dx_call":
@@ -311,7 +292,9 @@ class LiveSpots:
             ft.Row(cells, spacing=0),
             height=32, tooltip=tip,
             padding=ft.Padding(left=10, right=10, top=0, bottom=0),
-            border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
+            # a heavier line under the last pinned highlight, where the scrolling spots start
+            border=ft.Border(bottom=ft.BorderSide(3, ft.Colors.ON_SURFACE_VARIANT) if last_pinned
+                             else ft.BorderSide(1, DIVIDER)))
 
     def refresh(self) -> bool:
         """Rebuild the table if anything changed. Returns True if it did."""
@@ -320,11 +303,15 @@ class LiveSpots:
         self.ctl.dirty = False
         rows = self.sorted_rows(self.ctl.visible_rows())
         layout = (tuple(c.key for c in self.columns), self.distance_unit, tuple(sorted(self.band_text.items())))
+        pinned = {p.key for p in self.ctl.pinned}
         cache, controls = {}, []
-        for r in rows:
-            look = (layout, r.color, r.text_color, r.bold, r.lotw, r.hits, r.prefix, r.country, r.deg, r.km)
+        for i, r in enumerate(rows):
+            # the last row of the pinned block (a following row that isn't pinned)
+            last_pinned = r.key in pinned and i + 1 < len(rows) and rows[i + 1].key not in pinned
+            look = (layout, r.color, r.text_color, r.bold, r.lotw, r.hits, r.prefix, r.country, r.deg, r.km,
+                    last_pinned)
             old = self._rows.get(r.key)
-            ctrl = old[1] if old and old[0] == look else self._row(r)
+            ctrl = old[1] if old and old[0] == look else self._row(r, last_pinned)
             cache[r.key] = (look, ctrl)
             controls.append(ctrl)
         self._rows = cache
@@ -390,29 +377,6 @@ class LiveSpots:
         for cb in self.band_boxes.values():
             cb.value = on
         self._on_band(None)
-
-    def _on_send(self, e):
-        cmd = (self.command.value or "").strip()
-        if cmd:
-            self.send_command(cmd)
-            self.command.value = ""
-            if self.on_command is not None:
-                self._set_history(self.on_command(cmd))
-
-    def _set_history(self, history: list[str]) -> None:
-        items = [ft.PopupMenuItem(content=ft.Text(c, font_family="Consolas"),
-                                  on_click=lambda e, c=c: self._pick_command(c)) for c in history]
-        self.history_btn.items = items or [ft.PopupMenuItem(content=ft.Text("No commands yet"), disabled=True)]
-
-    def _help(self, e) -> None:
-        from . import command_help
-        command_help.show(e.page, lambda c: e.page.run_task(self._pick_command, c))
-
-    async def _pick_command(self, cmd: str) -> None:
-        """Put a remembered command in the box; Enter or Send sends it."""
-        self.command.value = cmd
-        self.command.update()
-        await self.command.focus()
 
     def _delete(self, key: int):
         self.ctl.delete(key)

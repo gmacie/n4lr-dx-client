@@ -116,7 +116,7 @@ class Controller:
         self.restyle()
 
     def set_triggers(self, triggers: list[Trigger]) -> None:
-        """Swap in a whole new trigger list (the Alerts tab)."""
+        """Swap in a whole new trigger list (the Alarms tab)."""
         self.engine.load(list(triggers))
         self.restyle()
 

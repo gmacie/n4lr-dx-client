@@ -1,4 +1,4 @@
-"""Blocked DX calls, spotters and cluster nodes.
+"""Blocked DX calls, spotters, cluster nodes and comment words.
 
 A blocked spot is dropped before anything else sees it: it never shows,
 never highlights, never alerts or speaks, whatever the Watch list or the
@@ -7,6 +7,9 @@ Alerts say. Entries may use the wildcards * and ?.
   DX calls:  matched on the main call, so D2UY also blocks D2UY/P and EA8/D2UY
   spotters:  matched on the spotter's call without -SSID and without the RBN "-#"
   nodes:     the cluster node the spot came through (CC Cluster spots carry it)
+  words:     words or phrases in the spot's comment, as whole words and
+             ignoring case; * stands for any letters ("idiot*" also
+             blocks "idiots"), ? for one letter
 """
 
 from __future__ import annotations
@@ -18,15 +21,37 @@ from dataclasses import dataclass, field
 from engine import Spot
 from engine.triggers import base_call
 
-KINDS = ("calls", "spotters", "nodes")
-LABELS = {"calls": "DX calls", "spotters": "Spotters", "nodes": "Nodes"}
+KINDS = ("calls", "spotters", "nodes", "words")
+LABELS = {"calls": "DX calls", "spotters": "Spotters", "nodes": "Nodes", "words": "Comment words"}
 _OK = re.compile(r"[A-Z0-9/*?#-]+")
 
 
-def normalise(entry: str) -> str | None:
-    """'  d2uy ' -> 'D2UY'; None if it isn't a call / pattern."""
+def normalise(entry: str, kind: str = "calls") -> str | None:
+    """'  d2uy ' -> 'D2UY'; None if it isn't a call / pattern. For comment
+    words: lower case, spaces tidied, at least one letter or digit."""
+    if kind == "words":
+        e = " ".join((entry or "").lower().split())
+        return e if re.search(r"[^\W_]", e) else None
     e = (entry or "").strip().upper()
     return e if e and _OK.fullmatch(e) else None
+
+
+def _word_rx(words: list[str]):
+    """Whole words or phrases, any case: '*' = any letters, '?' = one letter."""
+    pats = []
+    for w in words:
+        parts = []
+        for ch in w:
+            if ch == "*":
+                parts.append(r"\w*")
+            elif ch == "?":
+                parts.append(r"\w")
+            elif ch == " ":
+                parts.append(r"\s+")
+            else:
+                parts.append(re.escape(ch))
+        pats.append(r"(?<!\w)" + "".join(parts) + r"(?!\w)")
+    return re.compile("|".join(pats), re.IGNORECASE) if pats else None
 
 
 def _spotter_call(s: str | None) -> str:
@@ -41,6 +66,7 @@ class BlockList:
     calls: list[str] = field(default_factory=list)
     spotters: list[str] = field(default_factory=list)
     nodes: list[str] = field(default_factory=list)
+    words: list[str] = field(default_factory=list)
 
     def __post_init__(self):
         self._compile()
@@ -51,12 +77,13 @@ class BlockList:
             return re.compile("|".join(pats)) if pats else None
 
         self._calls, self._spotters, self._nodes = rx(self.calls), rx(self.spotters), rx(self.nodes)
+        self._words = _word_rx(self.words)
 
     def items(self, kind: str) -> list[str]:
         return getattr(self, kind)
 
     def add(self, kind: str, entry: str) -> bool:
-        e = normalise(entry)
+        e = normalise(entry, kind)
         lst = self.items(kind)
         if e is None or e in lst:
             return False
@@ -70,7 +97,7 @@ class BlockList:
         self._compile()
 
     def reason(self, spot: Spot) -> str | None:
-        """Why a spot is blocked ("DX call", "spotter", "node"), or None."""
+        """Why a spot is blocked ("DX call", "spotter", "node", "comment"), or None."""
         if self._calls and spot.dx_call:
             c = spot.dx_call.upper()
             if self._calls.fullmatch(c) or self._calls.fullmatch(base_call(c)):
@@ -81,6 +108,8 @@ class BlockList:
                 return "spotter"
         if self._nodes and spot.node and self._nodes.fullmatch(spot.node.upper()):
             return "node"
+        if self._words and spot.comment and self._words.search(spot.comment):
+            return "comment"
         return None
 
     def blocks(self, spot: Spot) -> bool:
@@ -92,4 +121,4 @@ class BlockList:
     @classmethod
     def from_dict(cls, d: dict | None) -> "BlockList":
         d = d or {}
-        return cls(**{k: [e for e in (normalise(x) for x in d.get(k) or []) if e] for k in KINDS})
+        return cls(**{k: [e for e in (normalise(x, k) for x in d.get(k) or []) if e] for k in KINDS})

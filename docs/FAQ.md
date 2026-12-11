@@ -18,6 +18,7 @@
   - [What do "(local)" and "(server)" mean?](#what-do-local-and-server-mean)
   - [How long are spots kept on Live Spots?](#how-long-are-spots-kept-on-live-spots)
   - [How do the colours on Live Spots work?](#how-do-the-colours-on-live-spots-work)
+  - [What's the difference between the Alarms tab and the Alerts column?](#whats-the-difference-between-the-alarms-tab-and-the-alerts-column)
   - [The cluster sysop wants to see what my app sent and received](#the-cluster-sysop-wants-to-see-what-my-app-sent-and-received)
   - [Windows says "Windows protected your PC"](#windows-says-windows-protected-your-pc)
   - [Where does the cluster server list come from?](#where-does-the-cluster-server-list-come-from)
@@ -110,7 +111,7 @@ the app remembers your choice.
 
 ### Do the FFMA and VUCC switches change the download?
 
-No. They only show or hide those tabs and their alerts. The download is the same
+No. They only show or hide those tabs and their highlights. The download is the same
 either way.
 
 ### My sync stopped with "no DXCC credits"
@@ -131,7 +132,7 @@ first start it looks for your previous copy in the folders beside it and asks:
 
 If it finds more than one earlier copy, it lists them all with when each was
 last used, and ticks the most recent; pick the one you want. Click **Copy my
-settings**. It copies your settings, alerts, watch list, block list and LoTW
+settings**. It copies your settings, alarms, watch list, block list and LoTW
 log. Your previous copy isn't changed, so you can delete its folder once you're
 happy with the new one.
 
@@ -140,8 +141,8 @@ happy with the new one.
 
 ### How do I back up my settings?
 
-**Settings > Data > Back up now** saves your settings, alerts, watch and block
-lists and LoTW log in one small zip, in `Documents\N4LR DX Client backups`.
+**Settings > Data > Back up now** saves your settings, alarms, watch list, block
+list and LoTW log in one small zip, in `Documents\N4LR DX Client backups`.
 
 **Restore...** lists your backups, newest first. Click **Choose...** on one, and
 you see what's in it, with a count for each part (for example "Block list:
@@ -160,7 +161,7 @@ In a `data` folder next to the program (`.exe`):
 | File | What it is |
 |---|---|
 | `settings.json` | Your settings, filters and band colours |
-| `alerts.json` | Your alerts (and the built-in ones: Challenge, FFMA, VUCC...) |
+| `alerts.json` | Your alarms (the Alarms tab) and the built-in ones: Challenge, FFMA, VUCC... |
 | `watch.json` | Your watch list, and which calls are spoken |
 | `blocks.json` | Your block list: calls, spotters and nodes |
 | `logbook.json` | Your LoTW log (credits and confirmations) |
@@ -169,7 +170,7 @@ In a `data` folder next to the program (`.exe`):
 | `app.log` | What the app did, and any errors |
 | `cluster.log` (and `.1`, `.2`, `.3`) | Everything sent to and received from the cluster: at most four files of about 5 MB each |
 
-Before 0.9.13, the alerts and watch list shared `triggers.json`, and the block
+Before 0.9.13, the alarms and watch list shared `triggers.json`, and the block
 list was inside `settings.json`. The first start of 0.9.13 splits them into the
 files above, after saving a backup marked "made before the 0.9.13 update".
 
@@ -208,7 +209,7 @@ for** (5 minutes to 2 hours).
   unticking a band and ticking it again brings its spots back, and searching
   for a call spotted 15 minutes ago finds it.
 - The table shows up to the newest 200 spots that pass your filters.
-- Highlighted spots (alerts, Watch, Challenge needs) are also pinned at the top
+- Highlighted spots (Watch, Challenge needs, your alarms) are also pinned at the top
   for 15 minutes after they arrive, so newer spots don't push them out of sight.
 
 With skimmer (RBN) spots on, a busy node can send a few hundred spots a minute,
@@ -219,10 +220,18 @@ so a longer time keeps a lot of spots; that's fine, the app handles it.
 - **Band colours:** each band's spots can have their own text colour, set in
   **Settings > Appearance > Band colours**. Normal is the theme's ordinary text
   colour.
-- **Alert colours:** a spot that matches an alert gets that alert's colour in
-  its **Alerts** column, with the alert's name. If the Alerts column is hidden,
-  the colour goes on the DX call instead. An alert set to bold makes the whole
-  row bold.
+- **Highlight colours:** a spot that's on your Watch list, fills a Challenge
+  slot, or matches one of your alarms gets that colour on its **DX call** and
+  in its **Alerts** column, which names what matched (for example "Watch",
+  "Challenge" or the alarm's name). The rest of the row keeps its band colour.
+  An alarm set to bold makes the whole row bold.
+
+### What's the difference between the Alarms tab and the Alerts column?
+
+The **Alarms** tab is where you make your own rules ("VP8* on 20m", "new band
+DXCC on 160m CW"...). The **Alerts** column on Live Spots names everything a
+spot matched: your Watch list, Challenge, FFMA, VUCC, and any of your alarms.
+(Before 0.9.14 the tab was also called Alerts.)
 
 ### The cluster sysop wants to see what my app sent and received
 

@@ -172,16 +172,16 @@ release, or in the project folder when run from source), one file per kind of
 thing: `settings.json`, `alerts.json`, `watch.json`, `blocks.json`,
 `logbook.json`, plus `cty.dat` and the downloaded lists. Each copy of the app has
 its own data, and deleting the app's folder removes it all. (Before 0.9.13 the
-alerts and watch list shared `triggers.json` and the block list was inside
+alarms and watch list shared `triggers.json` and the block list was inside
 `settings.json`; the first start of 0.9.13 splits them, after a backup.)
 
 A new version is usually unzipped into a new folder of its own. When it starts
 with an empty `data` folder and earlier copies of the app sit in folders beside
 it, it offers to copy one of them over (you pick which if there are several):
-settings, alerts, watch list, block list and LoTW log. The earlier copy is left
+settings, alarms, watch list, block list and LoTW log. The earlier copy is left
 as it is.
 
-**Backups:** Settings > Data > *Back up now* saves your settings, alerts, watch
+**Backups:** Settings > Data > *Back up now* saves your settings, alarms, watch
 list, block list and LoTW log in one zip in `Documents\N4LR DX Client backups`.
 *Restore...* lists those backups; pick one, then tick what to put back (all of
 it by default). What you had is backed up first, then the app closes so it

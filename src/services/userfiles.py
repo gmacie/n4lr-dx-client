@@ -1,7 +1,7 @@
 """Your own files in the data folder, one per kind of thing (0.9.13 on):
 
   settings.json   app settings: cluster, columns, colours, bands...
-  alerts.json     your alerts and the built-in ones (Challenge, FFMA, ...)
+  alerts.json     your alarms (Alarms tab) and the built-in ones (Challenge, FFMA, ...)
   watch.json      the Watch tab's calls (and which of them are spoken)
   blocks.json     the Block tab's calls, spotters and nodes
   logbook.json    your LoTW log
@@ -32,7 +32,7 @@ WATCH_IDS = ("watch", "voice")  # the triggers whose call lists live in watch.js
 # The parts a backup can restore, in the order shown, and their files.
 PARTS = {
     "settings": ("Settings", (SETTINGS,)),
-    "alerts": ("Alerts", (ALERTS,)),
+    "alerts": ("Alarms", (ALERTS,)),
     "watch": ("Watch list", (WATCH,)),
     "blocks": ("Block list", (BLOCKS,)),
     "logbook": ("LoTW log", (LOGBOOK, CREDITS)),
@@ -96,7 +96,7 @@ def load_alerts_and_watch(folder: Path) -> list[Trigger] | None:
 
 
 # ------------------------------------------------------------ block list
-EMPTY_BLOCKS = {"calls": [], "spotters": [], "nodes": []}
+EMPTY_BLOCKS = {"calls": [], "spotters": [], "nodes": [], "words": []}
 
 
 def load_blocks(folder: Path) -> dict:
@@ -209,7 +209,7 @@ def describe(part: str, files: dict[str, bytes]) -> str:
             return f"{len(calls)} calls"
         if part == "blocks":
             d = json.loads(files[BLOCKS])
-            n = sum(len(d.get(k) or []) for k in ("calls", "spotters", "nodes"))
+            n = sum(len(d.get(k) or []) for k in ("calls", "spotters", "nodes", "words"))
             return f"{n} entries"
         if part == "settings":
             d = json.loads(files[SETTINGS])

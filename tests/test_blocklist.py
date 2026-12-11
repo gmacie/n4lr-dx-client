@@ -38,7 +38,7 @@ def test_add_remove_normalise_and_round_trip():
     bl.add("spotters", "w3lpl")
     assert bl.blocks(sp("D2UY"))
     back = BlockList.from_dict(bl.to_dict())
-    assert back.to_dict() == {"calls": ["D2UY"], "spotters": ["W3LPL"], "nodes": []}
+    assert back.to_dict() == {"calls": ["D2UY"], "spotters": ["W3LPL"], "nodes": [], "words": []}
     back.remove("calls", "D2UY")
     assert not back.blocks(sp("D2UY", spotter="K3LR"))
 
@@ -59,3 +59,19 @@ def test_blocking_removes_spots_already_shown():
     ctl.on_spot(sp("K2B"))
     ctl.set_blocklist(BlockList(calls=["D2UY"], spotters=["BADSKIM"]))
     assert [r.spot.dx_call for r in ctl.visible_rows()] == ["K2B"]
+
+
+def test_comment_words():
+    from engine import Spot
+    bl = BlockList()
+    assert bl.add("words", "  Idiot* ") and bl.words == ["idiot*"]
+    assert bl.add("words", "go away")
+    assert not bl.add("words", "IDIOT*")  # already there
+    assert not bl.add("words", " -- ")  # no letters
+    sp = lambda c: Spot(dx_call="K1ABC", freq_khz=14025, spotter="W1AW", comment=c)
+    assert bl.reason(sp("you IDIOTS")) == "comment"
+    assert bl.reason(sp("please GO   away now")) == "comment"
+    assert bl.reason(sp("CQ idiotically")) == "comment"  # * = any letters
+    assert bl.reason(sp("CW 22 dB 28 WPM CQ")) is None
+    assert bl.reason(sp("goaway")) is None  # whole words only
+    assert BlockList.from_dict(bl.to_dict()).words == ["go away", "idiot*"]

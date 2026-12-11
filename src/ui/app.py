@@ -36,6 +36,7 @@ from .block_tab import BlockTab
 from .help_tab import HelpTab
 from .challenge import ChallengeView
 from .grids import ffma_view, vucc_view
+from .command_bar import CommandBar
 from .live_spots import COLUMNS, LiveSpots
 from .setup import JOB as LOTW_JOB
 from .setup import first_run_dialog, lotw_sync_dialog
@@ -43,7 +44,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.13"
+APP_VERSION = "0.9.14"
 REFRESH_S = 0.5
 
 
@@ -89,7 +90,7 @@ async def offer_previous_copy(page: ft.Page) -> None:
         modal=True,
         title=ft.Text("Settings from your previous version"),
         content=ft.Column(where + [
-            ft.Text("Copy its settings, alerts, watch list, block list and LoTW log into this copy? "
+            ft.Text("Copy its settings, alarms, watch list, block list and LoTW log into this copy? "
                     "(The earlier copy is left as it is.)"),
         ], tight=True, spacing=8, width=620),
         actions=[ft.TextButton(content=ft.Text("Start fresh"), on_click=lambda e: choose(False)),
@@ -188,9 +189,13 @@ async def main(page: ft.Page):
         log_view.dirty = True
 
     # ---------------------------------------------------------------- tabs
+    SENT = "\x00sent "  # marks a command you sent, in the Cluster Log list (shown in amber)
+
     def send_command(cmd: str) -> None:
         if client is not None:
             client.send(cmd)
+            cluster_log.append(SENT + cmd)
+            log_view.dirty = True
         else:
             set_status("not connected: set your callsign in Settings")
 
@@ -238,11 +243,23 @@ async def main(page: ft.Page):
             if not self.dirty:
                 return False
             self.dirty = False
-            self.list.controls = [ft.Text(line, font_family="Consolas", size=13, selectable=True)
-                                  for line in list(cluster_log)[-400:]]
+            self.list.controls = [self._line(line) for line in list(cluster_log)[-400:]]
             return True
 
+        @staticmethod
+        def _line(line: str) -> ft.Control:
+            if line.startswith(SENT):  # what you sent: amber, so it's easy to find
+                return ft.Text(f"> {line[len(SENT):]}", font_family="Consolas", size=13, selectable=True,
+                               color=ft.Colors.TERTIARY, weight=ft.FontWeight.BOLD)
+            return ft.Text(line, font_family="Consolas", size=13, selectable=True)
+
     log_view = LogView()
+    log_command = CommandBar(send_command, rt.settings.command_history, command_sent, width=520)
+    log_cmd_row = ft.Container(
+        ft.Row([ft.Text("Command", weight=ft.FontWeight.BOLD), ft.Text("(server)", size=12, color=ft.Colors.ERROR),
+                *log_command.controls], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        padding=ft.Padding(0, 6, 0, 0),
+        border=ft.Border(top=ft.BorderSide(1, ft.Colors.with_opacity(0.12, ft.Colors.ON_SURFACE))))
 
     def log_cmd(cmd: str):
         return lambda e: send_command(cmd)
@@ -490,7 +507,7 @@ async def main(page: ft.Page):
                 ft.TextButton(content=ft.Text("All normal"), on_click=reset_band_colors)],
                vertical_alignment=ft.CrossAxisAlignment.CENTER),
         ft.Text("Text colour for each band's spots. Two bands can share a colour. "
-                "Alerts colour only the Alerts column (or the DX call if that column is hidden).",
+                "A highlight's colour (Watch, Challenge, an alarm...) fills the DX call and the Alerts column.",
                 size=12, color=ft.Colors.ON_SURFACE_VARIANT),
         band_grid,
     ], spacing=6)
@@ -776,11 +793,11 @@ async def main(page: ft.Page):
         ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(challenge.control, padding=pad)),
         ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma.control, padding=pad)),
         ("VUCC", ft.Icons.MAP, ft.Container(vucc.control, padding=pad)),
-        ("Alerts", ft.Icons.NOTIFICATIONS_ACTIVE, ft.Container(alerts_tab.control, padding=pad)),
+        ("Alarms", ft.Icons.NOTIFICATIONS_ACTIVE, ft.Container(alerts_tab.control, padding=pad)),
         ("Watch", ft.Icons.VISIBILITY, ft.Container(watch_tab.control, padding=pad)),
         ("Block", ft.Icons.BLOCK, ft.Container(block_tab.control, padding=pad)),
         ("WWV", ft.Icons.WAVES, ft.Container(wwv_tab.control, padding=pad)),
-        ("Cluster Log", ft.Icons.TERMINAL, ft.Container(ft.Column([log_buttons, log_bar, log_view.list], spacing=6,
+        ("Cluster Log", ft.Icons.TERMINAL, ft.Container(ft.Column([log_buttons, log_bar, log_view.list, log_cmd_row], spacing=6,
                                                                   expand=True), padding=10)),
         ("Settings", ft.Icons.SETTINGS, settings_tab),
         ("Help", ft.Icons.HELP_OUTLINE, ft.Container(help_tab.control, padding=pad)),

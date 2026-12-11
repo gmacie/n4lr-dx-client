@@ -1,4 +1,4 @@
-"""Block tab: blocked DX calls, spotters and cluster nodes.
+"""Block tab: blocked DX calls, spotters, cluster nodes and comment words.
 
 A blocked spot never shows, never highlights and never alerts or speaks,
 whatever the Watch list or the Alerts say. Entries can also be added from
@@ -21,11 +21,13 @@ HINTS = {
     "calls": "D2UY, *PIRATE  (D2UY also blocks D2UY/P)",
     "spotters": "W3LPL, DL8*  (skimmers too)",
     "nodes": "XX9JUNK-1",
+    "words": "word, a phrase, idiot*",
 }
 HELP = {
     "calls": "Spots OF these stations.",
     "spotters": "Spots MADE BY these spotters or skimmers.",
     "nodes": "Spots that came through these cluster nodes.",
+    "words": "Spots with these words in the comment (any case).",
 }
 
 
@@ -34,7 +36,8 @@ class BlockTab:
                  blocked_count: Callable[[], int]):
         self.bl, self.on_changed, self.blocked_count = blocklist, on_changed, blocked_count
         self.fields = {k: ft.TextField(hint_text=HINTS[k], dense=True, expand=True,
-                                       capitalization=ft.TextCapitalization.CHARACTERS,
+                                       capitalization=(ft.TextCapitalization.NONE if k == "words"
+                                                       else ft.TextCapitalization.CHARACTERS),
                                        on_submit=lambda e, k=k: self._add(k)) for k in KINDS}
         self.lists = {k: ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True) for k in KINDS}
         self.counts = {k: ft.Text("", size=12, color=HINT) for k in KINDS}
@@ -57,7 +60,7 @@ class BlockTab:
                                ft.Text("(local)", size=12, color=ft.Colors.TERTIARY)], spacing=0,
                               tooltip="Blocking works in this app only; the cluster still sends the spots."),
                     ft.Text("Blocked spots never show, highlight, alert or speak, even for Watch-list calls "
-                            "and Alerts. Wildcards * and ? work. To block straight from a spot, turn on "
+                            "and Alarms. Wildcards * and ? work. To block straight from a spot, turn on "
                             "the Block column in Settings > Spot table.", size=12, color=HINT, expand=True),
                     self.session], spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             self.err,
@@ -72,7 +75,8 @@ class BlockTab:
             self.counts[k].value = f"{len(items)} blocked" if items else ""
             self.lists[k].controls = [
                 ft.Container(ft.Row([
-                    ft.Text(x, font_family="Consolas", weight=ft.FontWeight.BOLD, expand=True),
+                    ft.Text(x, font_family="Consolas", weight=ft.FontWeight.BOLD, expand=True,
+                            no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS, tooltip=x),
                     ft.IconButton(icon=ft.Icons.CLOSE, icon_size=16, icon_color=ft.Colors.RED_400,
                                   tooltip=f"Unblock {x}", on_click=lambda e, k=k, x=x: self._remove(k, x)),
                 ], spacing=0), padding=ft.Padding(10, 0, 4, 0), border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
@@ -98,10 +102,13 @@ class BlockTab:
     def _add(self, kind: str) -> None:
         f = self.fields[kind]
         added = False
-        for part in (f.value or "").replace(",", " ").split():
+        text = f.value or ""
+        parts = text.split(",") if kind == "words" else text.replace(",", " ").split()  # words may be phrases
+        for part in parts:
             added |= self.add(kind, part)
-        if (f.value or "").strip() and not added:
-            self.err.value = "Already blocked, or not a callsign (letters, digits, / - and * ?)"
+        if text.strip() and not added:
+            self.err.value = ("Already blocked" if kind == "words"
+                              else "Already blocked, or not a callsign (letters, digits, / - and * ?)")
         else:
             self.err.value = ""
             f.value = ""

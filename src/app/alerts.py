@@ -1,6 +1,6 @@
 """User alerts: the editor's form <-> engine Triggers.
 
-The Alerts tab edits AlertForm objects; they're stored as ordinary
+The Alarms tab (called Alerts before 0.9.14) edits AlertForm objects; they're stored as ordinary
 triggers in alerts.json, with ids starting "user-". The five built-in
 triggers (Watch, Voice, Challenge, FFMA, VUCC) are not shown there.
 
@@ -96,7 +96,7 @@ class AlertForm:
     def problems(self) -> list[str]:
         out = []
         if not self.name.strip():
-            out.append("Give the alert a name")
+            out.append("Give the alarm a name")
         if not self.has_condition():
             out.append("Choose at least one condition (otherwise every spot would match)")
         for c in self.calls + self.not_calls:

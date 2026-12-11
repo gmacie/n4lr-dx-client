@@ -1,4 +1,6 @@
-"""Alerts tab: the user's own alerts (HamAlert-style triggers).
+"""Alarms tab: the user's own alarms (HamAlert-style triggers; called
+"alerts" in the code and in alerts.json, shown as "Alarms" since 0.9.14 so
+the tab isn't confused with the Alerts column, which names every kind).
 
 Left: the alerts in priority order, each with an on/off switch, colour,
 name and a one-line summary, plus move up/down, copy and delete.
@@ -65,18 +67,18 @@ class AlertsTab:
         # ------------------------------------------------ list (left)
         self.list = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
         left = ft.Container(ft.Column([
-            ft.Row([ft.Column([ft.Text("Alerts", size=18, weight=ft.FontWeight.BOLD),
+            ft.Row([ft.Column([ft.Text("Alarms", size=18, weight=ft.FontWeight.BOLD),
                                ft.Text("(local)", size=12, color=ft.Colors.TERTIARY)], spacing=0,
-                              tooltip="Alerts work in this app only: they don't change what the cluster sends."),
+                              tooltip="Alarms work in this app only: they don't change what the cluster sends."),
                     ft.Container(expand=True),
-                    ft.Button(content=ft.Text("New alert"), icon=ft.Icons.ADD, on_click=self._new)]),
-            ft.Text("Higher in the list wins the row colour when a spot matches more than one alert. "
+                    ft.Button(content=ft.Text("New alarm"), icon=ft.Icons.ADD, on_click=self._new)]),
+            ft.Text("Higher in the list wins the row colour when a spot matches more than one alarm. "
                     "Watch / Voice always come first; Challenge, FFMA and VUCC last.", size=12, color=HINT),
             ft.Container(self.list, border=ft.Border.all(1, DIVIDER), border_radius=6, expand=True),
         ], spacing=8, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=470, bgcolor=CARD, border_radius=10, padding=16)
 
         # ------------------------------------------------ editor (right)
-        self.f_name = ft.TextField(label="Alert name", width=320, dense=True)
+        self.f_name = ft.TextField(label="Alarm name", width=320, dense=True)
         self.f_enabled = ft.Switch(label="On", value=True)
         self.f_calls = ft.TextField(label="DX calls", hint_text="VP8*, 3Y0J, *ABC  (blank = any call)",
                                     width=420, dense=True, capitalization=ft.TextCapitalization.CHARACTERS)
@@ -126,7 +128,7 @@ class AlertsTab:
         self.editor_body = ft.Column([
             ft.Container(height=4),  # room for the name field's floating label
             ft.Row([self.f_name, self.f_enabled], spacing=20, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            ft.Text("A spot alerts when it matches every part you fill in. Inside one part, any ticked "
+            ft.Text("A spot sets off the alarm when it matches every part you fill in. Inside one part, any ticked "
                     "choice matches; nothing ticked means any.", size=12, color=HINT),
             _section("DX station"),
             self.f_calls,
@@ -170,8 +172,8 @@ class AlertsTab:
                     ft.TextButton(content=ft.Text("Cancel"), on_click=self._cancel)], spacing=12),
         ], spacing=10, scroll=ft.ScrollMode.AUTO, expand=True)
         self.placeholder = ft.Column([
-            ft.Text("No alert selected", size=16, weight=ft.FontWeight.BOLD),
-            ft.Text("Click an alert on the left to change it, or New alert to make one.\n\n"
+            ft.Text("No alarm selected", size=16, weight=ft.FontWeight.BOLD),
+            ft.Text("Click an alarm on the left to change it, or New alarm to make one.\n\n"
                     "Examples: VP8* on any band; new band DXCC on 160m CW spotted from NA; "
                     "6m, DX in Africa, spotter in NA, not D2UY, not prefixes 5H CN CT3 EA8; comment contains QSX.", color=HINT)], spacing=10)
         self.right = ft.Container(self.placeholder, bgcolor=CARD, border_radius=10, padding=16, expand=True)
@@ -185,7 +187,7 @@ class AlertsTab:
 
     def rebuild(self) -> None:
         if not self.forms:
-            self.list.controls = [ft.Container(ft.Text("No alerts yet: click New alert", color=ft.Colors.OUTLINE),
+            self.list.controls = [ft.Container(ft.Text("No alarms yet: click New alarm", color=ft.Colors.OUTLINE),
                                                padding=12)]
             return
         rows = []
