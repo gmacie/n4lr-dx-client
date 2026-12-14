@@ -93,3 +93,18 @@ def search(items: list[EntityItem], query: str, limit: int = 12,
             add(5, it)
     out = sorted(ranked.values(), key=lambda ri: (ri[0], ri[1].label))
     return [it for _, it in out[:limit]]
+
+
+def find_goto(rows: list, text: str) -> int | None:
+    """Where Go to lands in the shown rows (name, prefix, have): the first
+    prefix starting with the text, else the first country starting with it,
+    else the first country containing it."""
+    t = text.strip().upper()
+    if not t:
+        return None
+    for test in (lambda r: r[1].upper().startswith(t), lambda r: r[0].upper().startswith(t),
+                 lambda r: t in r[0].upper()):
+        for i, r in enumerate(rows):
+            if test(r):
+                return i
+    return None

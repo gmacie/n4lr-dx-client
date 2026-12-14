@@ -208,3 +208,17 @@ def test_challenge_flags_60m_too(cty):
         "needs": {"any": ["new_band_dxcc"]}, "band": {"none": ["60m"]}}, actions=list(t.actions)) for t in old]
     fixed = next(t for t in apply_switches(old, True, True) if t.id == "challenge")
     assert "band" not in fixed.conditions
+
+
+def test_highlights_stay_pinned_as_long_as_spots_are_kept(cty):
+    lb = Logbook()
+    lb.add_qso(dxcc=339, band="20m", mode_group="CW", confirmed=True)
+    clock = Clock()
+    c = Controller(starter_triggers(), cty, NeedsProvider(lb), LotwUsers(), clock=clock)  # default 20 minutes
+    c.on_spot(sp("JA1ABC", 7025, "CW"))  # a Challenge slot: highlighted
+    clock.t += 18 * 60
+    c.visible_rows()
+    assert [r.spot.dx_call for r in c.pinned] == ["JA1ABC"]  # still pinned at 18 minutes (was 15)
+    c.set_keep_minutes(10)
+    c.visible_rows()
+    assert c.pinned == []  # pin time follows the keep time

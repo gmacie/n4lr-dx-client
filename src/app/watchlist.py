@@ -49,6 +49,19 @@ def normalise_call(text: str) -> str | None:
     return c
 
 
+def split_calls(text: str) -> tuple[list[str], list[str]]:
+    """Several calls in one go, separated by spaces or commas:
+    ("vp8pj, 3y0j k1abc", ...) -> (["VP8PJ", "3Y0J", "K1ABC"], the bad ones)."""
+    good, bad = [], []
+    for part in (text or "").replace(",", " ").replace(";", " ").split():
+        c = normalise_call(part)
+        if c is None:
+            bad.append(part)
+        elif c not in good:
+            good.append(c)
+    return good, bad
+
+
 def add(entries: list[dict], call: str, bands: list[str]) -> list[dict]:
     """Add or replace `call` (no bands / all bands = every band)."""
     out = [e for e in entries if e["call"] != call]

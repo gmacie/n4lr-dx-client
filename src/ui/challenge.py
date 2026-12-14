@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import flet as ft
 
+from app.entity_search import find_goto
+
 from engine import CHALLENGE_BANDS, CtyDat, Logbook
 
 BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
@@ -27,6 +29,7 @@ class ChallengeView:
         self.cty = cty
         self.bands: list[str] = list(BANDS)
         self.needed_only = False
+        self.goto = ""  # Go to: the list starts at the first prefix / country matching this
         self.sort_key = "prefix"
         self.sort_reverse = False
 
@@ -36,11 +39,19 @@ class ChallengeView:
 
         self.band_boxes = {b: ft.Checkbox(label=b.upper(), value=True, on_change=self._on_band) for b in BANDS}
         self.needed_switch = ft.Switch(label="Needed only", value=False, on_change=self._on_needed, scale=0.85)
+        self.goto_field = ft.TextField(hint_text="Go to: XT", width=150, dense=True, on_change=self._on_goto,
+                                       capitalization=ft.TextCapitalization.CHARACTERS,
+                                       tooltip="Type a prefix (XT) or a country (Burkina): the list jumps there.\n"
+                                               "Clear it to see the whole list again.")
+        self.goto_note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
         # one compact line: band buttons, needed switch, band ticks, count
         controls = ft.Container(ft.Row(
             [ft.TextButton(content=ft.Text("All"), on_click=lambda e: self._all(True)),
              ft.TextButton(content=ft.Text("None"), on_click=lambda e: self._all(False)),
-             self.needed_switch, ft.Container(width=8)]
+             self.needed_switch, self.goto_field,
+             ft.IconButton(icon=ft.Icons.CLOSE, icon_size=16, tooltip="Clear: back to the whole list",
+                           on_click=self._clear_goto),
+             self.goto_note, ft.Container(width=8)]
             + list(self.band_boxes.values()),
             spacing=0, scroll=ft.ScrollMode.AUTO, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=CARD, border_radius=8, padding=ft.Padding(6, 0, 12, 0), height=44)
@@ -165,7 +176,19 @@ class ChallengeView:
             return ft.Container(ft.Row(cells, spacing=0), height=30, padding=ft.Padding(12, 0, 12, 0),
                                 border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
 
+        hit = None
+        if self.goto:
+            hit = find_goto(rows, self.goto)
+            if hit is None:
+                self.goto_note.value, self.goto_note.color = "not found", ft.Colors.ERROR
+            else:
+                self.goto_note.value, self.goto_note.color = "", ft.Colors.ON_SURFACE_VARIANT
+                rows = rows[hit:]  # the list starts at the match (see _fresh_list)
+        else:
+            self.goto_note.value = ""
         self.list.controls = [row(*r) for r in rows]
+        if hit is not None and self.list.controls:  # mark the one you went to
+            self.list.controls[0].bgcolor = ft.Colors.with_opacity(0.14, ft.Colors.PRIMARY)
 
     # ------------------------------------------------------------ events
 
@@ -187,9 +210,23 @@ class ChallengeView:
 
     def _on_needed(self, e) -> None:
         self.needed_only = bool(e.control.value)
+        self._fresh_list()
+        self._build_table()
+
+    def _fresh_list(self) -> None:
         # Back to the top: swap in a fresh list (it starts at the top). Asking the
         # old list to scroll_to() needs a reply from the screen, and in the desktop
-        # app that reply sometimes never came (10 s timeout error).
+        # app that reply sometimes never came (10 s timeout error). So Go to
+        # starts the list at the match instead of scrolling to it.
         self.list = ft.ListView(expand=True, spacing=0, item_extent=30)
         self.table_col.controls[1] = self.list
+
+    def _on_goto(self, e) -> None:
+        self.goto = (self.goto_field.value or "").strip()
+        self._fresh_list()
         self._build_table()
+        e.page.update()
+
+    def _clear_goto(self, e) -> None:
+        self.goto_field.value = ""
+        self._on_goto(e)

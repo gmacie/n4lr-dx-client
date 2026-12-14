@@ -29,7 +29,8 @@ class WatchTab:
         # the Add row's choices, kept from their own change events
         self._add_voice = False
         self._add_bands: set[str] = set()
-        self.f_call = ft.TextField(hint_text="Call, or VP8* etc.", width=240, dense=True,
+        self.f_call = ft.TextField(hint_text="Calls: VP8PJ, 3Y0J, VP8* ...", width=300, dense=True,
+                                   tooltip="One or more calls, separated by spaces or commas",
                                    capitalization=ft.TextCapitalization.CHARACTERS, on_submit=self._add)
         self.f_voice = ft.Checkbox(label="Voice", value=False, on_change=self._voice_pick)
         self.f_all = ft.Checkbox(label="All bands", value=True, on_change=self._all_changed)
@@ -156,18 +157,23 @@ class WatchTab:
             self._add_locked()
 
     def _add_locked(self) -> None:
-        call = W.normalise_call(self.f_call.value)
-        if call is None:
-            self.err.value = "Enter a callsign (letters, digits, / and the wildcards * ?)"
+        calls, bad = W.split_calls(self.f_call.value)
+        if not calls:
+            self.err.value = ("Enter one or more callsigns (letters, digits, / and the wildcards * ?)"
+                              + (f": {' '.join(bad)} isn't one" if bad else ""))
             return
         bands = [] if self.f_all.value else [b for b in W.BANDS if b in self._add_bands or self.f_bands[b].value]
         if not self.f_all.value and not bands:
             self.err.value = "Tick All bands or at least one band"
             return
-        self.err.value = ""
-        self.f_call.value = ""
         voice = self._add_voice or bool(self.f_voice.value)
-        self._save(W.add_entry(self._entries(), call, bands, voice))
+        entries = self._entries()
+        for call in calls:  # all with the same bands and voice choice
+            entries = W.add_entry(entries, call, bands, voice)
+        self._save(entries)
+        # anything that wasn't a callsign stays in the box, to be fixed
+        self.f_call.value = " ".join(bad)
+        self.err.value = f"Not added (not a callsign): {' '.join(bad)}" if bad else ""
         self.f_voice.value = self._add_voice = False  # each new call starts without voice
 
     def _remove(self, call: str) -> None:

@@ -11,7 +11,7 @@ from typing import Callable
 
 import flet as ft
 
-from app import dxbm
+from app import bandtime, dxbm
 
 HINT = ft.Colors.ON_SURFACE_VARIANT
 CARD = ft.Colors.with_opacity(0.05, ft.Colors.ON_SURFACE)
@@ -66,18 +66,121 @@ class NodeSettings:
             ft.TextButton(content=ft.Text("None"), on_click=all_or_none(False)),
         ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
-        self.control = ft.Column([
+        bands_block = ft.Column([
             ft.Row([ft.Text("Bands", size=16, weight=ft.FontWeight.BOLD),
                     ft.Text("(server)", size=12, color=ft.Colors.ERROR)], spacing=8,
                    vertical_alignment=ft.CrossAxisAlignment.END),
             ft.Text("Ticked = your cluster node sends spots in that slot. Unticked slots aren't sent to you at "
                     "all, which also cuts the traffic. Slots are frequency ranges (Digital = the RTTY / data "
                     "part of the band), not the mode the spotter typed. The band tick boxes on Live Spots are "
-                    "separate: they only hide spots in this app.", size=12, color=HINT, width=640),
+                    "separate: they only hide spots in this app.", size=12, color=HINT, width=440),
             buttons,
-            self.note,
-            ft.Row([ft.Container(ft.Column(rows, spacing=0), bgcolor=CARD, border_radius=10, padding=14)]),
+            ft.Container(self.note, width=440),
+            ft.Container(ft.Column(rows, spacing=0), bgcolor=CARD, border_radius=10, padding=14),
+        ], spacing=10)
+        self.control = ft.Column([
+            ft.Row([bands_block, ft.Container(width=30), self._time_block()],
+                   vertical_alignment=ft.CrossAxisAlignment.START),
         ], spacing=10, scroll=ft.ScrollMode.AUTO, expand=True)
+
+    # ------------------------------------------------------------ time filter
+    def _time_block(self) -> ft.Control:
+        """Each band's spots only between two UTC times (VE7CC's Time Filter)."""
+        self.times: dict[str, tuple[ft.TextField, ft.TextField]] = {}
+        self.time_note = ft.Text("Press Ask to read your node's time filter.", size=12, color=HINT)
+
+        def field(band: str) -> ft.TextField:
+            return ft.TextField(width=90, dense=True, max_length=None, hint_text="HHMM",
+                                text_align=ft.TextAlign.CENTER, on_change=self._time_changed,
+                                tooltip=f"{band}m: UTC, HHMM. Blank Start and Stop = no time filter")
+
+        rows = [ft.Row([ft.Container(width=LABEL_W),
+                        ft.Container(ft.Text("Start", weight=ft.FontWeight.BOLD), width=100,
+                                     alignment=ft.Alignment.CENTER),
+                        ft.Container(ft.Text("Stop", weight=ft.FontWeight.BOLD), width=100,
+                                     alignment=ft.Alignment.CENTER)], spacing=0)]
+        for band in bandtime.BANDS:
+            a, b = field(band), field(band)
+            self.times[band] = (a, b)
+            rows.append(ft.Row([ft.Container(ft.Text(f"{band}m", weight=ft.FontWeight.BOLD), width=LABEL_W),
+                                ft.Container(a, width=100, alignment=ft.Alignment.CENTER),
+                                ft.Container(b, width=100, alignment=ft.Alignment.CENTER)],
+                               spacing=0, height=40, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+
+        def clear_all(e):
+            for a, b in self.times.values():
+                a.value = b.value = ""
+            self._time_changed(e)
+
+        buttons = ft.Row([
+            ft.Button(content=ft.Text("Ask"), icon=ft.Icons.DOWNLOAD, on_click=self._ask_times,
+                      tooltip="Read the time filter from the node (sends SH/FILTER BANDTIME)"),
+            ft.Button(content=ft.Text("Tell"), icon=ft.Icons.UPLOAD, on_click=self._tell_times,
+                      tooltip="Send these times to the node (SET/FILTER BANDTIME/OFF, then\n"
+                              "SET/FILTER/<band> BANDTIME/PASS start,stop for each band with times)"),
+            ft.Container(width=12),
+            ft.TextButton(content=ft.Text("Clear all"), on_click=clear_all),
+        ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+        return ft.Column([
+            ft.Row([ft.Text("Time filter", size=16, weight=ft.FontWeight.BOLD),
+                    ft.Text("(server)", size=12, color=ft.Colors.ERROR)], spacing=8,
+                   vertical_alignment=ft.CrossAxisAlignment.END),
+            ft.Text("Spots on a band are only sent between its Start and Stop times (UTC). "
+                    "2200 to 1230 runs overnight. Leave both blank and that band's spots come all day.",
+                    size=12, color=HINT, width=380),
+            buttons,
+            ft.Container(self.time_note, width=380),
+            ft.Container(ft.Column(rows, spacing=0), bgcolor=CARD, border_radius=10, padding=14),
+        ], spacing=10)
+
+    def clear_times(self) -> None:
+        """Before an answer from the node: bands it doesn't list have no filter."""
+        for a, b in self.times.values():
+            a.value = b.value = ""
+
+    def set_time(self, band: str, start: str, stop: str) -> None:
+        """One line of the node's answer ("Filter/160 set to Pass 2200 - 1230")."""
+        if band in self.times:
+            a, b = self.times[band]
+            a.value, b.value = start, stop
+        n = sum(1 for a, _b in self.times.values() if a.value)
+        self.time_note.value = f"Your node has a time filter on {n} band{'s' if n != 1 else ''}."
+        self.time_note.color = ft.Colors.SECONDARY
+
+    def _time_changed(self, e) -> None:
+        self.time_note.value = "Changed here: press Tell to send it to the node."
+        self.time_note.color = ft.Colors.TERTIARY
+        if e is not None and e.page is not None:
+            e.page.update()
+
+    def ask_times(self) -> None:
+        self.clear_times()
+        self.time_note.value = "Your node has no time filter (no band listed)."
+        self.time_note.color = HINT
+        self.send_command("SH/FILTER BANDTIME")
+
+    def _ask_times(self, e) -> None:
+        if self._not_connected(e):
+            return
+        self.ask_times()
+        e.page.update()
+
+    def _tell_times(self, e) -> None:
+        if self._not_connected(e):
+            return
+        times, problem = bandtime.check({b: (a.value, s.value) for b, (a, s) in self.times.items()})
+        if problem:
+            self.time_note.value, self.time_note.color = problem, ft.Colors.ERROR
+            e.page.update()
+            return
+        cmds = bandtime.tell_commands(times)
+        self.clear_times()  # the SH/FILTER at the end fills them back from the node's answer
+        self.time_note.value = "Sent to the node; waiting for its answer..."
+        self.time_note.color = HINT
+        for cmd in cmds:
+            self.send_command(cmd)
+        e.page.update()
 
     # ------------------------------------------------------------ node replies
     def refused(self, slot: str) -> None:

@@ -156,3 +156,9 @@ def test_old_dx_call_format_from_early_betas_does_not_match_everything():
     assert ctl.visible_rows()[0].hits == ()
     ctl.on_spot(sp("RI1FJL", 14025))
     assert ctl.visible_rows()[0].hits == ("watch", "voice")
+
+
+def test_several_calls_in_one_go():
+    good, bad = W.split_calls(" vp8pj, 3y0j  k1abc;VP8PJ  bad!call ")
+    assert good == ["VP8PJ", "3Y0J", "K1ABC"] and bad == ["bad!call"]
+    assert W.split_calls("") == ([], [])

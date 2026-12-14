@@ -2,7 +2,7 @@
 
   on_spot(spot)      enrich -> triggers -> SpotRow; returns alerts
   visible_rows()     what the table should show right now:
-                     highlighted rows pinned on top for `pinned_minutes`,
+                     highlighted rows pinned on top (as long as spots are kept),
                      then everything else, newest first, after the view
                      filters (bands, matched-only, LoTW-only)
   dirty              set when the table needs redrawing; the UI redraws
@@ -65,7 +65,7 @@ class Controller:
         cty: CtyDat | None = None,
         needs: NeedsProvider | None = None,
         lotw_users: LotwUsers | None = None,
-        pinned_minutes: float = 15,
+        pinned_minutes: float | None = None,  # None: as long as spots are kept
         clock: Callable[[], float] = time.monotonic,
         home_grid: str | None = None,
         keep_minutes: float = 20,
@@ -73,8 +73,11 @@ class Controller:
         self.cty = cty
         self.needs = needs
         self.lotw_users = lotw_users if lotw_users is not None else LotwUsers()  # an empty list is still THE list
-        self.pinned_s = pinned_minutes * 60
         self.keep_s = keep_minutes * 60
+        # highlights stay pinned on top for as long as spots are kept (0.9.16; was 15 minutes,
+        # so with 20-minute keeping, 15-20-minute-old highlights showed below the line)
+        self._pin_follows_keep = pinned_minutes is None
+        self.pinned_s = self.keep_s if pinned_minutes is None else pinned_minutes * 60
         self._clock = clock
         self._keys = itertools.count(1)
         self.rows: deque[SpotRow] = deque(maxlen=self.MAX_ROWS)
@@ -166,6 +169,8 @@ class Controller:
     def set_keep_minutes(self, minutes: float) -> None:
         """How long spots stay in the list (Settings > Spot table)."""
         self.keep_s = float(minutes) * 60
+        if self._pin_follows_keep:
+            self.pinned_s = self.keep_s
         self._drop_old()
         self.dirty = True
 

@@ -24,6 +24,7 @@ from services.sun import countdown
 
 from app import alerts, entity_search
 from app import band_colors as band_colors_mod
+from app import bandtime as bandtime_mod
 from app import dxbm
 from app import columns as columns_mod
 from app.controller import ALL_BANDS
@@ -46,7 +47,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.15"
+APP_VERSION = "0.9.16"
 IS_BETA = True  # shows BETA beside your callsign on Live Spots; False for the first full release
 REFRESH_S = 0.5
 
@@ -188,6 +189,7 @@ async def main(page: ft.Page):
             settings_note.value = "Saved. Connected."
         if ok:  # read the node's band settings once logged in, so the band lists match it
             asyncio.get_running_loop().call_later(3, lambda: client is not None and send_command("SH/FILTER DXBM"))
+            asyncio.get_running_loop().call_later(4, lambda: client is not None and node_settings.ask_times())
         conn.color = ft.Colors.SECONDARY if ok else ft.Colors.TERTIARY if "ing" in msg else ft.Colors.ERROR
         cluster_log.append(f"== {msg}")
         session_file.note(msg)
@@ -857,6 +859,10 @@ async def main(page: ft.Page):
     def on_text(line: str):
         cluster_log.append(line)
         log_view.dirty = True
+        bt = bandtime_mod.parse_line(line)
+        if bt is not None:  # the node's time filter, one band per line (Ask / Tell)
+            node_settings.set_time(*bt)
+            return
         bad = dxbm.parse_invalid_line(line)
         if bad is not None:
             node_settings.refused(bad)

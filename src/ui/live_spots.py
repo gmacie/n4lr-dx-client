@@ -272,12 +272,14 @@ class LiveSpots:
         self._rows = {}
         self.ctl.dirty = True
 
-    def _row(self, r: SpotRow, last_pinned: bool = False) -> ft.Control:
+    def _row(self, r: SpotRow, last_pinned: bool = False, repeat: bool = False) -> ft.Control:
+        """repeat: an older spot of a station pinned above (same call and band):
+        drawn like an ordinary spot, so the highlight is only shown once."""
         s = r.spot
         tc = self.band_text.get(s.band or "")  # band colour, or the normal text colour
-        bold = ft.FontWeight.BOLD if r.bold else None
+        bold = ft.FontWeight.BOLD if r.bold and not repeat else None
         # an alert's colour fills the DX call and the Alerts cell (when shown)
-        hl_keys = {"dx_call", "alerts"} if r.color else set()
+        hl_keys = {"dx_call", "alerts"} if r.color and not repeat else set()
 
         def t(v, weight=None, tooltip=None, color=None):
             return ft.Text(v, color=color or tc, weight=weight, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS,
@@ -333,14 +335,16 @@ class LiveSpots:
         rows = self.sorted_rows(self.ctl.visible_rows())
         layout = (tuple(c.key for c in self.columns), self.distance_unit, tuple(sorted(self.band_text.items())))
         pinned = {p.key for p in self.ctl.pinned}
+        pinned_stations = {(p.spot.dx_call, p.spot.band) for p in self.ctl.pinned}
         cache, controls = {}, []
         for i, r in enumerate(rows):
             # the last row of the pinned block (a following row that isn't pinned)
             last_pinned = r.key in pinned and i + 1 < len(rows) and rows[i + 1].key not in pinned
+            repeat = r.key not in pinned and (r.spot.dx_call, r.spot.band) in pinned_stations
             look = (layout, r.color, r.text_color, r.bold, r.lotw, r.hits, r.prefix, r.country, r.deg, r.km,
-                    last_pinned)
+                    last_pinned, repeat)
             old = self._rows.get(r.key)
-            ctrl = old[1] if old and old[0] == look else self._row(r, last_pinned)
+            ctrl = old[1] if old and old[0] == look else self._row(r, last_pinned, repeat)
             cache[r.key] = (look, ctrl)
             controls.append(ctrl)
         self._rows = cache

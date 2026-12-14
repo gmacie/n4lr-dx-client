@@ -224,7 +224,8 @@ for** (5 minutes to 2 hours).
   for a call spotted 15 minutes ago finds it.
 - The table shows up to the newest 200 spots that pass your filters.
 - Highlighted spots (Watch, Challenge needs, your alarms) are also pinned at the top
-  for 15 minutes after they arrive, so newer spots don't push them out of sight.
+  for as long as spots are kept (the same "Keep spots for" time), so newer
+  spots don't push them out of sight.
 
 With skimmer (RBN) spots on, a busy node can send a few hundred spots a minute,
 so a longer time keeps a lot of spots; that's fine, the app handles it.
@@ -243,6 +244,13 @@ Each slot is a part of a band (CW, Digital, Phone, FM), by frequency rather than
 by the mode the spotter typed. Unticked slots are never sent to you, which also
 cuts the traffic. The setting is kept on the node, so it applies to any program
 you use with that login.
+
+Beside it, **Time filter** limits a band to certain hours (UTC): for example
+160m only from 2200 to 1230. **Ask** reads it from the node
+(`SH/FILTER BANDTIME`); **Tell** sends it (`SET/FILTER BANDTIME/OFF`, then
+`SET/FILTER/160 BANDTIME/PASS 2200,1230` for each band with times). Leave a
+band's Start and Stop blank and its spots come all day. The app reads both
+settings from the node a few seconds after logging in.
 
 The band tick boxes on Live Spots are different: they only hide spots in this
 app and don't change what the node sends.
