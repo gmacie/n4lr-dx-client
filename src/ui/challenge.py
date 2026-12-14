@@ -32,6 +32,10 @@ class ChallengeView:
         """{entity code: the columns it's confirmed in}."""
         return self.logbook.band_matrix()
 
+    def _worked_matrix(self) -> dict[int, set[str]]:
+        """{entity code: the columns it's worked in} (the W marks)."""
+        return self.logbook.worked_band_matrix()
+
     def __init__(self, logbook: Logbook | None, cty: CtyDat | None):
         self.logbook = logbook
         self.cty = cty
@@ -85,10 +89,10 @@ class ChallengeView:
         """Recompute everything from the logbook (after a LoTW sync)."""
         self._entities = []
         if self.logbook:
-            matrix = self._matrix()
+            matrix, worked = self._matrix(), self._worked_matrix()
             for e in self.logbook.dxcc_list.current():
                 prefix = (self.cty.prefix_for(e.code) if self.cty else None) or e.prefix
-                self._entities.append((e.name, prefix, matrix.get(e.code, set())))
+                self._entities.append((e.name, prefix, matrix.get(e.code, set()), worked.get(e.code, set())))
         self._build_summary()
         self._build_table()
 
@@ -175,13 +179,20 @@ class ChallengeView:
         idx = 0 if self.sort_key == "name" else 1
         rows = sorted(rows, key=lambda r: (r[idx].upper(), r[0]), reverse=self.sort_reverse)
 
-        def row(name, prefix, have):
+        def mark(b, have, worked):
+            if b in have:
+                return ft.Icon(ft.Icons.CHECK, color=GREEN, size=16)
+            if b in worked:  # worked, not confirmed (your ADIF import, or LoTW's all-QSOs)
+                return ft.Text("W", color=ft.Colors.TERTIARY, weight=ft.FontWeight.BOLD, size=14,
+                               tooltip="Worked, not confirmed")
+            return ft.Icon(ft.Icons.CLOSE, color=ft.Colors.RED_400, size=16)  # still needed
+
+        def row(name, prefix, have, worked=frozenset()):
             cells = [ft.Container(ft.Text(name, size=13, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS,
                                           tooltip=name), width=NAME_W),
                      ft.Container(ft.Text(prefix, size=13, weight=ft.FontWeight.BOLD), width=PREFIX_W)]
-            cells += [ft.Container(ft.Icon(ft.Icons.CHECK, color=GREEN, size=16) if b in have
-                                   else ft.Icon(ft.Icons.CLOSE, color=ft.Colors.RED_400, size=16),  # still needed
-                                   width=band_w, alignment=ft.Alignment.CENTER) for b in bands]
+            cells += [ft.Container(mark(b, have, worked), width=band_w, alignment=ft.Alignment.CENTER)
+                      for b in bands]
             return ft.Container(ft.Row(cells, spacing=0), height=30, padding=ft.Padding(12, 0, 12, 0),
                                 border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
 

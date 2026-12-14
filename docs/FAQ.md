@@ -9,6 +9,7 @@
   - [How do I know the sync worked?](#how-do-i-know-the-sync-worked)
   - [Do the FFMA and VUCC switches change the download?](#do-the-ffma-and-vucc-switches-change-the-download)
   - [My sync stopped with "no DXCC credits"](#my-sync-stopped-with-no-dxcc-credits)
+  - [What does the W on the DXCC and Challenge tabs mean?](#what-does-the-w-on-the-dxcc-and-challenge-tabs-mean)
 - [Upgrading and your settings](#upgrading-and-your-settings)
   - [How do I install a new version without losing my settings?](#how-do-i-install-a-new-version-without-losing-my-settings)
   - [How do I back up my settings?](#how-do-i-back-up-my-settings)
@@ -120,6 +121,25 @@ either way.
 
 Fixed in 0.9.7. That happened to anyone with no DXCC award account on LoTW. The
 sync now carries on and uses your LoTW confirmations for the counts.
+
+### What does the W on the DXCC and Challenge tabs mean?
+
+**W** means worked but not confirmed. A ✓ is confirmed, an ✗ is not worked at all.
+
+The W marks come from your own logger. Export an ADIF file from it (N1MM, Log4OM,
+DXKeeper and so on), then go to **Settings > Data > Import ADIF...**, pick the file
+(or paste its path) and press **Import**.
+
+- Every QSO in the file counts as worked. Confirmations still come only from LoTW
+  and your DXCC record, so an import never turns an ✗ into a ✓.
+- The entity comes from the file's DXCC field. If a QSO has none, the app works it
+  out from the call using CTY.DAT.
+- Importing again adds to what's there; nothing is removed. Re-import whenever
+  you like, and the app remembers the last file you used.
+- A full LoTW re-download keeps your imported W marks.
+- You can't import while a LoTW sync is running. Wait for it to finish.
+
+Don't use the DXCC tab? Turn it off in **Settings > Award tabs**.
 
 ---
 

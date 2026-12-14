@@ -180,6 +180,11 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
         if f_full.value or current is None:
             lb = Logbook(account=settings.get_default_account())
             lb.dxcc_account_id = current.dxcc_account_id if current else None
+            if current is not None:  # keep what your ADIF import added (worked is still worked)
+                lb.worked_dxcc |= current.worked_dxcc
+                lb.worked_band |= current.worked_band
+                lb.worked_mode |= current.worked_mode
+                lb.adif_import = current.adif_import
         else:
             lb = Logbook.load(logbook_path) if logbook_path.exists() else Logbook()
             lb.account = settings.get_default_account()

@@ -21,6 +21,9 @@ class DxccView(ChallengeView):
     def _matrix(self) -> dict[int, set[str]]:
         return self.logbook.mode_matrix()
 
+    def _worked_matrix(self) -> dict[int, set[str]]:
+        return self.logbook.worked_mode_matrix()
+
     def _build_summary(self) -> None:
         if not self.logbook:
             self.summary.controls = [ft.Row([ft.Text("DXCC", size=16, weight=ft.FontWeight.BOLD),
@@ -42,15 +45,27 @@ class DxccView(ChallengeView):
                 tooltip=f"{LABELS[m]}: {n} of {total} current entities confirmed")
 
         mixed = counts["MIXED"]
+        worked_only = sum(1 for r in self._entities if "MIXED" in r[3] and "MIXED" not in r[2])
         self.summary.controls = [
             ft.Row([
                 ft.Text(spans=[ft.TextSpan("DXCC  ", style=ft.TextStyle(size=16, weight=ft.FontWeight.BOLD)),
                                ft.TextSpan(f"{mixed}/{total} ", style=ft.TextStyle(size=14, weight=ft.FontWeight.BOLD)),
                                ft.TextSpan(f"({pct(mixed, total)})", style=ft.TextStyle(size=13, color=GREEN)),
+                               *([ft.TextSpan(f"  +{worked_only} worked",
+                                              style=ft.TextStyle(size=13, color=ft.Colors.TERTIARY))]
+                                 if worked_only else []),
                                ft.TextSpan("  Mixed, current entities; from your DXCC record and LoTW", style=dim)]),
-            ], wrap=True),
+                ft.Text(self._import_text(), size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+            ], wrap=True, spacing=24),
             ft.Row([cell(m) for m in MODES], spacing=10, scroll=ft.ScrollMode.AUTO),
         ]
+
+
+    def _import_text(self) -> str:
+        imp = self.logbook.adif_import if self.logbook else None
+        if not imp:
+            return "W = worked, not confirmed: import your logger's ADIF in Settings > Data"
+        return f"W = worked, not confirmed (last ADIF import {imp.get('file') or ''}, {imp.get('when') or '?'})"
 
 
 __all__ = ["DxccView", "CARD"]

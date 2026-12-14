@@ -96,6 +96,9 @@ class Logbook:
     confirmed_mode: set[tuple[int, str]] = field(default_factory=set)
     worked_dxcc: set[int] = field(default_factory=set)
     worked_band: set[tuple[int, str]] = field(default_factory=set)
+    worked_mode: set[tuple[int, str]] = field(default_factory=set)  # (dxcc, CW / PHONE / DIGI)
+    # your logger's ADIF file, last imported: {"file", "when", "qsos"} (the "W" marks)
+    adif_import: dict | None = None
     # grids by the grid YOU were in: {my_grid4 or "": {band: {grid4}}}
     grids_confirmed_by_loc: dict[str, dict[str, set[str]]] = field(
         default_factory=lambda: defaultdict(lambda: defaultdict(set)))
@@ -226,6 +229,8 @@ class Logbook:
             self.worked_dxcc.add(dxcc)
             if band:
                 self.worked_band.add((dxcc, band))
+            if mode_group:
+                self.worked_mode.add((dxcc, mode_group))
             if dxcc_confirmed:
                 self.confirmed_dxcc.add(dxcc)
                 if band:
@@ -400,6 +405,58 @@ class Logbook:
                 out[d].add(b)
         return out
 
+    def add_worked_adif(self, text: str, cty=None, *, file: str = "", when: str = "") -> dict:
+        """Your logger's ADIF export: every QSO counts as *worked* (the W marks
+        on the DXCC and Challenge tabs). Confirmations still come from LoTW
+        and your DXCC record only. The entity is the record's DXCC field, or
+        looked up from the call in CTY.DAT. Returns {"qsos", "used", "skipped"}."""
+        _header, records = parse_adif(text)
+        used = skipped = 0
+        for r in records:
+            call = (r.get("CALL") or "").strip().upper()
+            if not call:
+                continue
+            dxcc = None
+            raw = (r.get("DXCC") or "").strip()
+            if raw.isdigit():
+                dxcc = int(raw)
+            elif cty is not None:
+                hit = cty.lookup(call)
+                dxcc = getattr(hit, "dxcc", None) if hit else None
+            if not dxcc:
+                skipped += 1
+                continue
+            band = norm_band(r.get("BAND"))
+            group = mode_group_of(r.get("MODE"), None)
+            self.worked_dxcc.add(dxcc)
+            if band:
+                self.worked_band.add((dxcc, band))
+            if group:
+                self.worked_mode.add((dxcc, group))
+            used += 1
+        self.adif_import = {"file": file, "when": when, "qsos": used}
+        self.touch()
+        return {"qsos": len(records), "used": used, "skipped": skipped}
+
+    def worked_mode_matrix(self) -> dict[int, set[str]]:
+        """Like mode_matrix, but worked (confirmed or not)."""
+        out: dict[int, set[str]] = {e.code: set() for e in self.dxcc_list.current()}
+        for d in self.worked_dxcc:
+            if d in out:
+                out[d].add("MIXED")
+        for d, m in self.worked_mode:
+            if d in out:
+                out[d].add(m)
+                out[d].add("MIXED")
+        return out
+
+    def worked_band_matrix(self) -> dict[int, set[str]]:
+        out: dict[int, set[str]] = {e.code: set() for e in self.dxcc_list.current()}
+        for d, b in self.worked_band:
+            if d in out:
+                out[d].add(b)
+        return out
+
     def mode_matrix(self) -> dict[int, set[str]]:
         """{entity code: "MIXED" (confirmed at all) and the mode groups
         confirmed ("CW", "PHONE", "DIGI")} for every *current* entity, from
@@ -427,6 +484,8 @@ class Logbook:
             "confirmed_mode": sorted(map(list, self.confirmed_mode)),
             "worked_dxcc": sorted(self.worked_dxcc),
             "worked_band": sorted(map(list, self.worked_band)),
+            "worked_mode": sorted(map(list, self.worked_mode)),
+            "adif_import": self.adif_import,
             "grids_confirmed_by_loc": _dump_nested(self.grids_confirmed_by_loc),
             "grids_worked_by_loc": _dump_nested(self.grids_worked_by_loc),
             "grids_imported": _dump_nested(self.grids_imported),
@@ -449,6 +508,8 @@ class Logbook:
         lb.confirmed_mode = {(a, b) for a, b in d.get("confirmed_mode", [])}
         lb.worked_dxcc = set(d.get("worked_dxcc", []))
         lb.worked_band = {(a, b) for a, b in d.get("worked_band", [])}
+        lb.worked_mode = {(a, b) for a, b in d.get("worked_mode", [])}
+        lb.adif_import = d.get("adif_import")
         _load_nested(lb.grids_confirmed_by_loc, d.get("grids_confirmed_by_loc", {}))
         _load_nested(lb.grids_worked_by_loc, d.get("grids_worked_by_loc", {}))
         _load_nested(lb.grids_imported, d.get("grids_imported", {}))

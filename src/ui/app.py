@@ -15,6 +15,7 @@ from services import settings as settings_mod
 from app.controller import Controller
 from app.runtime import load_runtime
 from engine import CtyDat, NeedsProvider
+from engine.logbook import Logbook
 from services import backup as backup_mod
 from services import userfiles as userfiles_mod
 from services import cluster_log as cluster_log_mod
@@ -619,6 +620,91 @@ async def main(page: ft.Page):
         lotw_status.value = lotw_text()
         ctl.restyle()
 
+    # ---- ADIF import: your logger's QSOs as "worked" (W)
+    def adif_text() -> str:
+        imp = rt.logbook.adif_import if rt.logbook else None
+        if not imp:
+            return "ADIF: not imported. W marks (worked, not confirmed) come from your logger's ADIF."
+        return f"ADIF: last import {imp.get('file') or 'a file'}, {imp.get('qsos', 0):,} QSOs, {imp.get('when') or '?'}"
+
+    adif_status = ft.Text(adif_text(), size=13)
+
+    async def import_adif(path: str | None) -> bool:
+        path = (path or "").strip().strip('"')
+        if not path:
+            return False
+        if LOTW_JOB.running:
+            adif_status.value, adif_status.color = "ADIF: wait until the LoTW sync has finished.", ft.Colors.TERTIARY
+            page.update()
+            return False
+        if rt.logbook is None:
+            rt.logbook = Logbook()
+        adif_status.value, adif_status.color = "ADIF: reading...", None
+        page.update()
+        from datetime import date as _date  # noqa: PLC0415
+
+        def work():
+            text = Path(path).read_bytes().decode("utf-8", errors="replace")
+            counts = rt.logbook.add_worked_adif(text, rt.cty, file=Path(path).name, when=_date.today().isoformat())
+            rt.logbook.save(logbook_path)
+            return counts
+
+        try:
+            counts = await asyncio.to_thread(work)
+        except Exception as err:  # wrong path, unreadable file...
+            log.warning("ADIF import failed: %s", err)
+            adif_status.value, adif_status.color = f"ADIF: couldn't read {path} ({err})", ft.Colors.ERROR
+            page.update()
+            return False
+        log.info("ADIF import %s: %s", path, counts)
+        s.adif_file = path
+        s.save()
+        apply_logbook(rt.logbook)
+        adif_status.value = adif_text() + (f" ({counts['skipped']} with no entity skipped)" if counts["skipped"] else "")
+        adif_status.color = ft.Colors.SECONDARY
+        page.update()
+        return True
+
+    def pick_adif(e) -> None:
+        """A small dialog: the file's path (last one remembered), Browse..., Import."""
+        path = ft.TextField(label="ADIF file", value=s.adif_file or "", width=520, dense=True,
+                            hint_text=r"C:\Logs\mylog.adi")
+        note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
+
+        async def browse(_):
+            note.value = "Choose the file in the window that opened..."
+            page.update()
+            try:
+                picker = ft.FilePicker()
+                page.services.append(picker)
+                files = await asyncio.wait_for(
+                    picker.pick_files(dialog_title="Your logger's ADIF file", allowed_extensions=["adi", "adif"]),
+                    timeout=600)
+            except Exception as err:  # no file window here: type the path instead
+                log.info("file picker unavailable: %s", err)
+                note.value = "The file window didn't open. Type or paste the file's full path."
+                page.update()
+                return
+            if files and files[0].path:
+                path.value = files[0].path
+            note.value = ""
+            page.update()
+
+        async def go(_):
+            page.pop_dialog()
+            await import_adif(path.value)
+
+        page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Import ADIF (worked QSOs)"),
+            content=ft.Column([
+                ft.Text("Export an ADIF file from your logger (N1MM, Log4OM, DXKeeper...). Every QSO in it counts as\n"
+                        "worked: a W on the DXCC and Challenge tabs. Confirmations still come from LoTW.\n"
+                        "Importing again adds to what's there; nothing is removed.", size=13),
+                ft.Row([path, ft.TextButton(content=ft.Text("Browse..."), icon=ft.Icons.FOLDER_OPEN, on_click=browse)]),
+                note], tight=True, spacing=12),
+            actions=[ft.TextButton(content=ft.Text("Cancel"), on_click=lambda _: page.pop_dialog()),
+                     ft.Button(content=ft.Text("Import"), icon=ft.Icons.UPLOAD_FILE, on_click=go)]))
+
     def open_lotw(e=None) -> None:
         page.show_dialog(lotw_sync_dialog(page, rt.settings, logbook_path, rt.logbook, apply_logbook))
 
@@ -636,6 +722,7 @@ async def main(page: ft.Page):
 
     def on_optional(e):
         s.show_ffma, s.show_vucc = bool(sw_ffma.value), bool(sw_vucc.value)
+        s.show_dxcc = bool(sw_dxcc.value)
         s.save()
         for t in apply_switches(list(ctl.triggers), s.show_ffma, s.show_vucc):
             ctl.set_trigger_enabled(t.id, t.enabled)
@@ -647,10 +734,12 @@ async def main(page: ft.Page):
     sw_ffma = ft.Switch(label="FFMA tab (Fred Fish Memorial Award: 488 grids on 6m)", value=s.show_ffma,
                         on_change=on_optional)
     sw_vucc = ft.Switch(label="VUCC tab (6m grids)", value=s.show_vucc, on_change=on_optional)
+    sw_dxcc = ft.Switch(label="DXCC tab (Mixed, Digital, SSB, CW)", value=s.show_dxcc, on_change=on_optional)
     optional_section = ft.Column([
-        ft.Text("Grid awards", size=16, weight=ft.FontWeight.BOLD),
-        ft.Text("Turn on to show the tab and highlight spots in needed grids.", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
-        sw_ffma, sw_vucc], spacing=6)
+        ft.Text("Award tabs", size=16, weight=ft.FontWeight.BOLD),
+        ft.Text("Turn on to show the tab. FFMA and VUCC also highlight spots in needed grids.",
+                size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+        sw_dxcc, sw_ffma, sw_vucc], spacing=6)
 
     # ---- backups: a zip of your files in Documents\N4LR DX Client backups
     backup_note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
@@ -779,6 +868,10 @@ async def main(page: ft.Page):
         ft.Row([cty_btn, cty_status], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
         ft.Row([ft.Button(content=ft.Text("Sync LoTW..."), icon=ft.Icons.SYNC, on_click=open_lotw), lotw_status],
                vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
+        ft.Row([ft.Button(content=ft.Text("Import ADIF..."), icon=ft.Icons.UPLOAD_FILE, on_click=pick_adif,
+                          tooltip="Your logger's ADIF export: every QSO counts as worked (the W marks\n"
+                                  "on the DXCC and Challenge tabs). Confirmations still come from LoTW."),
+                adif_status], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
         ft.Row([ft.Button(content=ft.Text("Back up now"), icon=ft.Icons.SAVE, on_click=do_backup),
                 ft.Button(content=ft.Text("Restore..."), icon=ft.Icons.RESTORE, on_click=open_restore),
                 ft.TextButton(content=ft.Text("Open backups folder"), icon=ft.Icons.FOLDER_OPEN, on_click=open_backups)],
@@ -840,7 +933,7 @@ async def main(page: ft.Page):
 
     def build_tabs(keep: str | None = None) -> None:
         """Show the tabs, leaving out FFMA / VUCC when they're turned off."""
-        hidden = {n for n, on in (("FFMA", s.show_ffma), ("VUCC", s.show_vucc)) if not on}
+        hidden = {n for n, on in (("DXCC", s.show_dxcc), ("FFMA", s.show_ffma), ("VUCC", s.show_vucc)) if not on}
         tab_defs[:] = [t for t in all_tabs if t[0] not in hidden]
         tab_bar.tabs = [ft.Tab(label=n, icon=i) for n, i, _ in tab_defs]
         tab_view.controls = [c for _, _, c in tab_defs]
