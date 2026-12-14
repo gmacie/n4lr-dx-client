@@ -37,6 +37,7 @@ from .alerts_tab import AlertsTab
 from .block_tab import BlockTab
 from .help_tab import HelpTab
 from .challenge import ChallengeView
+from .dxcc_tab import DxccView
 from .grids import ffma_view, vucc_view
 from .command_bar import CommandBar
 from .node_tab import NodeSettings
@@ -47,7 +48,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.16"
+APP_VERSION = "0.9.17"
 IS_BETA = True  # shows BETA beside your callsign on Live Spots; False for the first full release
 REFRESH_S = 0.5
 
@@ -558,6 +559,7 @@ async def main(page: ft.Page):
 
     # ---- data: CTY.DAT and LoTW
     challenge = ChallengeView(rt.logbook, rt.cty)
+    dxcc_view = DxccView(rt.logbook, rt.cty)
     ffma = ffma_view(rt.logbook)
     vucc = vucc_view(rt.logbook)
     cty_path = rt.folder / "cty.dat"
@@ -582,10 +584,11 @@ async def main(page: ft.Page):
 
     def apply_cty() -> None:
         rt.cty = CtyDat(cty_path)
-        ctl.cty = challenge.cty = rt.cty
+        ctl.cty = challenge.cty = dxcc_view.cty = rt.cty
         rt.problems = [p for p in rt.problems if "cty.dat" not in p.lower()]
         problems.controls = [ft.Text(p, color=ft.Colors.TERTIARY) for p in rt.problems]
         challenge.reload()
+        dxcc_view.reload()
         ctl.restyle()
 
     async def get_cty(e=None) -> None:
@@ -608,7 +611,7 @@ async def main(page: ft.Page):
         lb.account = rt.settings.get_default_account() or lb.account
         rt.logbook, rt.needs = lb, NeedsProvider(lb)
         ctl.needs = rt.needs
-        for v in (challenge, ffma, vucc):
+        for v in (challenge, dxcc_view, ffma, vucc):
             v.logbook = lb
             v.reload()
         rt.problems = [p for p in rt.problems if "logbook" not in p.lower()]
@@ -813,6 +816,7 @@ async def main(page: ft.Page):
     all_tabs = [
         ("Live Spots", ft.Icons.CELL_TOWER, ft.Container(live.control, padding=pad)),
         ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(challenge.control, padding=pad)),
+        ("DXCC", ft.Icons.PUBLIC, ft.Container(dxcc_view.control, padding=pad)),
         ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma.control, padding=pad)),
         ("VUCC", ft.Icons.MAP, ft.Container(vucc.control, padding=pad)),
         ("Alarms", ft.Icons.NOTIFICATIONS_ACTIVE, ft.Container(alerts_tab.control, padding=pad)),

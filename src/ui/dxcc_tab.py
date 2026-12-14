@@ -1,0 +1,56 @@
+"""DXCC tab: entity x mode grid (Mixed, Digital, SSB, CW), like Challenge.
+
+Uses the LoTW data the app already has: the DXCC award record (with paper
+cards) and LoTW confirmations. A later version may add "worked" (W) marks.
+"""
+
+from __future__ import annotations
+
+import flet as ft
+
+from .challenge import CARD, GREEN, ChallengeView, pct
+
+MODES = ("MIXED", "DIGI", "PHONE", "CW")
+LABELS = {"MIXED": "Mixed", "DIGI": "Digital", "PHONE": "SSB", "CW": "CW"}
+
+
+class DxccView(ChallengeView):
+    COLS = MODES
+    LABELS = LABELS
+
+    def _matrix(self) -> dict[int, set[str]]:
+        return self.logbook.mode_matrix()
+
+    def _build_summary(self) -> None:
+        if not self.logbook:
+            self.summary.controls = [ft.Row([ft.Text("DXCC", size=16, weight=ft.FontWeight.BOLD),
+                                             ft.Text("No LoTW logbook yet: use Settings > Sync LoTW.")],
+                                            spacing=20)]
+            return
+        total = len(self._entities)
+        counts = {m: sum(1 for r in self._entities if m in r[2]) for m in MODES}
+        dim = ft.TextStyle(size=12, color=ft.Colors.ON_SURFACE_VARIANT)
+
+        def cell(m):
+            n = counts[m]
+            return ft.Container(ft.Column([
+                ft.Text(spans=[ft.TextSpan(f"{LABELS[m]} ", style=ft.TextStyle(size=12, weight=ft.FontWeight.BOLD)),
+                               ft.TextSpan(f"{n}/{total} · {pct(n, total)}", style=dim)]),
+                ft.ProgressBar(value=n / total if total else 0, width=150, bar_height=5, color=GREEN,
+                               bgcolor=ft.Colors.with_opacity(0.15, ft.Colors.ON_SURFACE)),
+            ], spacing=3, tight=True), width=170,
+                tooltip=f"{LABELS[m]}: {n} of {total} current entities confirmed")
+
+        mixed = counts["MIXED"]
+        self.summary.controls = [
+            ft.Row([
+                ft.Text(spans=[ft.TextSpan("DXCC  ", style=ft.TextStyle(size=16, weight=ft.FontWeight.BOLD)),
+                               ft.TextSpan(f"{mixed}/{total} ", style=ft.TextStyle(size=14, weight=ft.FontWeight.BOLD)),
+                               ft.TextSpan(f"({pct(mixed, total)})", style=ft.TextStyle(size=13, color=GREEN)),
+                               ft.TextSpan("  Mixed, current entities; from your DXCC record and LoTW", style=dim)]),
+            ], wrap=True),
+            ft.Row([cell(m) for m in MODES], spacing=10, scroll=ft.ScrollMode.AUTO),
+        ]
+
+
+__all__ = ["DxccView", "CARD"]

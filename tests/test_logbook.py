@@ -337,3 +337,13 @@ def test_grid_details_survive_save(tmp_path):
     assert back.grid_details("6m") == {"EM12": ("W5XYZ", "2024-06-30")}
     assert back.last_sync == "2026-12-01 20:00 UTC"
 
+
+
+def test_mode_matrix_for_the_dxcc_tab():
+    lb = Logbook()
+    lb.add_qso(dxcc=339, band="20m", mode_group="CW", confirmed=True)
+    lb.add_qso(dxcc=339, band="20m", mode_group="DIGI", confirmed=True)
+    lb.add_qso(dxcc=1, band="40m", mode_group="PHONE", confirmed=False)  # worked only
+    m = lb.mode_matrix()
+    assert m[339] == {"MIXED", "CW", "DIGI"}
+    assert m[1] == set()

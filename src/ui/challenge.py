@@ -24,10 +24,18 @@ def pct(n: int, d: int) -> str:
 
 
 class ChallengeView:
+    # the columns (bands here; modes on the DXCC tab) and how they're labelled
+    COLS: tuple[str, ...] = BANDS
+    LABELS: dict[str, str] = {b: b.upper() for b in BANDS}
+
+    def _matrix(self) -> dict[int, set[str]]:
+        """{entity code: the columns it's confirmed in}."""
+        return self.logbook.band_matrix()
+
     def __init__(self, logbook: Logbook | None, cty: CtyDat | None):
         self.logbook = logbook
         self.cty = cty
-        self.bands: list[str] = list(BANDS)
+        self.bands: list[str] = list(self.COLS)
         self.needed_only = False
         self.goto = ""  # Go to: the list starts at the first prefix / country matching this
         self.sort_key = "prefix"
@@ -37,7 +45,8 @@ class ChallengeView:
         self.header = ft.Row(spacing=0)
         self.list = ft.ListView(expand=True, spacing=0, item_extent=30)
 
-        self.band_boxes = {b: ft.Checkbox(label=b.upper(), value=True, on_change=self._on_band) for b in BANDS}
+        self.band_boxes = {b: ft.Checkbox(label=self.LABELS[b], value=True, on_change=self._on_band)
+                           for b in self.COLS}
         self.needed_switch = ft.Switch(label="Needed only", value=False, on_change=self._on_needed, scale=0.85)
         self.goto_field = ft.TextField(hint_text="Go to: XT", width=150, dense=True, on_change=self._on_goto,
                                        capitalization=ft.TextCapitalization.CHARACTERS,
@@ -76,7 +85,7 @@ class ChallengeView:
         """Recompute everything from the logbook (after a LoTW sync)."""
         self._entities = []
         if self.logbook:
-            matrix = self.logbook.band_matrix()
+            matrix = self._matrix()
             for e in self.logbook.dxcc_list.current():
                 prefix = (self.cty.prefix_for(e.code) if self.cty else None) or e.prefix
                 self._entities.append((e.name, prefix, matrix.get(e.code, set())))
@@ -135,7 +144,7 @@ class ChallengeView:
 
 
     def _build_table(self) -> None:
-        bands = [b for b in BANDS if b in self.bands]
+        bands = [b for b in self.COLS if b in self.bands]
 
         def head(text, width, key=None):
             t = ft.Text(text, weight=ft.FontWeight.BOLD, color=ft.Colors.PRIMARY if key else None)
@@ -155,9 +164,9 @@ class ChallengeView:
             label = f"Unconfirmed {len(self._entities) - have}" if self.needed_only else f"Confirmed {have}"
             band_w = 150
             band_heads = [head(label, band_w)]
-            band_heads[0].tooltip = f"{b}: {have} of {len(self._entities)} entities confirmed"
+            band_heads[0].tooltip = f"{self.LABELS[b]}: {have} of {len(self._entities)} entities confirmed"
         else:
-            band_heads = [head(b.upper(), band_w) for b in bands]
+            band_heads = [head(self.LABELS[b], band_w) for b in bands]
         self.header.controls = [head("Country", NAME_W, "name"), head("Prefix", PREFIX_W, "prefix")] + band_heads
 
         rows = self._entities

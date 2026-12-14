@@ -400,6 +400,20 @@ class Logbook:
                 out[d].add(b)
         return out
 
+    def mode_matrix(self) -> dict[int, set[str]]:
+        """{entity code: "MIXED" (confirmed at all) and the mode groups
+        confirmed ("CW", "PHONE", "DIGI")} for every *current* entity, from
+        the DXCC award record and LoTW confirmations (the DXCC tab)."""
+        out: dict[int, set[str]] = {e.code: set() for e in self.dxcc_list.current()}
+        for d in self.confirmed_dxcc:
+            if d in out:
+                out[d].add("MIXED")
+        for d, m in self.confirmed_mode:
+            if d in out:
+                out[d].add(m)
+                out[d].add("MIXED")
+        return out
+
     # ------------------------------------------------------------ save / load
 
     def to_dict(self) -> dict:
