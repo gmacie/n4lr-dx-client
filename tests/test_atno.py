@@ -1,0 +1,70 @@
+from pathlib import Path
+
+import pytest
+
+from app.controller import Controller, alert_label
+from app.starter_triggers import PURPLE_400, apply_switches, starter_triggers
+from engine import CtyDat, Logbook, NeedsProvider, Spot
+from services.lotw_users import LotwUsers
+
+DATA = Path(__file__).with_name("data")
+JA, VE = 339, 1
+
+
+@pytest.fixture(scope="module")
+def cty():
+    return CtyDat(DATA / "cty_sample.dat")
+
+
+def make(cty, lb, show_dxcc=True):
+    ts = apply_switches(starter_triggers(), False, False, show_dxcc)
+    c = Controller(ts, cty, NeedsProvider(lb), LotwUsers(), clock=lambda: 1000.0)
+    return c
+
+
+def row(c, call, freq, comment):
+    c.on_spot(Spot(dx_call=call, freq_khz=freq, spotter="W3LPL-#", comment=comment))
+    r = c.visible_rows()[0]
+    names = {t.id: t.name for t in c.triggers}
+    return r, [alert_label(h, names[h], r.spot) for h in r.hits]
+
+
+def test_atno_replaces_challenge(cty):
+    r, labels = row(make(cty, Logbook()), "JA1ABC", 14025, "CW 10 dB")
+    assert labels == ["ATNO"] and r.color == PURPLE_400
+
+
+def test_atno_worked_not_confirmed_says_w(cty):
+    lb = Logbook()
+    lb.add_qso(dxcc=JA, band="40m", mode_group="CW", confirmed=False)  # e.g. from your ADIF
+    r, labels = row(make(cty, lb), "JA1ABC", 14025, "CW 10 dB")
+    assert labels == ["ATNO - W"]
+
+
+def test_atno_mode_and_its_w(cty):
+    lb = Logbook()
+    lb.add_qso(dxcc=JA, band="20m", mode_group="CW", confirmed=True)
+    c = make(cty, lb)
+    r, labels = row(c, "JA1ABC", 14074, "FT8 -10 dB")  # digital not confirmed, never worked
+    assert labels == ["ATNO MODE"] and r.color == PURPLE_400
+    lb.add_qso(dxcc=JA, band="40m", mode_group="DIGI", confirmed=False)
+    r, labels = row(c, "JA1ABD", 14074, "FT8 -10 dB")
+    assert labels == ["ATNO MODE - W"]
+
+
+def test_confirmed_mode_leaves_challenge(cty):
+    lb = Logbook()
+    lb.add_qso(dxcc=JA, band="20m", mode_group="CW", confirmed=True)
+    r, labels = row(make(cty, lb), "JA1ABC", 7025, "CW 10 dB")  # 40m slot needed, CW confirmed
+    assert labels == ["Challenge"]
+
+
+def test_dxcc_switch_off_turns_atno_off(cty):
+    r, labels = row(make(cty, Logbook(), show_dxcc=False), "JA1ABC", 14025, "CW 10 dB")
+    assert labels == ["Challenge"]
+
+
+def test_older_alerts_file_gets_atno():
+    old = [t for t in starter_triggers() if not t.id.startswith("atno")]
+    ids = [t.id for t in apply_switches(old, False, False, True)]
+    assert "atno" in ids and "atno_mode" in ids

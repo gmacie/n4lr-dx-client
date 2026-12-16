@@ -36,6 +36,8 @@ class NeedsProvider:
                 tags.add(N.NEW_BAND_DXCC)
             if mg and (dxcc, mg) not in lb.confirmed_mode:
                 tags.add(N.NEW_MODE_DXCC)
+                if (dxcc, mg) in lb.worked_mode:
+                    tags.add(N.WORKED_MODE_DXCC)
             year = spot.time.year
             if dxcc not in lb.marathon_dxcc.get(year, ()):
                 tags.add(N.NEW_MARATHON_DXCC)

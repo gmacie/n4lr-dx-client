@@ -2,7 +2,8 @@
 
 They reproduce the old app's five highlight types, in the old priority
 order (first match picks the row colour), with the old colours:
-Watch (red), Challenge (amber), FFMA (cyan), VUCC (blue). Voice has no
+Watch (red), Challenge (amber), FFMA (cyan), VUCC (blue). Since 0.9.18
+also ATNO and ATNO MODE (purple), ahead of Challenge, with the DXCC tab. Voice has no
 colour of its own: its calls are also on the Watch list (red), and the
 Voice trigger only speaks them.
 """
@@ -34,6 +35,7 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
             actions=[{"type": "voice", "text": "{call} on {band}"}],
             cooldown_min=10,
         ),
+        *atno_triggers(),
         Trigger(
             id="challenge", name="Challenge",
             # 60m isn't an ARRL Challenge band, but its slots are flagged too (0.9.14)
@@ -53,17 +55,38 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
     ]
 
 
-OPTIONAL = {"ffma": "show_ffma", "vucc": "show_vucc"}  # trigger id -> Settings switch
+def atno_triggers() -> list[Trigger]:
+    """ATNO: an entity you haven't confirmed. ATNO MODE: one you still need
+    confirmed on this mode (CW, SSB or digital). Both purple; they follow the
+    DXCC tab. The Alerts column adds " - W" when you've worked it (alert_label)."""
+    return [
+        Trigger(
+            id="atno", name="ATNO",
+            conditions={"needs": {"any": ["new_dxcc", "unconfirmed_dxcc"]}},
+            actions=[{"type": "highlight", "color": PURPLE_400}, {"type": "bold"}],
+        ),
+        Trigger(
+            id="atno_mode", name="ATNO MODE",
+            conditions={"needs": {"any": ["new_mode_dxcc"], "none": ["new_dxcc", "unconfirmed_dxcc"]}},
+            actions=[{"type": "highlight", "color": PURPLE_400}, {"type": "bold"}],
+        ),
+    ]
 
 
-def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool) -> list[Trigger]:
+OPTIONAL = {"ffma": "show_ffma", "vucc": "show_vucc", "atno": "show_dxcc", "atno_mode": "show_dxcc"}
+
+
+def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool,
+                   show_dxcc: bool = True) -> list[Trigger]:
     """The colour labels on Live Spots are labels, not switches, so every
     trigger is on, except FFMA / VUCC when those are turned off in Settings.
     Also repairs older files: a Watch / Voice trigger left with no call list
     (it used to be switched off instead) gets an empty one, which matches no
     spots rather than every spot. And the Challenge trigger no longer
     leaves out 60m (it did until 0.9.13)."""
-    want = {"ffma": show_ffma, "vucc": show_vucc}
+    want = {"ffma": show_ffma, "vucc": show_vucc, "atno": show_dxcc, "atno_mode": show_dxcc}
+    if not any(t.id == "atno" for t in triggers):  # files from before 0.9.18
+        triggers = list(triggers) + atno_triggers()
 
     def calls_list(t: Trigger) -> dict:
         """Watch / Voice conditions as a watch_list. 0.4-0.6 kept these lists as

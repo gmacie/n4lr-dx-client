@@ -14,6 +14,7 @@ NEW_DXCC = "new_dxcc"  # entity never worked at all (all-time new one)
 UNCONFIRMED_DXCC = "unconfirmed_dxcc"  # worked, but not confirmed on any band
 NEW_BAND_DXCC = "new_band_dxcc"  # entity not confirmed on this band (Challenge slot)
 NEW_MODE_DXCC = "new_mode_dxcc"  # entity not confirmed on this mode group (CW/PHONE/DIGI)
+WORKED_MODE_DXCC = "worked_mode_dxcc"  # ...but worked on this mode group (e.g. your ADIF import)
 
 # --- Grids (spot needs a grid; VE7CC-style clusters supply one) --------
 NEW_GRID = "new_grid"  # grid not confirmed on any band
@@ -30,6 +31,7 @@ ALL = frozenset(
         UNCONFIRMED_DXCC,
         NEW_BAND_DXCC,
         NEW_MODE_DXCC,
+        WORKED_MODE_DXCC,
         NEW_GRID,
         NEW_BAND_GRID,
         NEW_FFMA_GRID,

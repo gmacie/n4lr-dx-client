@@ -125,7 +125,8 @@ async def main(page: ft.Page):
     await offer_previous_copy(page)
     rt = await asyncio.to_thread(load_runtime)
     page.theme_mode = ft.ThemeMode.LIGHT if rt.settings.theme == "light" else ft.ThemeMode.DARK
-    rt.triggers = alerts.order(apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc))
+    rt.triggers = alerts.order(apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc,
+                                              rt.settings.show_dxcc))
     rt.save_triggers(rt.triggers)
     ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users, home_grid=rt.settings.home_grid(),
                      keep_minutes=rt.settings.spot_minutes or 20)
@@ -724,7 +725,7 @@ async def main(page: ft.Page):
         s.show_ffma, s.show_vucc = bool(sw_ffma.value), bool(sw_vucc.value)
         s.show_dxcc = bool(sw_dxcc.value)
         s.save()
-        for t in apply_switches(list(ctl.triggers), s.show_ffma, s.show_vucc):
+        for t in apply_switches(list(ctl.triggers), s.show_ffma, s.show_vucc, s.show_dxcc):
             ctl.set_trigger_enabled(t.id, t.enabled)
         rt.save_triggers(ctl.triggers)
         live.rebuild_chips()

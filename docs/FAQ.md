@@ -285,6 +285,12 @@ app and don't change what the node sends.
   in its **Alerts** column, which names what matched (for example "Watch",
   "Challenge" or the alarm's name). The rest of the row keeps its band colour.
   An alarm set to bold makes the whole row bold.
+- **Purple (DXCC):** **ATNO** is an entity you haven't confirmed on any band or
+  mode. **ATNO MODE** is one you still need confirmed on this mode (CW, SSB or
+  digital). Either one shows instead of "Challenge". **- W** after it (for
+  example "ATNO - W") means you've worked it but it isn't confirmed yet; that
+  comes from your [ADIF import](#what-does-the-w-on-the-dxcc-and-challenge-tabs-mean).
+  Turning the DXCC tab off in **Settings > Award tabs** turns these off too.
 
 ### What's the difference between the Alarms tab and the Alerts column?
 

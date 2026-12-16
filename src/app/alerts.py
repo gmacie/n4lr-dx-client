@@ -22,7 +22,7 @@ from engine import Trigger, TriggerError
 
 USER_PREFIX = "user-"
 TOP = ("watch", "voice")
-BOTTOM = ("challenge", "ffma", "vucc")
+BOTTOM = ("atno", "atno_mode", "challenge", "ffma", "vucc")
 
 BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "4m", "2m")
 CONTINENTS = ("NA", "SA", "EU", "AF", "AS", "OC", "AN")

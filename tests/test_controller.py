@@ -198,7 +198,7 @@ def test_challenge_flags_60m_too(cty):
     lb = Logbook()
     lb.add_qso(dxcc=339, band="20m", mode_group="CW", confirmed=True)
     c = Controller(starter_triggers(), cty, NeedsProvider(lb), LotwUsers(), clock=Clock())
-    c.on_spot(sp("JA1ABC", 5357, "FT8 -10 dB"))
+    c.on_spot(sp("JA1ABC", 5357, "CW 10 dB"))  # CW is confirmed, so no ATNO MODE
     r = c.visible_rows()[0]
     assert r.spot.band == "60m" and "challenge" in r.hits and r.color == AMBER_200
 

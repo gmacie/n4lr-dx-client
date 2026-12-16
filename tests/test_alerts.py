@@ -44,7 +44,8 @@ def test_order_puts_user_alerts_between_watch_voice_and_needs():
     u1 = A.AlertForm(name="a", bands=["6m"]).to_trigger()
     u2 = A.AlertForm(name="b", bands=["6m"]).to_trigger()
     ts = A.order([u1] + starter_triggers(watch=["K1A"]) + [u2])
-    assert [t.id for t in ts] == ["watch", "voice", u1.id, u2.id, "challenge", "ffma", "vucc"]
+    assert [t.id for t in ts] == ["watch", "voice", u1.id, u2.id,
+                                   "atno", "atno_mode", "challenge", "ffma", "vucc"]
 
 
 def test_row_colour_priority_and_alert_names():
@@ -67,7 +68,7 @@ def test_with_user_alerts_replaces_and_reorders():
     assert [t.name for t in ts if A.is_user(t)] == ["b", "a"]
     ts = A.with_user_alerts(ts, [a])  # deleted b
     assert [t.name for t in ts if A.is_user(t)] == ["a"]
-    assert len(ts) == 6
+    assert len(ts) == 8
 
 
 def test_split_words():

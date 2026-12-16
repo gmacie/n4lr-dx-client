@@ -15,7 +15,7 @@ import flet as ft
 from app import columns as columns_mod
 from app import sorting
 from app.spot_command import spot_command
-from app.controller import ALL_BANDS, Controller, SpotRow
+from app.controller import ALL_BANDS, Controller, SpotRow, alert_label
 
 GREEN = ft.Colors.GREEN
 ORANGE = ft.Colors.ORANGE
@@ -229,7 +229,7 @@ class LiveSpots:
             return f"{s.time:%H%M}Z"
         if key == "alerts":
             names = {t.id: t.name for t in self.ctl.triggers}
-            return ", ".join(names.get(h, h) for h in r.hits)
+            return ", ".join(alert_label(h, names.get(h, h), s) for h in r.hits)
         if key == "band":
             return s.band or ""
         if key == "freq":
@@ -357,6 +357,8 @@ class LiveSpots:
         """Colour key: one label per trigger that is on. Labels, not switches;
         FFMA and VUCC are turned on and off in Settings."""
         tips = {"watch": "Watch list call", "voice": "Watch list call with voice",
+                "atno": "All-time new one: an entity you've never worked",
+                "atno_mode": "Entity you still need on this mode (CW, SSB or digital)",
                 "challenge": "Needed band for DXCC Challenge", "ffma": "Needed FFMA grid",
                 "vucc": "Needed 6m grid (VUCC)"}
         self.chips.controls = []

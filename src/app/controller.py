@@ -54,6 +54,27 @@ class SpotRow:
         return self.color is not None
 
 
+
+# One DXCC label per spot: an all-time new one (ATNO) says ATNO, not also
+# ATNO MODE and Challenge; a needed mode says ATNO MODE, not also Challenge.
+SUPERSEDES = {"atno": ("atno_mode", "challenge"), "atno_mode": ("challenge",)}
+
+
+def alert_label(trigger_id: str, name: str, spot: Spot) -> str:
+    """The Alerts column name: ATNO / ATNO MODE get " - W" when you've worked
+    it but not confirmed it (from your ADIF import or LoTW's QSO list)."""
+    if trigger_id == "atno" and "unconfirmed_dxcc" in spot.needs:
+        return f"{name} - W"
+    if trigger_id == "atno_mode" and "worked_mode_dxcc" in spot.needs:
+        return f"{name} - W"
+    return name
+
+
+def supersede(hits: list[Trigger]) -> list[Trigger]:
+    ids = {t.id for t in hits}
+    gone = {g for i in ids for g in SUPERSEDES.get(i, ())}
+    return [t for t in hits if t.id not in gone] if gone else hits
+
 class Controller:
     # Spots are kept for keep_minutes (Settings > Spot table), in memory only.
     # MAX_ROWS is just a safety cap for a very busy feed.
@@ -182,6 +203,7 @@ class Controller:
 
     def _make_row(self, spot: Spot, hits: list[Trigger], key: int | None = None,
                   arrived: float | None = None) -> SpotRow:
+        hits = supersede(hits)
         color = next((c for t in hits if (c := self.trigger_color(t))), None)
         acts = [a.get("type") for t in hits for a in t.actions if isinstance(a, dict)]
         hit = self.cty.lookup(spot.dx_call) if self.cty else None
