@@ -124,19 +124,33 @@ sync now carries on and uses your LoTW confirmations for the counts.
 
 ### What does the W on the DXCC and Challenge tabs mean?
 
-**W** means worked but not confirmed. A ✓ is confirmed, an ✗ is not worked at all.
+| Mark | Means |
+|---|---|
+| ✓ | Confirmed by LoTW or your DXCC record |
+| ✓* | Confirmed by a paper card, from your ADIF import (not LoTW) |
+| W | Worked, not confirmed (from your ADIF import) |
+| ✗ | Needed |
+
+The key is also at the top of the DXCC and Challenge tabs.
 
 The W marks come from your own logger. Export an ADIF file from it (N1MM, Log4OM,
 DXKeeper and so on), then go to **Settings > Data > Import ADIF...**, pick the file
 (or paste its path) and press **Import**.
 
-- Every QSO in the file counts as worked. Confirmations still come only from LoTW
-  and your DXCC record, so an import never turns an ✗ into a ✓.
+- Every QSO in the file counts as worked.
+- A QSO whose **QSL_RCVD** field is **Y** (or V) has a paper card, so it counts
+  as confirmed: the tabs show ✓* and its spots aren't flagged as needed. If LoTW
+  confirms the same entity, band or mode too, it's a plain ✓.
 - The entity comes from the file's DXCC field. If a QSO has none, the app works it
   out from the call using CTY.DAT.
 - Importing again adds to what's there; nothing is removed. Re-import whenever
   you like, and the app remembers the last file you used.
 - A full LoTW re-download keeps your imported W marks.
+- QSOs that can't be used are skipped, and each one is listed with its reason
+  in the **Cluster Log** and in `app.log`, for example
+  `QSO 212: K1ABC/MM 20260101 20m SSB: DXCC 0: not a DXCC entity`. Common
+  reasons are a missing call, DXCC 0 (maritime mobile), or no DXCC field and a
+  call CTY.DAT doesn't recognise. The Cluster Log shows the first 300.
 - You can't import while a LoTW sync is running. Wait for it to finish.
 
 Don't use the DXCC tab? Turn it off in **Settings > Award tabs**.
@@ -286,7 +300,7 @@ app and don't change what the node sends.
   "Challenge" or the alarm's name). The rest of the row keeps its band colour.
   An alarm set to bold makes the whole row bold.
 - **Purple (DXCC):** **ATNO** is an entity you haven't confirmed on any band or
-  mode. **ATNO MODE** is one you still need confirmed on this mode (CW, SSB or
+  mode (by LoTW or a paper card). **ATNO MODE** is one you still need confirmed on this mode (CW, SSB or
   digital). Either one shows instead of "Challenge". **- W** after it (for
   example "ATNO - W") means you've worked it but it isn't confirmed yet; that
   comes from your [ADIF import](#what-does-the-w-on-the-dxcc-and-challenge-tabs-mean).

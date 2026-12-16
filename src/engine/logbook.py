@@ -97,6 +97,11 @@ class Logbook:
     worked_dxcc: set[int] = field(default_factory=set)
     worked_band: set[tuple[int, str]] = field(default_factory=set)
     worked_mode: set[tuple[int, str]] = field(default_factory=set)  # (dxcc, CW / PHONE / DIGI)
+    # paper cards from your logger's ADIF (QSL_RCVD Y or V), kept apart from the
+    # LoTW ones so the tabs can mark them (✓*); they count as confirmed everywhere
+    paper_dxcc: set[int] = field(default_factory=set)
+    paper_band: set[tuple[int, str]] = field(default_factory=set)
+    paper_mode: set[tuple[int, str]] = field(default_factory=set)
     # your logger's ADIF file, last imported: {"file", "when", "qsos"} (the "W" marks)
     adif_import: dict | None = None
     # grids by the grid YOU were in: {my_grid4 or "": {band: {grid4}}}
@@ -374,14 +379,15 @@ class Logbook:
         return {c for c in codes if self.dxcc_list.is_current(c)}
 
     def stats(self) -> dict:
-        conf = self._current(self.confirmed_dxcc)
-        slots = {(d, b) for d, b in self.confirmed_band if b in CHALLENGE_BANDS and self.dxcc_list.is_current(d)}
+        conf = self._current(self.confirmed_dxcc | self.paper_dxcc)
+        all_band, all_mode = self.confirmed_band | self.paper_band, self.confirmed_mode | self.paper_mode
+        slots = {(d, b) for d, b in all_band if b in CHALLENGE_BANDS and self.dxcc_list.is_current(d)}
         by_band = {b: len({d for d, bb in slots if bb == b}) for b in CHALLENGE_BANDS}
         by_mode = {
-            m: len({d for d, mm in self.confirmed_mode if mm == m and self.dxcc_list.is_current(d)})
+            m: len({d for d, mm in all_mode if mm == m and self.dxcc_list.is_current(d)})
             for m in ("CW", "PHONE", "DIGI")
         }
-        slots_60 = {d for d, b in self.confirmed_band if b == "60m" and self.dxcc_list.is_current(d)}
+        slots_60 = {d for d, b in all_band if b == "60m" and self.dxcc_list.is_current(d)}
         return {
             "dxcc_confirmed": len(conf),
             "dxcc_by_mode": by_mode,
@@ -400,31 +406,50 @@ class Logbook:
         """{entity code: bands confirmed} for every *current* entity
         (entities with nothing confirmed get an empty set)."""
         out: dict[int, set[str]] = {e.code: set() for e in self.dxcc_list.current()}
-        for d, b in self.confirmed_band:
+        for d, b in self.confirmed_band | self.paper_band:
             if d in out:
                 out[d].add(b)
         return out
 
+    def paper_band_matrix(self) -> dict[int, set[str]]:
+        """{entity: bands confirmed only by a paper card, not LoTW} (✓*)."""
+        out: dict[int, set[str]] = {}
+        for d, b in self.paper_band - self.confirmed_band:
+            out.setdefault(d, set()).add(b)
+        return out
+
+    def paper_mode_matrix(self) -> dict[int, set[str]]:
+        """Like paper_band_matrix, for the DXCC tab's columns."""
+        out: dict[int, set[str]] = {}
+        for d in self.paper_dxcc - self.confirmed_dxcc:
+            out.setdefault(d, set()).add("MIXED")
+        for d, m in self.paper_mode - self.confirmed_mode:
+            out.setdefault(d, set()).add(m)
+        return out
+
+    def is_confirmed(self, dxcc: int) -> bool:
+        return dxcc in self.confirmed_dxcc or dxcc in self.paper_dxcc
+
     def add_worked_adif(self, text: str, cty=None, *, file: str = "", when: str = "") -> dict:
         """Your logger's ADIF export: every QSO counts as *worked* (the W marks
-        on the DXCC and Challenge tabs). Confirmations still come from LoTW
-        and your DXCC record only. The entity is the record's DXCC field, or
-        looked up from the call in CTY.DAT. Returns {"qsos", "used", "skipped"}."""
+        on the DXCC and Challenge tabs), and one with a paper card received
+        (QSL_RCVD Y or V) as *confirmed* (✓* on those tabs). LoTW
+        confirmations still come from the LoTW sync. The entity is the
+        record's DXCC field, or looked up from the call in CTY.DAT.
+
+        Returns {"qsos", "used", "paper", "skipped", "skips"}; "skips" lists every QSO
+        left out, as {"n" (its place in the file), "call", "date", "band",
+        "mode", "reason"}."""
         _header, records = parse_adif(text)
-        used = skipped = 0
-        for r in records:
+        used = paper = 0
+        skips: list[dict] = []
+        for n, r in enumerate(records, 1):
             call = (r.get("CALL") or "").strip().upper()
-            if not call:
-                continue
-            dxcc = None
-            raw = (r.get("DXCC") or "").strip()
-            if raw.isdigit():
-                dxcc = int(raw)
-            elif cty is not None:
-                hit = cty.lookup(call)
-                dxcc = getattr(hit, "dxcc", None) if hit else None
-            if not dxcc:
-                skipped += 1
+            dxcc, reason = self._adif_entity(r, call, cty)
+            if dxcc is None:
+                skips.append({"n": n, "call": call, "date": (r.get("QSO_DATE") or "").strip(),
+                              "band": (r.get("BAND") or "").strip(), "mode": (r.get("MODE") or "").strip(),
+                              "reason": reason})
                 continue
             band = norm_band(r.get("BAND"))
             group = mode_group_of(r.get("MODE"), None)
@@ -433,10 +458,48 @@ class Logbook:
                 self.worked_band.add((dxcc, band))
             if group:
                 self.worked_mode.add((dxcc, group))
+            if (r.get("QSL_RCVD") or "").strip().upper() in ("Y", "V"):  # paper card received
+                self.paper_dxcc.add(dxcc)
+                if band:
+                    self.paper_band.add((dxcc, band))
+                if group:
+                    self.paper_mode.add((dxcc, group))
+                paper += 1
             used += 1
-        self.adif_import = {"file": file, "when": when, "qsos": used}
+        self.adif_import = {"file": file, "when": when, "qsos": used, "paper": paper}
         self.touch()
-        return {"qsos": len(records), "used": used, "skipped": skipped}
+        return {"qsos": len(records), "used": used, "paper": paper, "skipped": len(skips), "skips": skips}
+
+    def _adif_entity(self, r: dict, call: str, cty) -> tuple[int | None, str]:
+        """(entity, "") or (None, why it was skipped)."""
+        if not call:
+            return None, "no CALL field"
+        raw = (r.get("DXCC") or "").strip()
+        if raw:
+            if not raw.isdigit():
+                looked = self._cty_entity(call, cty)
+                if looked:
+                    return looked, ""
+                return None, f"DXCC field \"{raw}\" isn't a number, and CTY.DAT has no entity for the call"
+            code = int(raw)
+            if code == 0:
+                return None, "DXCC 0: not a DXCC entity (maritime or aeronautical mobile, or none)"
+            if self.dxcc_list.get(code) is None:
+                return None, f"DXCC {code} isn't a known entity number"
+            return code, ""
+        if cty is None:
+            return None, "no DXCC field, and CTY.DAT isn't loaded"
+        looked = self._cty_entity(call, cty)
+        if looked:
+            return looked, ""
+        return None, "no DXCC field, and CTY.DAT has no entity for the call"
+
+    @staticmethod
+    def _cty_entity(call: str, cty) -> int | None:
+        if cty is None:
+            return None
+        hit = cty.lookup(call)
+        return getattr(hit, "dxcc", None) if hit else None
 
     def worked_mode_matrix(self) -> dict[int, set[str]]:
         """Like mode_matrix, but worked (confirmed or not)."""
@@ -462,10 +525,10 @@ class Logbook:
         confirmed ("CW", "PHONE", "DIGI")} for every *current* entity, from
         the DXCC award record and LoTW confirmations (the DXCC tab)."""
         out: dict[int, set[str]] = {e.code: set() for e in self.dxcc_list.current()}
-        for d in self.confirmed_dxcc:
+        for d in self.confirmed_dxcc | self.paper_dxcc:
             if d in out:
                 out[d].add("MIXED")
-        for d, m in self.confirmed_mode:
+        for d, m in self.confirmed_mode | self.paper_mode:
             if d in out:
                 out[d].add(m)
                 out[d].add("MIXED")
@@ -485,6 +548,9 @@ class Logbook:
             "worked_dxcc": sorted(self.worked_dxcc),
             "worked_band": sorted(map(list, self.worked_band)),
             "worked_mode": sorted(map(list, self.worked_mode)),
+            "paper_dxcc": sorted(self.paper_dxcc),
+            "paper_band": sorted(map(list, self.paper_band)),
+            "paper_mode": sorted(map(list, self.paper_mode)),
             "adif_import": self.adif_import,
             "grids_confirmed_by_loc": _dump_nested(self.grids_confirmed_by_loc),
             "grids_worked_by_loc": _dump_nested(self.grids_worked_by_loc),
@@ -509,6 +575,9 @@ class Logbook:
         lb.worked_dxcc = set(d.get("worked_dxcc", []))
         lb.worked_band = {(a, b) for a, b in d.get("worked_band", [])}
         lb.worked_mode = {(a, b) for a, b in d.get("worked_mode", [])}
+        lb.paper_dxcc = set(d.get("paper_dxcc", []))
+        lb.paper_band = {(a, b) for a, b in d.get("paper_band", [])}
+        lb.paper_mode = {(a, b) for a, b in d.get("paper_mode", [])}
         lb.adif_import = d.get("adif_import")
         _load_nested(lb.grids_confirmed_by_loc, d.get("grids_confirmed_by_loc", {}))
         _load_nested(lb.grids_worked_by_loc, d.get("grids_worked_by_loc", {}))
@@ -555,3 +624,10 @@ def _ffma() -> frozenset[str]:
     from .status import ffma_grids  # local import: status imports logbook
 
     return ffma_grids()
+
+
+def skip_line(skip: dict) -> str:
+    """One skipped ADIF QSO, for the Cluster Log and app.log."""
+    what = " ".join(x for x in (skip.get("call") or "(no call)", skip.get("date"),
+                                skip.get("band"), skip.get("mode")) if x)
+    return f"QSO {skip.get('n')}: {what}: {skip.get('reason')}"

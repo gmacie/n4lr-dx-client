@@ -184,6 +184,9 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
                 lb.worked_dxcc |= current.worked_dxcc
                 lb.worked_band |= current.worked_band
                 lb.worked_mode |= current.worked_mode
+                lb.paper_dxcc |= current.paper_dxcc
+                lb.paper_band |= current.paper_band
+                lb.paper_mode |= current.paper_mode
                 lb.adif_import = current.adif_import
         else:
             lb = Logbook.load(logbook_path) if logbook_path.exists() else Logbook()

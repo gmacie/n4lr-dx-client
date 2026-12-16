@@ -138,9 +138,10 @@ class LiveSpots:
              ft.Container(self.spot_note, width=190),  # fixed, so a long message can't push the rest off
              self.chips],
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
-        # callsign and BETA on the Filters row, right-hand end: that row has room to spare,
-        # the Spot row doesn't once the FFMA and VUCC labels are on
-        filter_row.controls += [ft.Container(expand=True), self.call_text, beta_badge]
+        # callsign and BETA: the app puts these at the right end of the tab bar,
+        # so they show on every tab
+        self.call_badge = ft.Row([self.call_text, beta_badge], spacing=10,
+                                 vertical_alignment=ft.CrossAxisAlignment.CENTER)
         command_row = ft.Row(
             [_label("Command", "(server)", ft.Colors.ERROR,
                     "Sent to the cluster node. Filters set here (SET/FILTER ...) change what the server sends."),

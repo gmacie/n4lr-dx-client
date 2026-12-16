@@ -15,7 +15,7 @@ from services import settings as settings_mod
 from app.controller import Controller
 from app.runtime import load_runtime
 from engine import CtyDat, NeedsProvider
-from engine.logbook import Logbook
+from engine.logbook import Logbook, skip_line
 from services import backup as backup_mod
 from services import userfiles as userfiles_mod
 from services import cluster_log as cluster_log_mod
@@ -626,7 +626,9 @@ async def main(page: ft.Page):
         imp = rt.logbook.adif_import if rt.logbook else None
         if not imp:
             return "ADIF: not imported. W marks (worked, not confirmed) come from your logger's ADIF."
-        return f"ADIF: last import {imp.get('file') or 'a file'}, {imp.get('qsos', 0):,} QSOs, {imp.get('when') or '?'}"
+        paper = f", {imp['paper']:,} paper cards" if imp.get("paper") else ""
+        return (f"ADIF: last import {imp.get('file') or 'a file'}, {imp.get('qsos', 0):,} QSOs{paper}, "
+                f"{imp.get('when') or '?'}")
 
     adif_status = ft.Text(adif_text(), size=13)
 
@@ -657,11 +659,24 @@ async def main(page: ft.Page):
             adif_status.value, adif_status.color = f"ADIF: couldn't read {path} ({err})", ft.Colors.ERROR
             page.update()
             return False
-        log.info("ADIF import %s: %s", path, counts)
+        log.info("ADIF import %s: %d QSOs, %d used, %d paper cards, %d skipped",
+                 path, counts["qsos"], counts["used"], counts["paper"], counts["skipped"])
+        # every skipped QSO and why: in app.log, and (up to 300) in the Cluster Log
+        cluster_log.append(f"== ADIF import {Path(path).name}: {counts['qsos']:,} QSOs, "
+                           f"{counts['used']:,} used ({counts['paper']:,} with a paper card), {counts['skipped']:,} skipped")
+        for i, skip in enumerate(counts["skips"]):
+            line = skip_line(skip)
+            log.warning("ADIF skipped %s", line)
+            if i < 300:
+                cluster_log.append(f"== ADIF skipped {line}")
+        if counts["skipped"] > 300:
+            cluster_log.append(f"== ADIF: {counts['skipped'] - 300:,} more skipped: see app.log")
+        log_view.dirty = True
         s.adif_file = path
         s.save()
         apply_logbook(rt.logbook)
-        adif_status.value = adif_text() + (f" ({counts['skipped']} with no entity skipped)" if counts["skipped"] else "")
+        adif_status.value = adif_text() + (f" ({counts['skipped']:,} skipped: see the Cluster Log)"
+                                           if counts["skipped"] else "")
         adif_status.color = ft.Colors.SECONDARY
         page.update()
         return True
@@ -699,7 +714,8 @@ async def main(page: ft.Page):
             title=ft.Text("Import ADIF (worked QSOs)"),
             content=ft.Column([
                 ft.Text("Export an ADIF file from your logger (N1MM, Log4OM, DXKeeper...). Every QSO in it counts as\n"
-                        "worked: a W on the DXCC and Challenge tabs. Confirmations still come from LoTW.\n"
+                        "worked: a W on the DXCC and Challenge tabs. A QSO with a paper card received (QSL_RCVD Y)\n"
+                        "counts as confirmed (a tick with a star). LoTW confirmations still come from the LoTW sync.\n"
                         "Importing again adds to what's there; nothing is removed.", size=13),
                 ft.Row([path, ft.TextButton(content=ft.Text("Browse..."), icon=ft.Icons.FOLDER_OPEN, on_click=browse)]),
                 note], tight=True, spacing=12),
@@ -870,8 +886,8 @@ async def main(page: ft.Page):
         ft.Row([ft.Button(content=ft.Text("Sync LoTW..."), icon=ft.Icons.SYNC, on_click=open_lotw), lotw_status],
                vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
         ft.Row([ft.Button(content=ft.Text("Import ADIF..."), icon=ft.Icons.UPLOAD_FILE, on_click=pick_adif,
-                          tooltip="Your logger's ADIF export: every QSO counts as worked (the W marks\n"
-                                  "on the DXCC and Challenge tabs). Confirmations still come from LoTW."),
+                          tooltip="Your logger's ADIF export: every QSO counts as worked (W on the DXCC and\n"
+                                  "Challenge tabs); one with a paper card received counts as confirmed (a tick with a star)."),
                 adif_status], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
         ft.Row([ft.Button(content=ft.Text("Back up now"), icon=ft.Icons.SAVE, on_click=do_backup),
                 ft.Button(content=ft.Text("Restore..."), icon=ft.Icons.RESTORE, on_click=open_restore),
@@ -930,7 +946,11 @@ async def main(page: ft.Page):
             help_tab.check_once(page)
 
     tabs = ft.Tabs(length=1, selected_index=0, expand=True, on_change=tab_changed,
-                   content=ft.Column([tab_bar, tab_view], expand=True, spacing=0))
+                   content=ft.Column([
+                       # your callsign with SSID (and BETA) at the right end of the tab bar, on every tab
+                       ft.Stack([tab_bar, ft.Container(live.call_badge, right=16, top=0, bottom=0,
+                                                       alignment=ft.Alignment.CENTER_RIGHT)]),
+                       tab_view], expand=True, spacing=0))
 
     def build_tabs(keep: str | None = None) -> None:
         """Show the tabs, leaving out FFMA / VUCC when they're turned off."""

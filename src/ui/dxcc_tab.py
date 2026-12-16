@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import flet as ft
 
-from .challenge import CARD, GREEN, ChallengeView, pct
+from .challenge import CARD, GREEN, ChallengeView, legend, pct
 
 MODES = ("MIXED", "DIGI", "PHONE", "CW")
 LABELS = {"MIXED": "Mixed", "DIGI": "Digital", "PHONE": "SSB", "CW": "CW"}
@@ -23,6 +23,9 @@ class DxccView(ChallengeView):
 
     def _worked_matrix(self) -> dict[int, set[str]]:
         return self.logbook.worked_mode_matrix()
+
+    def _paper_matrix(self) -> dict[int, set[str]]:
+        return self.logbook.paper_mode_matrix()
 
     def _build_summary(self) -> None:
         if not self.logbook:
@@ -54,7 +57,8 @@ class DxccView(ChallengeView):
                                *([ft.TextSpan(f"  +{worked_only} worked",
                                               style=ft.TextStyle(size=13, color=ft.Colors.TERTIARY))]
                                  if worked_only else []),
-                               ft.TextSpan("  Mixed, current entities; from your DXCC record and LoTW", style=dim)]),
+                               ft.TextSpan("  Mixed, current entities", style=dim)]),
+                legend(),
                 ft.Text(self._import_text(), size=12, color=ft.Colors.ON_SURFACE_VARIANT),
             ], wrap=True, spacing=24),
             ft.Row([cell(m) for m in MODES], spacing=10, scroll=ft.ScrollMode.AUTO),
@@ -64,8 +68,8 @@ class DxccView(ChallengeView):
     def _import_text(self) -> str:
         imp = self.logbook.adif_import if self.logbook else None
         if not imp:
-            return "W = worked, not confirmed: import your logger's ADIF in Settings > Data"
-        return f"W = worked, not confirmed (last ADIF import {imp.get('file') or ''}, {imp.get('when') or '?'})"
+            return "Paper cards and W: import your logger's ADIF in Settings > Data"
+        return f"Last ADIF import {imp.get('file') or ''}, {imp.get('when') or '?'}"
 
 
 __all__ = ["DxccView", "CARD"]

@@ -23,6 +23,25 @@ def pct(n: int, d: int) -> str:
     return f"{100 * n / d:.1f}%" if d else "0%"
 
 
+
+def legend() -> ft.Row:
+    """What the marks mean (Challenge and DXCC headers): ✓* and W come from
+    your ADIF import. Icons, like the grid (the font has no ✓ or ✗)."""
+    def label(t):
+        return ft.Text(t, size=12, color=ft.Colors.ON_SURFACE_VARIANT)
+
+    check = lambda: ft.Icon(ft.Icons.CHECK, color=GREEN, size=15)
+    star = ft.Text("*", color=GREEN, weight=ft.FontWeight.BOLD, size=14)
+    w = ft.Text("W", color=ft.Colors.TERTIARY, weight=ft.FontWeight.BOLD, size=13)
+    x = ft.Icon(ft.Icons.CLOSE, color=ft.Colors.RED_400, size=15)
+    pair = lambda *c: ft.Row(list(c), spacing=3, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+    return ft.Row([pair(check(), label("LoTW")),
+                   pair(ft.Row([check(), star], spacing=0, tight=True), label("paper card (your ADIF)")),
+                   pair(w, label("worked, not confirmed")),
+                   pair(x, label("needed"))],
+                  spacing=14, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+
 class ChallengeView:
     # the columns (bands here; modes on the DXCC tab) and how they're labelled
     COLS: tuple[str, ...] = BANDS
@@ -35,6 +54,10 @@ class ChallengeView:
     def _worked_matrix(self) -> dict[int, set[str]]:
         """{entity code: the columns it's worked in} (the W marks)."""
         return self.logbook.worked_band_matrix()
+
+    def _paper_matrix(self) -> dict[int, set[str]]:
+        """{entity code: the columns confirmed only by a paper card} (✓*)."""
+        return self.logbook.paper_band_matrix()
 
     def __init__(self, logbook: Logbook | None, cty: CtyDat | None):
         self.logbook = logbook
@@ -89,10 +112,11 @@ class ChallengeView:
         """Recompute everything from the logbook (after a LoTW sync)."""
         self._entities = []
         if self.logbook:
-            matrix, worked = self._matrix(), self._worked_matrix()
+            matrix, worked, paper = self._matrix(), self._worked_matrix(), self._paper_matrix()
             for e in self.logbook.dxcc_list.current():
                 prefix = (self.cty.prefix_for(e.code) if self.cty else None) or e.prefix
-                self._entities.append((e.name, prefix, matrix.get(e.code, set()), worked.get(e.code, set())))
+                self._entities.append((e.name, prefix, matrix.get(e.code, set()), worked.get(e.code, set()),
+                                       paper.get(e.code, set())))
         self._build_summary()
         self._build_table()
 
@@ -140,6 +164,7 @@ class ChallengeView:
                                            style=ft.TextStyle(size=14, weight=ft.FontWeight.BOLD)),
                                ft.TextSpan(f"({pct(st['dxcc_confirmed'], total)})",
                                            style=ft.TextStyle(size=13, color=GREEN))]),
+                legend(),
             ], spacing=22, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Row([band_cell(b) for b in BANDS], spacing=4, scroll=ft.ScrollMode.AUTO),
         ]
@@ -179,7 +204,11 @@ class ChallengeView:
         idx = 0 if self.sort_key == "name" else 1
         rows = sorted(rows, key=lambda r: (r[idx].upper(), r[0]), reverse=self.sort_reverse)
 
-        def mark(b, have, worked):
+        def mark(b, have, worked, paper):
+            if b in paper:  # confirmed by a paper card (your logger's ADIF), not LoTW
+                return ft.Row([ft.Icon(ft.Icons.CHECK, color=GREEN, size=16),
+                               ft.Text("*", color=GREEN, weight=ft.FontWeight.BOLD, size=15)],
+                              spacing=0, tight=True, tooltip="Confirmed by a paper card (from your ADIF import)")
             if b in have:
                 return ft.Icon(ft.Icons.CHECK, color=GREEN, size=16)
             if b in worked:  # worked, not confirmed (your ADIF import, or LoTW's all-QSOs)
@@ -187,11 +216,11 @@ class ChallengeView:
                                tooltip="Worked, not confirmed")
             return ft.Icon(ft.Icons.CLOSE, color=ft.Colors.RED_400, size=16)  # still needed
 
-        def row(name, prefix, have, worked=frozenset()):
+        def row(name, prefix, have, worked=frozenset(), paper=frozenset()):
             cells = [ft.Container(ft.Text(name, size=13, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS,
                                           tooltip=name), width=NAME_W),
                      ft.Container(ft.Text(prefix, size=13, weight=ft.FontWeight.BOLD), width=PREFIX_W)]
-            cells += [ft.Container(mark(b, have, worked), width=band_w, alignment=ft.Alignment.CENTER)
+            cells += [ft.Container(mark(b, have, worked, paper), width=band_w, alignment=ft.Alignment.CENTER)
                       for b in bands]
             return ft.Container(ft.Row(cells, spacing=0), height=30, padding=ft.Padding(12, 0, 12, 0),
                                 border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))

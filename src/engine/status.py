@@ -30,11 +30,12 @@ class NeedsProvider:
         band, mg, dxcc = spot.band, spot.mode_group, spot.dx_dxcc
 
         if dxcc and lb.dxcc_list.is_current(dxcc):
-            if dxcc not in lb.confirmed_dxcc:
+            # confirmed = LoTW / DXCC record, or a paper card from your ADIF import
+            if dxcc not in lb.confirmed_dxcc and dxcc not in lb.paper_dxcc:
                 tags.add(N.UNCONFIRMED_DXCC if dxcc in lb.worked_dxcc else N.NEW_DXCC)
-            if band and (dxcc, band) not in lb.confirmed_band:
+            if band and (dxcc, band) not in lb.confirmed_band and (dxcc, band) not in lb.paper_band:
                 tags.add(N.NEW_BAND_DXCC)
-            if mg and (dxcc, mg) not in lb.confirmed_mode:
+            if mg and (dxcc, mg) not in lb.confirmed_mode and (dxcc, mg) not in lb.paper_mode:
                 tags.add(N.NEW_MODE_DXCC)
                 if (dxcc, mg) in lb.worked_mode:
                     tags.add(N.WORKED_MODE_DXCC)
