@@ -357,8 +357,9 @@ class LiveSpots:
         """Colour key: one label per trigger that is on. Labels, not switches;
         FFMA and VUCC are turned on and off in Settings."""
         tips = {"watch": "Watch list call", "voice": "Watch list call with voice",
-                "atno": "All-time new one: an entity you've never worked",
-                "atno_mode": "Entity you still need on this mode (CW, SSB or digital)",
+                "atno": "ATNO: entity not confirmed on any band or mode\n"
+                        "ATNO MODE: entity you still need confirmed on this mode (CW, SSB or digital)\n"
+                        "- W after it: worked, not confirmed (from your ADIF import)",
                 "challenge": "Needed band for DXCC Challenge", "ffma": "Needed FFMA grid",
                 "vucc": "Needed 6m grid (VUCC)"}
         self.chips.controls = []
@@ -368,10 +369,12 @@ class LiveSpots:
             # be 20+) are named in the Alerts column instead
             if not trig.enabled or not color or trig.id.startswith("user-"):
                 continue
+            if trig.id == "atno_mode":  # same purple as ATNO: one chip covers both
+                continue
             self.chips.controls.append(ft.Container(
                 ft.Text(trig.name, size=12, weight=ft.FontWeight.BOLD,
                         color="#000000" if _light(color) else "#FFFFFF"),
-                bgcolor=color, border_radius=6, padding=ft.Padding(12, 5, 12, 5),
+                bgcolor=color, border_radius=6, padding=ft.Padding(10, 5, 10, 5),
                 tooltip=tips.get(trig.id, trig.name)))
 
     def rebuild_chips(self) -> None:
@@ -422,8 +425,9 @@ class LiveSpots:
         e.page.update()
 
     def set_callsign(self, callsign: str) -> None:
-        """Show your callsign without the SSID (N4LR-22 -> N4LR)."""
-        self.call_text.value = (callsign or "").upper().split("-")[0]
+        """Show the callsign you log in to the node with, SSID included
+        (N4LR-22): the node keeps its settings per SSID."""
+        self.call_text.value = (callsign or "").strip().upper()
 
     def set_node_off(self, bands: set[str]) -> None:
         """Bands the cluster node doesn't send (Settings > Cluster node): their
