@@ -248,7 +248,7 @@ async def main(page: ft.Page):
                      on_block=block_from_spot,
                      hidden_bands=rt.settings.hidden_bands, on_bands=bands_changed,
                      node_off=dxbm.bands_off(set(rt.settings.node_rejected or [])),
-                     callsign=rt.settings.callsign, beta=IS_BETA)
+                     callsign=rt.settings.callsign, beta=IS_BETA, on_mute=lambda on: speaker.set_muted(on))
 
     class LogView:
         dirty = False
@@ -1015,7 +1015,7 @@ async def main(page: ft.Page):
         for a in alerts:
             for x in a.trigger.actions:
                 if isinstance(x, dict) and x.get("type") == "voice":
-                    speaker.say(speech.alert_text(x.get("text") or "{call} on {band}", spot))
+                    speaker.alert(speech.alert_text(x.get("text") or "{call} on {band}", spot))
 
     def on_text(line: str):
         cluster_log.append(line)

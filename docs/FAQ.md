@@ -11,6 +11,7 @@
   - [My sync stopped with "no DXCC credits"](#my-sync-stopped-with-no-dxcc-credits)
   - [What does the W on the DXCC and Challenge tabs mean?](#what-does-the-w-on-the-dxcc-and-challenge-tabs-mean)
   - [How do I keep a history of a call's spots?](#how-do-i-keep-a-history-of-a-calls-spots)
+  - [How do I silence the voice alarms for a while?](#how-do-i-silence-the-voice-alarms-for-a-while)
 - [Upgrading and your settings](#upgrading-and-your-settings)
   - [How do I install a new version without losing my settings?](#how-do-i-install-a-new-version-without-losing-my-settings)
   - [How do I back up my settings?](#how-do-i-back-up-my-settings)
@@ -123,6 +124,17 @@ either way.
 
 Fixed in 0.9.7. That happened to anyone with no DXCC award account on LoTW. The
 sync now carries on and uses your LoTW confirmations for the counts.
+
+### How do I silence the voice alarms for a while?
+
+Click **Voice on**, above the colour chips on Live Spots. It turns red and says
+**Voice muted**. Speech stops at once, including anything waiting to be said,
+and no alarm speaks until you click it again. Spots are still highlighted, and
+**History** still saves them.
+
+Mute lasts until you click it again or restart the app, so you can't forget
+it's on. The **Test** buttons on the Watch and Alarms tabs still speak while
+muted.
 
 ### How do I keep a history of a call's spots?
 

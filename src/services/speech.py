@@ -70,6 +70,7 @@ class Speaker:
     def __init__(self):
         self._q: queue.Queue[str] = queue.Queue()
         self._proc: subprocess.Popen | None = None
+        self.muted = False  # the Mute button on Live Spots: alarms stay quiet, tests still speak
         self._cmd = self._find_backend()
         self.available = self._cmd is not None
         threading.Thread(target=self._run, name="speech", daemon=True).start()
@@ -87,6 +88,31 @@ class Speaker:
         if shutil.which("espeak"):
             return ("each", ["espeak"])
         return None
+
+    def alert(self, text: str) -> None:
+        """An alarm's voice: quiet while muted."""
+        if self.muted:
+            log.info("voice (muted): %s", text)
+            return
+        self.say(text)
+
+    def set_muted(self, on: bool) -> None:
+        """Mute stops at once: what's waiting is dropped and the current line is cut off."""
+        self.muted = bool(on)
+        log.info("voice alerts %s", "muted" if on else "on")
+        if not on:
+            return
+        while True:
+            try:
+                self._q.get_nowait()
+            except queue.Empty:
+                break
+        proc = self._proc
+        if proc and proc.poll() is None:
+            try:
+                proc.terminate()  # the speech loop starts it again for the next line
+            except Exception:
+                pass
 
     def say(self, text: str) -> None:
         log.info("voice: %s", text)

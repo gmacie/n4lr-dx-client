@@ -73,6 +73,9 @@ def _label(title: str, tag: str, color, tip: str) -> ft.Control:
                         width=82, tooltip=tip)
 
 
+
+CHIP_ORDER = ("atno", "challenge", "watch", "ffma", "vucc")  # the colour key, left to right
+
 class LiveSpots:
     def __init__(self, ctl: Controller, send_command: Callable[[str], None], on_triggers_changed: Callable[[], None],
                  columns: list[str] | None = None, distance_unit: str = "mi",
@@ -81,6 +84,7 @@ class LiveSpots:
                  hidden_bands: list[str] | None = None,
                  node_off: set[str] | None = None,
                  callsign: str = "", beta: bool = False,
+                 on_mute: Callable[[bool], None] | None = None,
                  on_bands: Callable[[list[str]], None] | None = None):
         self.ctl = ctl
         self.on_command = on_command  # remembers a sent command, returns the new history
@@ -107,8 +111,9 @@ class LiveSpots:
         filter_row = ft.Row(
             [_label("Filters", "(local)", ft.Colors.TERTIARY,
                     "These only change what this app shows. The cluster still sends every spot."),
-             self.search, self.matched_btn, self.lotw_btn,
-             ft.TextButton(content=ft.Text("Reset Filters"), on_click=self._on_reset)],
+             self.search,
+             ft.IconButton(icon=ft.Icons.CLOSE, icon_size=16, tooltip="Clear the search", on_click=self._clear_search),
+             self.matched_btn, self.lotw_btn],
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
         # --- command row + trigger chips
@@ -135,9 +140,14 @@ class LiveSpots:
              self.spot_freq, self.spot_call, self.spot_comment,
              ft.Button(content=ft.Text("Spot"), icon=ft.Icons.CAMPAIGN, on_click=self._send_spot,
                        tooltip="Send this spot to the cluster"),
-             ft.Container(self.spot_note, width=190),  # fixed, so a long message can't push the rest off
-             self.chips],
+             ft.Container(self.spot_note, width=190)],  # fixed, so a long message can't push the rest off
             spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        # Mute (for when you're on the phone), above the colour chips
+        self.on_mute = on_mute
+        self.muted = False
+        self.mute_btn = ft.Container(on_click=self._toggle_mute, ink=True, border_radius=6,
+                                     padding=ft.Padding(10, 5, 12, 5))
+        self._draw_mute()
         # callsign and BETA: the app puts these at the right end of the tab bar,
         # so they show on every tab
         self.call_badge = ft.Row([self.call_text, beta_badge], spacing=10,
@@ -173,8 +183,11 @@ class LiveSpots:
             width=130, padding=12, border_radius=8,
             bgcolor=ft.Colors.with_opacity(0.06, ft.Colors.ON_SURFACE))
 
+        top = ft.Row([ft.Column([filter_row, spot_row], spacing=10),
+                      ft.Column([self.mute_btn, self.chips], spacing=8, tight=True)],
+                     spacing=10, vertical_alignment=ft.CrossAxisAlignment.END)
         self.control = ft.Column(
-            [filter_row, spot_row, ft.Divider(height=1, color=DIVIDER),
+            [top, ft.Divider(height=1, color=DIVIDER),
              ft.Row([table, panel], expand=True, vertical_alignment=ft.CrossAxisAlignment.START),
              ft.Divider(height=1, color=DIVIDER), command_row],
             spacing=10, expand=True)
@@ -364,13 +377,15 @@ class LiveSpots:
                 "challenge": "Needed band for DXCC Challenge", "ffma": "Needed FFMA grid",
                 "vucc": "Needed 6m grid (VUCC)"}
         self.chips.controls = []
-        for trig in self.ctl.triggers:
+        # display order only; which colour wins on a row is still the triggers' order
+        order = {i: n for n, i in enumerate(CHIP_ORDER)}
+        for trig in sorted(self.ctl.triggers, key=lambda t: order.get(t.id, len(order))):
             color = Controller.trigger_color(trig)
             # built-ins only: Voice has no colour, and the user's own alerts (could
             # be 20+) are named in the Alerts column instead
             if not trig.enabled or not color or trig.id.startswith("user-"):
                 continue
-            if trig.id == "atno_mode":  # same purple as ATNO: one chip covers both
+            if trig.id == "atno_mode":  # same red as ATNO: one chip covers both
                 continue
             self.chips.controls.append(ft.Container(
                 ft.Text(trig.name, size=12, weight=ft.FontWeight.BOLD,
@@ -395,14 +410,29 @@ class LiveSpots:
         self.ctl.lotw_only = bool(e.control.selected)
         self.ctl.dirty = True
 
-    def _on_reset(self, e):
-        self.ctl.reset_filters()
-        self._apply_bands()
+    def _draw_mute(self) -> None:
+        if self.muted:
+            icon, text, bg, fg = ft.Icons.VOLUME_OFF, "Voice muted", "#C62828", "#FFFFFF"
+            tip = "Voice alarms are muted. Click to turn them back on."
+        else:
+            icon, text, bg, fg = ft.Icons.VOLUME_UP, "Voice on", ft.Colors.with_opacity(0.12, ft.Colors.ON_SURFACE), None
+            tip = "Click to mute the voice alarms (for when you're on the phone)"
+        self.mute_btn.content = ft.Row([ft.Icon(icon, size=18, color=fg),
+                                        ft.Text(text, size=12, weight=ft.FontWeight.BOLD, color=fg)],
+                                       spacing=6, tight=True)
+        self.mute_btn.bgcolor, self.mute_btn.tooltip = bg, tip
+
+    def _toggle_mute(self, e) -> None:
+        self.muted = not self.muted
+        self._draw_mute()
+        if self.on_mute:
+            self.on_mute(self.muted)
+        self.mute_btn.update()
+
+    def _clear_search(self, e):
         self.search.value = ""
-        self.matched_btn.selected = self.lotw_btn.selected = False
-        for cb in self.band_boxes.values():
-            cb.value = True
-        self._save_bands()
+        self.ctl.search = ""
+        self.ctl.dirty = True
 
     def _on_band(self, e):
         self._apply_bands()

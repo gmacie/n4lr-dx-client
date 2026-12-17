@@ -32,3 +32,21 @@ def test_backlog_is_capped():
         s.say(f"line {i}")
     assert s._q.qsize() == speech.MAX_BACKLOG
     assert s._q.get() == "line 6"
+
+
+def test_mute_keeps_alarms_quiet_but_not_tests():
+    from services.speech import Speaker
+    sp = Speaker.__new__(Speaker)  # no backend or thread: just the queue
+    import queue
+    sp._q, sp._proc, sp.available, sp.muted = queue.Queue(), None, True, False
+    sp.alert("VP8PJ on 20 meters")
+    assert sp._q.qsize() == 1
+    sp.set_muted(True)
+    assert sp._q.qsize() == 0  # what was waiting is dropped
+    sp.alert("3Y0J on 15 meters")
+    assert sp._q.qsize() == 0
+    sp.say("Voice alerts are working")  # the Test buttons still speak
+    assert sp._q.qsize() == 1
+    sp.set_muted(False)
+    sp.alert("3Y0J on 15 meters")
+    assert sp._q.qsize() == 2
