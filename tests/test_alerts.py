@@ -54,7 +54,7 @@ def test_row_colour_priority_and_alert_names():
     ctl = Controller(ts)
     ctl.on_spot(sp("K1A", 14025))
     r = ctl.visible_rows()[0]
-    assert r.hits[0] == "watch" and r.color == "#EF5350"  # watch list wins
+    assert r.hits[0] == "watch" and r.color == "#FFA726"  # watch list wins (orange)
     assert user.id in r.hits  # but the alert is still listed
     ctl.on_spot(sp("K2B", 14025))
     assert ctl.visible_rows()[0].color == "#26A69A"

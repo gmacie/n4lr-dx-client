@@ -2,8 +2,9 @@
 
 They reproduce the old app's five highlight types, in the old priority
 order (first match picks the row colour), with the old colours:
-Watch (red), Challenge (amber), FFMA (cyan), VUCC (blue). Since 0.9.18
-also ATNO and ATNO MODE (purple), ahead of Challenge, with the DXCC tab. Voice has no
+Watch (orange; red until 0.9.19), Challenge (amber), FFMA (cyan), VUCC (blue).
+Since 0.9.18 also ATNO and ATNO MODE (red; purple in 0.9.18), ahead of
+Challenge, with the DXCC tab. Voice has no
 colour of its own: its calls are also on the Watch list (red), and the
 Voice trigger only speaks them.
 """
@@ -13,6 +14,7 @@ from __future__ import annotations
 from engine import Trigger
 
 RED_400 = "#EF5350"
+ORANGE_400 = "#FFA726"
 PURPLE_400 = "#AB47BC"
 AMBER_200 = "#FFE082"
 CYAN_200 = "#80DEEA"
@@ -27,7 +29,7 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
         Trigger(
             id="watch", name="Watch",
             conditions={"watch_list": {"any": [{"call": c} for c in watch]}},
-            actions=[{"type": "highlight", "color": RED_400}, {"type": "show_always"}],
+            actions=[{"type": "highlight", "color": ORANGE_400}, {"type": "show_always"}],
         ),
         Trigger(
             id="voice", name="Voice",
@@ -57,23 +59,27 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
 
 def atno_triggers() -> list[Trigger]:
     """ATNO: an entity you haven't confirmed. ATNO MODE: one you still need
-    confirmed on this mode (CW, SSB or digital). Both purple; they follow the
+    confirmed on this mode (CW, SSB or digital). Both red; they follow the
     DXCC tab. The Alerts column adds " - W" when you've worked it (alert_label)."""
     return [
         Trigger(
             id="atno", name="ATNO",
             conditions={"needs": {"any": ["new_dxcc", "unconfirmed_dxcc"]}},
-            actions=[{"type": "highlight", "color": PURPLE_400}, {"type": "bold"}],
+            actions=[{"type": "highlight", "color": RED_400}, {"type": "bold"}],
         ),
         Trigger(
             id="atno_mode", name="ATNO MODE",
             conditions={"needs": {"any": ["new_mode_dxcc"], "none": ["new_dxcc", "unconfirmed_dxcc"]}},
-            actions=[{"type": "highlight", "color": PURPLE_400}, {"type": "bold"}],
+            actions=[{"type": "highlight", "color": RED_400}, {"type": "bold"}],
         ),
     ]
 
 
 OPTIONAL = {"ffma": "show_ffma", "vucc": "show_vucc", "atno": "show_dxcc", "atno_mode": "show_dxcc"}
+
+
+# built-in highlight colours, set again on every start so older files follow
+BUILTIN_COLORS = {"watch": ORANGE_400, "atno": RED_400, "atno_mode": RED_400}
 
 
 def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool,
@@ -111,6 +117,9 @@ def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool,
             # since 0.8.1 Voice only speaks; its calls are highlighted by Watch
             actions = [a for a in actions if not (isinstance(a, dict) and a.get("type") in
                                                   ("highlight", "bold", "show_always"))]
+        if t.id in BUILTIN_COLORS:  # 0.9.19: Watch orange (was red), ATNO red (was purple)
+            actions = [{**a, "color": BUILTIN_COLORS[t.id]}
+                       if isinstance(a, dict) and a.get("type") == "highlight" else a for a in actions]
         if t.id == "watch" and "voice" in conds:
             have = {e.get("call") for e in cond["watch_list"].get("any") or []}
             extra = [e for e in (conds["voice"]["watch_list"].get("any") or []) if e.get("call") not in have]

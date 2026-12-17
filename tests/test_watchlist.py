@@ -122,7 +122,7 @@ def test_voice_tick_adds_speech_but_keeps_the_red_highlight():
     ctl.replace_trigger(W.with_entries(watch(ctl.triggers), w_e))
     ctl.replace_trigger(W.with_entries(voice(ctl.triggers), v_e))
     r = ctl.visible_rows()[0]
-    assert r.hits == ("watch", "voice") and r.color == "#EF5350"  # still red
+    assert r.hits == ("watch", "voice") and r.color == "#FFA726"  # still orange
     assert Controller.trigger_color(voice(ctl.triggers)) is None  # voice has no colour
 
 

@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 
 from app.controller import Controller, alert_label
-from app.starter_triggers import PURPLE_400, apply_switches, starter_triggers
-from engine import CtyDat, Logbook, NeedsProvider, Spot
+from app.starter_triggers import RED_400, apply_switches, starter_triggers
+from engine import CtyDat, Logbook, NeedsProvider, Spot, Trigger
 from services.lotw_users import LotwUsers
 
 DATA = Path(__file__).with_name("data")
@@ -31,7 +31,7 @@ def row(c, call, freq, comment):
 
 def test_atno_replaces_challenge(cty):
     r, labels = row(make(cty, Logbook()), "JA1ABC", 14025, "CW 10 dB")
-    assert labels == ["ATNO"] and r.color == PURPLE_400
+    assert labels == ["ATNO"] and r.color == RED_400
 
 
 def test_atno_worked_not_confirmed_says_w(cty):
@@ -46,7 +46,7 @@ def test_atno_mode_and_its_w(cty):
     lb.add_qso(dxcc=JA, band="20m", mode_group="CW", confirmed=True)
     c = make(cty, lb)
     r, labels = row(c, "JA1ABC", 14074, "FT8 -10 dB")  # digital not confirmed, never worked
-    assert labels == ["ATNO MODE"] and r.color == PURPLE_400
+    assert labels == ["ATNO MODE"] and r.color == RED_400
     lb.add_qso(dxcc=JA, band="40m", mode_group="DIGI", confirmed=False)
     r, labels = row(c, "JA1ABD", 14074, "FT8 -10 dB")
     assert labels == ["ATNO MODE - W"]
@@ -68,3 +68,17 @@ def test_older_alerts_file_gets_atno():
     old = [t for t in starter_triggers() if not t.id.startswith("atno")]
     ids = [t.id for t in apply_switches(old, False, False, True)]
     assert "atno" in ids and "atno_mode" in ids
+
+
+def test_older_files_get_the_new_colours():
+    from app.starter_triggers import ORANGE_400
+    old = []
+    for t in starter_triggers():  # as saved by 0.9.18: Watch red, ATNO purple
+        colour = {"watch": "#EF5350", "atno": "#AB47BC", "atno_mode": "#AB47BC"}.get(t.id)
+        if colour:
+            t = Trigger(id=t.id, name=t.name, conditions=t.conditions,
+                        actions=[{**a, "color": colour} if a.get("type") == "highlight" else a for a in t.actions])
+        old.append(t)
+    got = {t.id: next(a["color"] for a in t.actions if a.get("type") == "highlight")
+           for t in apply_switches(old, False, False, True) if t.id in ("watch", "atno", "atno_mode")}
+    assert got == {"watch": ORANGE_400, "atno": RED_400, "atno_mode": RED_400}

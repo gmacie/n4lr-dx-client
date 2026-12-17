@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from app.controller import Controller, text_color_for
-from app.starter_triggers import AMBER_200, RED_400, starter_triggers
+from app.starter_triggers import AMBER_200, ORANGE_400, RED_400, starter_triggers
 from engine import CtyDat, Logbook, NeedsProvider, Spot
 from services.lotw_users import LotwUsers
 
@@ -64,7 +64,7 @@ def test_watch_beats_challenge_and_ignores_band_filter(ctl):
     ctl.bands = {"20m"}
     ctl.on_spot(sp("3W9A", 7025))
     r = ctl.visible_rows()[0]
-    assert r.color == RED_400 and r.show_always and r.hits[0] == "watch"
+    assert r.color == ORANGE_400 and r.show_always and r.hits[0] == "watch"
 
 
 def test_band_filter(ctl):

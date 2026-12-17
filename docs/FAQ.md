@@ -319,8 +319,10 @@ app and don't change what the node sends.
   slot, or matches one of your alarms gets that colour on its **DX call** and
   in its **Alerts** column, which names what matched (for example "Watch",
   "Challenge" or the alarm's name). The rest of the row keeps its band colour.
-  An alarm set to bold makes the whole row bold.
-- **Purple (DXCC):** **ATNO** is an entity you haven't confirmed on any band or
+  An alarm set to bold makes the whole row bold. The built-in colours are
+  **orange** for Watch, **red** for ATNO, **amber** for Challenge, **cyan** for
+  FFMA and **blue** for VUCC.
+- **Red (DXCC):** **ATNO** is an entity you haven't confirmed on any band or
   mode (by LoTW or a paper card). **ATNO MODE** is one you still need confirmed on this mode (CW, SSB or
   digital). Either one shows instead of "Challenge". **- W** after it (for
   example "ATNO - W") means you've worked it but it isn't confirmed yet; that

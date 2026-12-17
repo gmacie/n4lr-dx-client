@@ -47,7 +47,7 @@ NEED_CHOICES: dict[str, str] = {
 
 SOURCES = {"any": "Any spots", "cluster": "Human spots only", "rbn": "RBN (skimmer) only"}
 
-# alert colours: chosen not to look like the built-ins (red, purple, amber, cyan, blue)
+# alert colours: chosen not to look like the built-ins (orange, red, amber, cyan, blue)
 PALETTE: dict[str, str] = {
     "Green": "#66BB6A",
     "Teal": "#26A69A",
