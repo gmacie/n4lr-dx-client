@@ -183,7 +183,7 @@ def _compile_watch(fname: str, entries: list[Any]) -> Callable[[Spot], bool]:
     for ent in entries:
         if not isinstance(ent, dict) or not isinstance(ent.get("call"), str) or not ent["call"].strip():
             raise TriggerError(f"{fname}: each entry needs a call, got {ent!r}")
-        extra = set(ent) - {"call", "bands"}
+        extra = set(ent) - {"call", "bands", "history"}  # history: the app's spot history, not a match rule
         if extra:
             raise TriggerError(f"{fname}: unknown keys {sorted(extra)} in {ent!r}")
         bands = ent.get("bands") or []

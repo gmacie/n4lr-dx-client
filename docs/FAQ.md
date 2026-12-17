@@ -10,6 +10,7 @@
   - [Do the FFMA and VUCC switches change the download?](#do-the-ffma-and-vucc-switches-change-the-download)
   - [My sync stopped with "no DXCC credits"](#my-sync-stopped-with-no-dxcc-credits)
   - [What does the W on the DXCC and Challenge tabs mean?](#what-does-the-w-on-the-dxcc-and-challenge-tabs-mean)
+  - [How do I keep a history of a call's spots?](#how-do-i-keep-a-history-of-a-calls-spots)
 - [Upgrading and your settings](#upgrading-and-your-settings)
   - [How do I install a new version without losing my settings?](#how-do-i-install-a-new-version-without-losing-my-settings)
   - [How do I back up my settings?](#how-do-i-back-up-my-settings)
@@ -25,6 +26,7 @@
   - [The cluster sysop wants to see what my app sent and received](#the-cluster-sysop-wants-to-see-what-my-app-sent-and-received)
   - [Windows says "Windows protected your PC"](#windows-says-windows-protected-your-pc)
   - [Where does the cluster server list come from?](#where-does-the-cluster-server-list-come-from)
+  - [CTY.DAT won't update when I'm on a VPN](#ctydat-wont-update-when-im-on-a-vpn)
 
 ---
 
@@ -122,6 +124,24 @@ either way.
 Fixed in 0.9.7. That happened to anyone with no DXCC award account on LoTW. The
 sync now carries on and uses your LoTW confirmations for the counts.
 
+### How do I keep a history of a call's spots?
+
+Tick **History** on the call's line in the **Watch** tab, or **Save its spots
+to history** in an alarm. From then on, every spot of that call is saved: the
+time (UTC), frequency, band, mode, spotter, comment, entity, and what caught it.
+
+- Each call gets its own CSV file, in the `history\watch` or `history\alarm`
+  folder inside the app's `data` folder. For example, `3Y0J.csv`. A call with a
+  / in it is saved with an _ (`VP2V/K1ABC` becomes `VP2V_K1ABC.csv`). An alarm
+  file has every call that alarm catches, each in its own file, and its Alarm
+  column says which alarm it was.
+- Every spot is kept, also repeats from different spotters, so you can see who
+  heard it and when.
+- The **History** tab shows the files, newest spot first, and a file's spots.
+  **Delete this file** removes it; nothing is deleted on its own. **Open
+  folder** shows the files, which open in Excel.
+- Untick History to stop saving; the file stays until you delete it.
+
 ### What does the W on the DXCC and Challenge tabs mean?
 
 | Mark | Means |
@@ -205,6 +225,7 @@ In a `data` folder next to the program (`.exe`):
 | `cty.dat`, `lotw-user-activity.csv`, `clusters.json` | Downloaded lists; the app fetches them again if they're missing |
 | `app.log` | What the app did, and any errors |
 | `cluster.log` (and `.1`, `.2`, `.3`) | Everything sent to and received from the cluster: at most four files of about 5 MB each |
+| `history\watch`, `history\alarm` | Spot history: one CSV file per call you track (the History tab). Not in backups |
 
 Before 0.9.13, the alarms and watch list shared `triggers.json`, and the block
 list was inside `settings.json`. The first start of 0.9.13 splits them into the
@@ -323,6 +344,25 @@ you there. Your cluster password is never written to it; it shows as
 
 The app isn't code-signed, so Windows shows this the first time. Click
 **More info**, then **Run anyway**.
+
+### CTY.DAT won't update when I'm on a VPN
+
+CTY.DAT (AD1C's country file, which tells the app which entity a call is in)
+comes from country-files.com. Behind some VPNs the site sends a "check you're
+human" web page instead of the file. The app spots that and keeps your current
+copy, so nothing breaks; you just don't get the new version. CTY.DAT changes
+about once a month, so this is rarely urgent.
+
+Either:
+
+- turn the VPN off for a moment and press **Settings > Data > Get latest CTY.DAT**, or
+- with the VPN on, open <https://www.country-files.com/cty/cty.dat> in your
+  browser (it can usually get past the check) and save the file. Then press
+  **Load from file...** next to Get latest CTY.DAT, pick the file (it starts in
+  your Downloads folder) and press **Load**.
+
+The app checks a loaded file the same way as a download: a web page or a broken
+file is refused and your current copy stays.
 
 ### Where does the cluster server list come from?
 

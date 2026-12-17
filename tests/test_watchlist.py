@@ -14,7 +14,8 @@ def sp(call, freq):
 
 def test_reads_old_style_trigger():
     old = Trigger(id="watch", name="Watch", conditions={"dx_call": {"any": ["3w9a", "KZ5DX"]}})
-    assert W.entries_of(old) == [{"call": "3W9A", "bands": []}, {"call": "KZ5DX", "bands": []}]
+    assert W.entries_of(old) == [{"call": "3W9A", "bands": [], "history": False},
+                                 {"call": "KZ5DX", "bands": [], "history": False}]
     new = W.with_entries(old, W.entries_of(old))
     assert "dx_call" not in new.conditions and new.conditions["watch_list"]["any"][0] == {"call": "3W9A"}
 
@@ -95,8 +96,9 @@ def voice(ts):
 def test_unified_list_and_split():
     ts = starter_triggers(watch=["3W9A", "W5UE"], voice=["RI1FJL"])
     u = W.unified(watch(ts), voice(ts))
-    assert u == [{"call": "3W9A", "bands": [], "voice": False}, {"call": "RI1FJL", "bands": [], "voice": True},
-                 {"call": "W5UE", "bands": [], "voice": False}]
+    assert u == [{"call": "3W9A", "bands": [], "history": False, "voice": False},
+                 {"call": "RI1FJL", "bands": [], "history": False, "voice": True},
+                 {"call": "W5UE", "bands": [], "history": False, "voice": False}]
     u = W.set_voice(u, "W5UE", True)
     u = W.set_band(u, "W5UE", "6m", False)
     assert u[2]["voice"] is True  # band change keeps the voice tick
@@ -108,7 +110,7 @@ def test_unified_list_and_split():
 
 def test_call_in_both_old_lists_counts_as_voice():
     ts = starter_triggers(watch=["RI1FJL"], voice=["RI1FJL"])
-    assert W.unified(watch(ts), voice(ts)) == [{"call": "RI1FJL", "bands": [], "voice": True}]
+    assert W.unified(watch(ts), voice(ts)) == [{"call": "RI1FJL", "bands": [], "voice": True, "history": False}]
 
 
 def test_voice_tick_adds_speech_but_keeps_the_red_highlight():

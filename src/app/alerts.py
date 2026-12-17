@@ -84,6 +84,7 @@ class AlertForm:
     show_always: bool = True
     voice: bool = False
     voice_text: str = "{call} on {band}"
+    history: bool = False  # save its spots in data/history/alarm (History tab)
     repeat_min: float = 10.0
     id: str = ""
 
@@ -163,6 +164,8 @@ class AlertForm:
             actions.append({"type": "show_always"})
         if self.voice:
             actions.append({"type": "voice", "text": self.voice_text.strip()})
+        if self.history:
+            actions.append({"type": "history"})
         return Trigger(id=self.id or new_id(), name=self.name.strip(), enabled=self.enabled,
                        conditions=cond, actions=actions, cooldown_min=float(self.repeat_min))
 
@@ -206,6 +209,7 @@ class AlertForm:
             show_always="show_always" in acts,
             voice="voice" in acts,
             voice_text=(acts.get("voice") or {}).get("text") or "{call} on {band}",
+            history="history" in acts,
             repeat_min=t.cooldown_min,
         )
 

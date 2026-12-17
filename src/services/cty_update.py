@@ -1,4 +1,6 @@
-"""Download the current CTY.DAT from AD1C's country-files.com.
+"""Download the current CTY.DAT from AD1C's country-files.com, or load one
+you saved yourself (Settings > Data > Load from file...: for when the site
+sends a "check you're human" page instead, which happens behind some VPNs).
 
 The new file is checked before it replaces the old one: it must parse and
 cover every current DXCC entity. Otherwise the old file stays.
@@ -19,6 +21,12 @@ from engine import CtyDat
 log = logging.getLogger(__name__)
 
 URL = "https://www.country-files.com/cty/cty.dat"
+
+# shown when country-files.com answers with a web page (a bot check, often
+# because of a VPN) instead of the file
+WEB_PAGE = ("country-files.com sent a \"check you're human\" web page instead of the file "
+            "(common with a VPN). Turn the VPN off for the update, or download cty.dat in your "
+            "browser and use Load from file...")
 
 
 class CtyUpdateError(Exception):
@@ -42,10 +50,15 @@ def installed_version(path: Path) -> str | None:
         return None
 
 
-def check(text: str) -> CtyDat:
+def is_web_page(text: str) -> bool:
+    head = text[:2000].lower()
+    return "<html" in head or "<!doctype html" in head
+
+
+def check(text: str, web_page_msg: str = WEB_PAGE) -> CtyDat:
     """Parse and sanity-check CTY.DAT text; raises CtyUpdateError if it's no good."""
-    if "<html" in text[:2000].lower():
-        raise CtyUpdateError("got a web page instead of CTY.DAT")
+    if is_web_page(text):
+        raise CtyUpdateError(web_page_msg)
     with tempfile.NamedTemporaryFile("w", suffix=".dat", delete=False, encoding="latin-1") as f:
         f.write(text)
         tmp = Path(f.name)
@@ -73,7 +86,29 @@ def download(dest: Path, opener: Callable = urllib.request.urlopen) -> str:
         log.warning("CTY.DAT download failed: %s", e)  # details in the log, short message on screen
         raise CtyUpdateError("can't reach country-files.com; check the internet connection and try again") from None
 
-    cty = check(text)
+    if is_web_page(text):
+        log.warning("CTY.DAT download got a web page: %r", _page_title(text))
+    return install(text, dest)
+
+
+def load_file(src: Path, dest: Path) -> str:
+    """Check and install a CTY.DAT you saved yourself. Returns a message."""
+    try:
+        text = Path(src).read_bytes().decode("latin-1")
+    except OSError as e:
+        raise CtyUpdateError(f"can't read {src} ({e.strerror or e})") from None
+    return install(text, dest, web_page_msg="that file is a web page, not CTY.DAT: "
+                                            "save the file itself (cty.dat), not the page")
+
+
+def _page_title(text: str) -> str:
+    m = re.search(r"<title>(.*?)</title>", text[:5000], re.I | re.S)
+    return m.group(1).strip()[:120] if m else text[:120]
+
+
+def install(text: str, dest: Path, web_page_msg: str = WEB_PAGE) -> str:
+    """Check CTY.DAT text and put it at `dest` (the old file stays if it's no good)."""
+    cty = check(text, web_page_msg)
     old = installed_version(dest)
     new = version_of(text)
     tmp = dest.with_suffix(".tmp")

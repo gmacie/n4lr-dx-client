@@ -12,6 +12,7 @@ import flet as ft
 
 from services import settings as settings_mod
 
+from app.history import History
 from app.controller import Controller
 from app.runtime import load_runtime
 from engine import CtyDat, NeedsProvider
@@ -37,6 +38,7 @@ from app.blocklist import BlockList
 from .alerts_tab import AlertsTab
 from .block_tab import BlockTab
 from .help_tab import HelpTab
+from .history_tab import HistoryTab
 from .challenge import ChallengeView
 from .dxcc_tab import DxccView
 from .grids import ffma_view, vucc_view
@@ -49,7 +51,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.18"
+APP_VERSION = "0.9.19"
 IS_BETA = True  # shows BETA beside your callsign on Live Spots; False for the first full release
 REFRESH_S = 0.5
 
@@ -128,8 +130,9 @@ async def main(page: ft.Page):
     rt.triggers = alerts.order(apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc,
                                               rt.settings.show_dxcc))
     rt.save_triggers(rt.triggers)
+    history = History(rt.folder / "history")  # spots of calls you track (Watch / alarm History ticks)
     ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users, home_grid=rt.settings.home_grid(),
-                     keep_minutes=rt.settings.spot_minutes or 20)
+                     keep_minutes=rt.settings.spot_minutes or 20, history=history)
     client: ClusterClient | None = None
     cluster_log: deque[str] = deque(maxlen=1000)
     session_file = cluster_log_mod.ClusterLogFile(rt.folder / "cluster.log")
@@ -299,6 +302,7 @@ async def main(page: ft.Page):
     ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True)
     speaker = speech.Speaker()
     watch_tab = WatchTab(ctl, watch_changed, speaker)
+    history_tab = HistoryTab(page, history, cluster_log_mod.show_in_folder)
 
     def call_dxcc(call: str):
         hit = rt.cty.lookup(call) if rt.cty else None
@@ -609,6 +613,29 @@ async def main(page: ft.Page):
 
     cty_btn.on_click = get_cty
 
+    async def load_cty(path: str | None) -> None:
+        path = (path or "").strip().strip('"')
+        if not path:
+            return
+        try:
+            msg = await asyncio.to_thread(cty_update.load_file, Path(path), cty_path)
+            apply_cty()
+            cty_status.value = msg + " (from your file)"
+            log.info("CTY.DAT loaded from %s: %s", path, msg)
+        except cty_update.CtyUpdateError as err:
+            cty_status.value = f"CTY.DAT not loaded: {err}"
+            log.warning("CTY.DAT from %s not loaded: %s", path, err)
+        page.update()
+
+    def pick_cty(e) -> None:
+        file_dialog(
+            "Load CTY.DAT from a file",
+            "For when Get latest CTY.DAT can't get through (a VPN, for example). In your browser, open\n"
+            f"{cty_update.URL}\n"
+            "and save the file. Then pick it here. The app checks it before it replaces your current copy.",
+            "CTY.DAT file", str(Path.home() / "Downloads" / "cty.dat"), r"C:\Users\you\Downloads\cty.dat",
+            ["dat", "DAT"], "Load", ft.Icons.UPLOAD_FILE, load_cty)
+
     def apply_logbook(lb) -> None:
         lb.account = rt.settings.get_default_account() or lb.account
         rt.logbook, rt.needs = lb, NeedsProvider(lb)
@@ -681,10 +708,11 @@ async def main(page: ft.Page):
         page.update()
         return True
 
-    def pick_adif(e) -> None:
-        """A small dialog: the file's path (last one remembered), Browse..., Import."""
-        path = ft.TextField(label="ADIF file", value=s.adif_file or "", width=520, dense=True,
-                            hint_text=r"C:\Logs\mylog.adi")
+    def file_dialog(title: str, intro: str, label: str, value: str, hint: str, exts: list[str],
+                    ok_text: str, ok_icon, on_ok) -> None:
+        """A small window: the file's path (typed, pasted or from Browse...), then OK.
+        The path box always works, even where the file window doesn't open."""
+        path = ft.TextField(label=label, value=value, width=520, dense=True, hint_text=hint, autofocus=True)
         note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
 
         async def browse(_):
@@ -694,8 +722,7 @@ async def main(page: ft.Page):
                 picker = ft.FilePicker()
                 page.services.append(picker)
                 files = await asyncio.wait_for(
-                    picker.pick_files(dialog_title="Your logger's ADIF file", allowed_extensions=["adi", "adif"]),
-                    timeout=600)
+                    picker.pick_files(dialog_title=title, allowed_extensions=exts), timeout=600)
             except Exception as err:  # no file window here: type the path instead
                 log.info("file picker unavailable: %s", err)
                 note.value = "The file window didn't open. Type or paste the file's full path."
@@ -708,19 +735,26 @@ async def main(page: ft.Page):
 
         async def go(_):
             page.pop_dialog()
-            await import_adif(path.value)
+            await on_ok(path.value)
 
         page.show_dialog(ft.AlertDialog(
-            title=ft.Text("Import ADIF (worked QSOs)"),
+            title=ft.Text(title),
             content=ft.Column([
-                ft.Text("Export an ADIF file from your logger (N1MM, Log4OM, DXKeeper...). Every QSO in it counts as\n"
-                        "worked: a W on the DXCC and Challenge tabs. A QSO with a paper card received (QSL_RCVD Y)\n"
-                        "counts as confirmed (a tick with a star). LoTW confirmations still come from the LoTW sync.\n"
-                        "Importing again adds to what's there; nothing is removed.", size=13),
+                ft.Text(intro, size=13),
                 ft.Row([path, ft.TextButton(content=ft.Text("Browse..."), icon=ft.Icons.FOLDER_OPEN, on_click=browse)]),
                 note], tight=True, spacing=12),
             actions=[ft.TextButton(content=ft.Text("Cancel"), on_click=lambda _: page.pop_dialog()),
-                     ft.Button(content=ft.Text("Import"), icon=ft.Icons.UPLOAD_FILE, on_click=go)]))
+                     ft.Button(content=ft.Text(ok_text), icon=ok_icon, on_click=go)]))
+
+    def pick_adif(e) -> None:
+        file_dialog(
+            "Import ADIF (worked QSOs)",
+            "Export an ADIF file from your logger (N1MM, Log4OM, DXKeeper...). Every QSO in it counts as\n"
+            "worked: a W on the DXCC and Challenge tabs. A QSO with a paper card received (QSL_RCVD Y)\n"
+            "counts as confirmed (a tick with a star). LoTW confirmations still come from the LoTW sync.\n"
+            "Importing again adds to what's there; nothing is removed.",
+            "ADIF file", s.adif_file or "", r"C:\Logs\mylog.adi", ["adi", "adif"],
+            "Import", ft.Icons.UPLOAD_FILE, import_adif)
 
     def open_lotw(e=None) -> None:
         page.show_dialog(lotw_sync_dialog(page, rt.settings, logbook_path, rt.logbook, apply_logbook))
@@ -882,7 +916,11 @@ async def main(page: ft.Page):
 
     data_section = ft.Column([
         ft.Text("Data", size=16, weight=ft.FontWeight.BOLD),
-        ft.Row([cty_btn, cty_status], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
+        ft.Row([cty_btn, ft.TextButton(content=ft.Text("Load from file..."), icon=ft.Icons.FOLDER_OPEN,
+                                       on_click=pick_cty,
+                                       tooltip="Use a cty.dat you downloaded in your browser\n"
+                                               "(when Get latest CTY.DAT is blocked, e.g. by a VPN)"),
+                cty_status], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16, wrap=True),
         ft.Row([ft.Button(content=ft.Text("Sync LoTW..."), icon=ft.Icons.SYNC, on_click=open_lotw), lotw_status],
                vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
         ft.Row([ft.Button(content=ft.Text("Import ADIF..."), icon=ft.Icons.UPLOAD_FILE, on_click=pick_adif,
@@ -932,6 +970,7 @@ async def main(page: ft.Page):
         ("Alarms", ft.Icons.NOTIFICATIONS_ACTIVE, ft.Container(alerts_tab.control, padding=pad)),
         ("Watch", ft.Icons.VISIBILITY, ft.Container(watch_tab.control, padding=pad)),
         ("Block", ft.Icons.BLOCK, ft.Container(block_tab.control, padding=pad)),
+        ("History", ft.Icons.HISTORY, ft.Container(history_tab.control, padding=pad)),
         ("WWV", ft.Icons.WAVES, ft.Container(wwv_tab.control, padding=pad)),
         ("Cluster Log", ft.Icons.TERMINAL, ft.Container(ft.Column([log_buttons, log_bar, log_view.list, log_cmd_row], spacing=6,
                                                                   expand=True), padding=10)),
@@ -942,8 +981,12 @@ async def main(page: ft.Page):
     tab_bar = ft.TabBar(tabs=[], tab_alignment=ft.TabAlignment.START, scrollable=True)
     tab_view = ft.TabBarView(controls=[], expand=True)
     def tab_changed(e) -> None:
-        if tab_defs[tabs.selected_index][0] == "Help":
+        name = tab_defs[tabs.selected_index][0]
+        if name == "Help":
             help_tab.check_once(page)
+        elif name == "History":  # new spots may have been saved since it was drawn
+            history_tab.refresh()
+            page.update()
 
     tabs = ft.Tabs(length=1, selected_index=0, expand=True, on_change=tab_changed,
                    content=ft.Column([

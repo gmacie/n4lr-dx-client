@@ -59,3 +59,29 @@ def test_bad_downloads_keep_old_file(tmp_path):
 
 def test_check_accepts_sample():
     assert len(check(SAMPLE).entities) == 346
+
+
+CHALLENGE = "<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>check</body></html>"
+
+
+def test_web_page_download_says_vpn_and_keeps_old_file(tmp_path):
+    dest = tmp_path / "cty.dat"
+    dest.write_text(SAMPLE, encoding="latin-1")
+    with pytest.raises(CtyUpdateError, match="VPN"):
+        download(dest, opener=opener_for(CHALLENGE))
+    assert dest.read_text(encoding="latin-1") == SAMPLE
+
+
+def test_load_file(tmp_path):
+    from services.cty_update import load_file
+    src, dest = tmp_path / "Downloads-cty.dat", tmp_path / "cty.dat"
+    src.write_text(SAMPLE, encoding="latin-1")
+    assert "updated" in load_file(src, dest) and installed_version(dest) == version_of(SAMPLE)
+    # a saved web page is refused, and says what to save instead
+    page = tmp_path / "page.dat"
+    page.write_text(CHALLENGE, encoding="latin-1")
+    with pytest.raises(CtyUpdateError, match="save the file itself"):
+        load_file(page, dest)
+    with pytest.raises(CtyUpdateError, match="can't read"):
+        load_file(tmp_path / "missing.dat", dest)
+    assert installed_version(dest) == version_of(SAMPLE)

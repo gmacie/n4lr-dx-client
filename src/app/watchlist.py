@@ -18,10 +18,11 @@ BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", 
 def entries_of(trigger: Trigger) -> list[dict]:
     cond = trigger.conditions
     if "watch_list" in cond:
-        return [{"call": e["call"].upper(), "bands": list(e.get("bands") or [])}
+        return [{"call": e["call"].upper(), "bands": list(e.get("bands") or []),
+                 "history": bool(e.get("history"))}
                 for e in cond["watch_list"].get("any") or []]
     calls = (cond.get("dx_call") or {}).get("any") or []
-    return [{"call": c.upper(), "bands": []} for c in calls]
+    return [{"call": c.upper(), "bands": [], "history": False} for c in calls]
 
 
 def with_entries(trigger: Trigger, entries: list[dict]) -> Trigger:
@@ -34,6 +35,8 @@ def with_entries(trigger: Trigger, entries: list[dict]) -> Trigger:
         bands = [b for b in BANDS if b in set(e.get("bands") or [])]
         if bands and len(bands) < len(BANDS):
             ent["bands"] = bands
+        if e.get("history"):
+            ent["history"] = True
         clean.append(ent)
     cond["watch_list"] = {"any": clean}
     return Trigger(id=trigger.id, name=trigger.name, enabled=True, conditions=cond,
@@ -96,26 +99,33 @@ def unified(watch: Trigger, voice: Trigger) -> list[dict]:
     the Watch trigger (it gives the red highlight); the Voice trigger holds
     the ones to speak. A call only in Voice (files from before 0.8.1) is
     still listed, with voice on."""
-    out = {e["call"]: {**e, "voice": False} for e in entries_of(watch)}
+    out = {e["call"]: {**e, "voice": False} for e in entries_of(watch)}  # history lives on the Watch entries
     for e in entries_of(voice):
         if e["call"] in out:
             out[e["call"]]["voice"] = True
         else:
-            out[e["call"]] = {**e, "voice": True}
+            out[e["call"]] = {**e, "voice": True, "history": False}
     return [out[c] for c in sorted(out)]
 
 
 def split(entries: list[dict]) -> tuple[list[dict], list[dict]]:
     """Back into (watch entries = every call, voice entries = the spoken ones)."""
     strip = lambda e: {"call": e["call"], "bands": e.get("bands") or []}  # noqa: E731
-    return ([strip(e) for e in entries], [strip(e) for e in entries if e.get("voice")])
+    return ([{**strip(e), "history": bool(e.get("history"))} for e in entries],
+            [strip(e) for e in entries if e.get("voice")])
 
 
-def add_entry(entries: list[dict], call: str, bands: list[str], voice: bool) -> list[dict]:
+def add_entry(entries: list[dict], call: str, bands: list[str], voice: bool,
+              history: bool = False) -> list[dict]:
     out = [e for e in entries if e["call"] != call]
-    out.append({"call": call, "bands": [b for b in BANDS if b in set(bands)], "voice": voice})
+    out.append({"call": call, "bands": [b for b in BANDS if b in set(bands)], "voice": voice,
+                "history": history})
     return sorted(out, key=lambda e: e["call"])
 
 
 def set_voice(entries: list[dict], call: str, on: bool) -> list[dict]:
     return [{**e, "voice": on} if e["call"] == call else e for e in entries]
+
+
+def set_history(entries: list[dict], call: str, on: bool) -> list[dict]:
+    return [{**e, "history": on} if e["call"] == call else e for e in entries]

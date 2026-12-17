@@ -19,7 +19,7 @@ from app.controller import Controller
 
 CARD = ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE)
 DIVIDER = ft.Colors.with_opacity(0.12, ft.Colors.ON_SURFACE)
-CALL_W, BAND_W, VOICE_W, DEL_W = 140, 52, 64, 40
+CALL_W, BAND_W, VOICE_W, HIST_W, DEL_W = 140, 52, 64, 64, 40
 
 
 class WatchTab:
@@ -28,11 +28,14 @@ class WatchTab:
         self._lock = threading.Lock()  # clicks can arrive on several threads at once
         # the Add row's choices, kept from their own change events
         self._add_voice = False
+        self._add_history = False
         self._add_bands: set[str] = set()
         self.f_call = ft.TextField(hint_text="Calls: VP8PJ, 3Y0J, VP8* ...", width=300, dense=True,
                                    tooltip="One or more calls, separated by spaces or commas",
                                    capitalization=ft.TextCapitalization.CHARACTERS, on_submit=self._add)
         self.f_voice = ft.Checkbox(label="Voice", value=False, on_change=self._voice_pick)
+        self.f_history = ft.Checkbox(label="History", value=False, on_change=self._history_pick,
+                                     tooltip="Save every spot of these calls (History tab)")
         self.f_all = ft.Checkbox(label="All bands", value=True, on_change=self._all_changed)
         self.f_bands = {b: ft.Checkbox(label=b, value=False, disabled=True,
                                        on_change=lambda e, band=b: self._band_pick(band, e))
@@ -46,14 +49,19 @@ class WatchTab:
             + [ft.Container(ft.Text(b, weight=ft.FontWeight.BOLD, size=12), width=BAND_W,
                             alignment=ft.Alignment.CENTER) for b in W.BANDS]
             + [ft.Container(ft.Text("Voice", weight=ft.FontWeight.BOLD, size=12), width=VOICE_W,
-                            alignment=ft.Alignment.CENTER), ft.Container(width=DEL_W)], spacing=0)
+                            alignment=ft.Alignment.CENTER),
+               ft.Container(ft.Text("History", weight=ft.FontWeight.BOLD, size=12), width=HIST_W,
+                            alignment=ft.Alignment.CENTER,
+                            tooltip="Save every spot of the call in data/history/watch (History tab)"),
+               ft.Container(width=DEL_W)], spacing=0)
 
         self.control = ft.Column([ft.Container(ft.Column([
             ft.Row([ft.Text("Watch list", size=18, weight=ft.FontWeight.BOLD), self.count],
                    vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=10),
             ft.Text("Spots of these calls are highlighted red and always shown, whatever the band filter "
-                    "on Live Spots. Tick Voice to have them spoken too.", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
-            ft.Row([self.f_call, self.f_voice,
+                    "on Live Spots. Tick Voice to have them spoken too, and History to save every spot "
+                    "of the call (see the History tab).", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+            ft.Row([self.f_call, self.f_voice, self.f_history,
                     ft.Button(content=ft.Text("Add"), icon=ft.Icons.ADD, on_click=self._add),
                     ft.Container(expand=True),
                     ft.TextButton(content=ft.Text("Test voice"), icon=ft.Icons.RECORD_VOICE_OVER,
@@ -100,7 +108,9 @@ class WatchTab:
 
     def _update_count(self, entries: list[dict]) -> None:
         n_voice = sum(e["voice"] for e in entries)
-        self.count.value = f"{len(entries)} call{'s' if len(entries) != 1 else ''}, {n_voice} with voice"
+        n_hist = sum(bool(e.get("history")) for e in entries)
+        self.count.value = (f"{len(entries)} call{'s' if len(entries) != 1 else ''}, {n_voice} with voice, "
+                            f"{n_hist} with history")
 
     def rebuild(self) -> None:
         entries = self._entries()
@@ -121,6 +131,10 @@ class WatchTab:
                 ft.Checkbox(value=e["voice"], tooltip="Speak spots of this call",
                             on_change=lambda ev, c=e["call"]: self._voice(c, ev)),
                 width=VOICE_W, alignment=ft.Alignment.CENTER))
+            cells.append(ft.Container(
+                ft.Checkbox(value=bool(e.get("history")), tooltip="Save every spot of this call (History tab)",
+                            on_change=lambda ev, c=e["call"]: self._history(c, ev)),
+                width=HIST_W, alignment=ft.Alignment.CENTER))
             cells.append(ft.Container(ft.IconButton(icon=ft.Icons.CLOSE, icon_size=16, icon_color=ft.Colors.RED_400,
                                                     tooltip=f"Remove {e['call']}",
                                                     on_click=lambda ev, c=e["call"]: self._remove(c)), width=DEL_W))
@@ -133,6 +147,9 @@ class WatchTab:
 
     def _voice_pick(self, e) -> None:
         self._add_voice = bool(e.control.value)
+
+    def _history_pick(self, e) -> None:
+        self._add_history = bool(e.control.value)
 
     def _band_pick(self, band: str, e) -> None:
         (self._add_bands.add if e.control.value else self._add_bands.discard)(band)
@@ -167,14 +184,16 @@ class WatchTab:
             self.err.value = "Tick All bands or at least one band"
             return
         voice = self._add_voice or bool(self.f_voice.value)
+        history = self._add_history or bool(self.f_history.value)
         entries = self._entries()
-        for call in calls:  # all with the same bands and voice choice
-            entries = W.add_entry(entries, call, bands, voice)
+        for call in calls:  # all with the same bands, voice and history choice
+            entries = W.add_entry(entries, call, bands, voice, history)
         self._save(entries)
         # anything that wasn't a callsign stays in the box, to be fixed
         self.f_call.value = " ".join(bad)
         self.err.value = f"Not added (not a callsign): {' '.join(bad)}" if bad else ""
         self.f_voice.value = self._add_voice = False  # each new call starts without voice
+        self.f_history.value = self._add_history = False
 
     def _remove(self, call: str) -> None:
         with self._lock:
@@ -190,3 +209,7 @@ class WatchTab:
     def _voice(self, call: str, ev) -> None:
         with self._lock:
             self._save_in_place(W.set_voice(self._entries(), call, bool(ev.control.value)))
+
+    def _history(self, call: str, ev) -> None:
+        with self._lock:
+            self._save_in_place(W.set_history(self._entries(), call, bool(ev.control.value)))

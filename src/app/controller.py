@@ -90,7 +90,9 @@ class Controller:
         clock: Callable[[], float] = time.monotonic,
         home_grid: str | None = None,
         keep_minutes: float = 20,
+        history=None,  # app.history.History: spots for calls you're tracking
     ):
+        self.history = history
         self.cty = cty
         self.needs = needs
         self.lotw_users = lotw_users if lotw_users is not None else LotwUsers()  # an empty list is still THE list
@@ -176,6 +178,8 @@ class Controller:
         enrich(spot, self.cty, self.needs)
         result = self.engine.process(spot)
         row = self._make_row(spot, list(result.hits))
+        if self.history is not None and result.hits:
+            self.history.record_spot(spot, list(result.hits), row.country or None)
         self.rows.appendleft(row)
         self._drop_old()
         if row.highlighted:
