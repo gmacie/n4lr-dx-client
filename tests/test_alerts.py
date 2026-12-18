@@ -44,8 +44,8 @@ def test_order_puts_user_alerts_between_watch_voice_and_needs():
     u1 = A.AlertForm(name="a", bands=["6m"]).to_trigger()
     u2 = A.AlertForm(name="b", bands=["6m"]).to_trigger()
     ts = A.order([u1] + starter_triggers(watch=["K1A"]) + [u2])
-    assert [t.id for t in ts] == ["watch", "voice", u1.id, u2.id,
-                                   "atno", "atno_mode", "challenge", "ffma", "vucc"]
+    assert [t.id for t in ts] == ["atno", "atno_mode", "watch", "voice", u1.id, u2.id,
+                                   "challenge", "ffma", "vucc"]
 
 
 def test_row_colour_priority_and_alert_names():
@@ -54,7 +54,7 @@ def test_row_colour_priority_and_alert_names():
     ctl = Controller(ts)
     ctl.on_spot(sp("K1A", 14025))
     r = ctl.visible_rows()[0]
-    assert r.hits[0] == "watch" and r.color == "#FFA726"  # watch list wins (orange)
+    assert r.hits[0] == "watch" and r.color == "#FFE082"  # watch list wins (yellow)
     assert user.id in r.hits  # but the alert is still listed
     ctl.on_spot(sp("K2B", 14025))
     assert ctl.visible_rows()[0].color == "#26A69A"

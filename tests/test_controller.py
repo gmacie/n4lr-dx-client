@@ -56,7 +56,7 @@ def test_challenge_spot_amber_and_pinned(ctl):
     ctl.on_spot(sp("JA1ABC", 21025))  # 15m not confirmed
     ctl.on_spot(sp("W1AW", 14025))
     rows = ctl.visible_rows()
-    assert rows[0].spot.dx_call == "JA1ABC" and rows[0].color == AMBER_200 and rows[0].bold
+    assert rows[0].spot.dx_call == "JA1ABC" and rows[0].color == ORANGE_400 and rows[0].bold
     assert rows[1].spot.dx_call == "W1AW"
 
 
@@ -64,7 +64,7 @@ def test_watch_beats_challenge_and_ignores_band_filter(ctl):
     ctl.bands = {"20m"}
     ctl.on_spot(sp("3W9A", 7025))
     r = ctl.visible_rows()[0]
-    assert r.color == ORANGE_400 and r.show_always and r.hits[0] == "watch"
+    assert r.color == AMBER_200 and r.show_always and r.hits[0] == "watch"
 
 
 def test_band_filter(ctl):
@@ -200,7 +200,7 @@ def test_challenge_flags_60m_too(cty):
     c = Controller(starter_triggers(), cty, NeedsProvider(lb), LotwUsers(), clock=Clock())
     c.on_spot(sp("JA1ABC", 5357, "CW 10 dB"))  # CW is confirmed, so no ATNO MODE
     r = c.visible_rows()[0]
-    assert r.spot.band == "60m" and "challenge" in r.hits and r.color == AMBER_200
+    assert r.spot.band == "60m" and "challenge" in r.hits and r.color == ORANGE_400
 
     # an older alerts file still has the 60m exclusion: it's taken out on start
     old = [t for t in starter_triggers()]

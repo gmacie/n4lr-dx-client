@@ -332,7 +332,7 @@ app and don't change what the node sends.
   in its **Alerts** column, which names what matched (for example "Watch",
   "Challenge" or the alarm's name). The rest of the row keeps its band colour.
   An alarm set to bold makes the whole row bold. The built-in colours are
-  **orange** for Watch, **red** for ATNO, **amber** for Challenge, **cyan** for
+  **yellow** for Watch, **red** for ATNO, **orange** for Challenge, **cyan** for
   FFMA and **blue** for VUCC.
 - **Red (DXCC):** **ATNO** is an entity you haven't confirmed on any band or
   mode (by LoTW or a paper card). **ATNO MODE** is one you still need confirmed on this mode (CW, SSB or

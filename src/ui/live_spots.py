@@ -52,7 +52,7 @@ COLUMNS: tuple[Column, ...] = (
     Column("spotter_state", "Sp St", "Spotter state", 50),
     Column("spotter_grid", "Sp Grid", "Spotter grid", 70),
     Column("node", "Node", "Cluster node", 105),
-    Column("alerts", "Alerts", "Alerts (names of matching alerts)", 140),
+    Column("alerts", "Alerts", "Alerts (names of matching alerts)", 250),
     Column("comment", "Comment", "Comment", None),
     Column("block", "", "Block button (call, spotter, node)", 36),
 )
@@ -311,8 +311,9 @@ class LiveSpots:
                     mark = ft.Text("+", color=on, weight=ft.FontWeight.BOLD) if r.lotw else None
                     inner = ft.Row([ft.Container(mark, width=12), t(s.dx_call, ft.FontWeight.BOLD, color=on)],
                                    spacing=2, tight=True)
-                else:
-                    inner = t(self._value(c.key, r), ft.FontWeight.BOLD, color=on)
+                else:  # all of it on hover, when it's too long for the cell
+                    text = self._value(c.key, r)
+                    inner = t(text, ft.FontWeight.BOLD, color=on, tooltip=text if "," in text else None)
                 cells.append(ft.Container(inner, width=c.width, expand=c.width is None, bgcolor=r.color,
                                           border_radius=4, padding=ft.Padding(6, 0, 6, 0),
                                           alignment=ft.Alignment.CENTER_LEFT, height=26))

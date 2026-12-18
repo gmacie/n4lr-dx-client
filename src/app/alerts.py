@@ -21,8 +21,10 @@ from dataclasses import dataclass, field
 from engine import Trigger, TriggerError
 
 USER_PREFIX = "user-"
-TOP = ("watch", "voice")
-BOTTOM = ("atno", "atno_mode", "challenge", "ffma", "vucc")
+# which colour wins on a row: the first match in this order. Any ATNO first,
+# ahead of Watch and your own alarms (since 0.9.20).
+TOP = ("atno", "atno_mode", "watch", "voice")
+BOTTOM = ("challenge", "ffma", "vucc")
 
 BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "4m", "2m")
 CONTINENTS = ("NA", "SA", "EU", "AF", "AS", "OC", "AN")
@@ -47,7 +49,7 @@ NEED_CHOICES: dict[str, str] = {
 
 SOURCES = {"any": "Any spots", "cluster": "Human spots only", "rbn": "RBN (skimmer) only"}
 
-# alert colours: chosen not to look like the built-ins (orange, red, amber, cyan, blue)
+# alert colours: chosen not to look like the built-ins (yellow, orange, red, cyan, blue)
 PALETTE: dict[str, str] = {
     "Green": "#66BB6A",
     "Teal": "#26A69A",
@@ -300,8 +302,8 @@ def split_words(text: str) -> list[str]:
 
 
 def order(triggers: list[Trigger]) -> list[Trigger]:
-    """Watch, Voice, user alerts (kept in their order), Challenge, FFMA, VUCC,
-    then anything else."""
+    """ATNO, ATNO MODE, Watch, Voice, user alerts (kept in their order),
+    Challenge, FFMA, VUCC, then anything else."""
     by_id = {t.id: t for t in triggers}
     top = [by_id[i] for i in TOP if i in by_id]
     bottom = [by_id[i] for i in BOTTOM if i in by_id]

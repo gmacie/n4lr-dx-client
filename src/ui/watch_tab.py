@@ -3,7 +3,7 @@ Voice tick.
 
 Calls (wildcards * and ? allowed) with All or chosen bands, then a table
 with a check box per band, a Voice check box and a delete button.
-Every call highlights orange (the Watch trigger); with Voice ticked it is
+Every call highlights yellow (the Watch trigger); with Voice ticked it is
 also spoken (the Voice trigger). Edits are applied and saved at once.
 """
 
@@ -58,7 +58,7 @@ class WatchTab:
         self.control = ft.Column([ft.Container(ft.Column([
             ft.Row([ft.Text("Watch list", size=18, weight=ft.FontWeight.BOLD), self.count],
                    vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=10),
-            ft.Text("Spots of these calls are highlighted orange and always shown, whatever the band filter "
+            ft.Text("Spots of these calls are highlighted yellow and always shown, whatever the band filter "
                     "on Live Spots. Tick Voice to have them spoken too, and History to save every spot "
                     "of the call (see the History tab).", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
             ft.Row([self.f_call, self.f_voice, self.f_history,

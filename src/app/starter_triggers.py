@@ -2,7 +2,8 @@
 
 They reproduce the old app's five highlight types, in the old priority
 order (first match picks the row colour), with the old colours:
-Watch (orange; red until 0.9.19), Challenge (amber), FFMA (cyan), VUCC (blue).
+Watch (yellow since 0.9.20), Challenge (orange since 0.9.20), FFMA (cyan),
+VUCC (blue).
 Since 0.9.18 also ATNO and ATNO MODE (red; purple in 0.9.18), ahead of
 Challenge, with the DXCC tab. Voice has no
 colour of its own: its calls are also on the Watch list (red), and the
@@ -29,7 +30,7 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
         Trigger(
             id="watch", name="Watch",
             conditions={"watch_list": {"any": [{"call": c} for c in watch]}},
-            actions=[{"type": "highlight", "color": ORANGE_400}, {"type": "show_always"}],
+            actions=[{"type": "highlight", "color": AMBER_200}, {"type": "show_always"}],
         ),
         Trigger(
             id="voice", name="Voice",
@@ -42,7 +43,7 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
             id="challenge", name="Challenge",
             # 60m isn't an ARRL Challenge band, but its slots are flagged too (0.9.14)
             conditions={"needs": {"any": ["new_band_dxcc"]}},
-            actions=[{"type": "highlight", "color": AMBER_200}, {"type": "bold"}],
+            actions=[{"type": "highlight", "color": ORANGE_400}, {"type": "bold"}],
         ),
         Trigger(
             id="ffma", name="FFMA",
@@ -79,7 +80,8 @@ OPTIONAL = {"ffma": "show_ffma", "vucc": "show_vucc", "atno": "show_dxcc", "atno
 
 
 # built-in highlight colours, set again on every start so older files follow
-BUILTIN_COLORS = {"watch": ORANGE_400, "atno": RED_400, "atno_mode": RED_400}
+# 0.9.20: Watch yellow and Challenge orange (swapped)
+BUILTIN_COLORS = {"watch": AMBER_200, "challenge": ORANGE_400, "atno": RED_400, "atno_mode": RED_400}
 
 
 def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool,

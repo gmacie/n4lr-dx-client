@@ -71,7 +71,7 @@ def test_older_alerts_file_gets_atno():
 
 
 def test_older_files_get_the_new_colours():
-    from app.starter_triggers import ORANGE_400
+    from app.starter_triggers import AMBER_200
     old = []
     for t in starter_triggers():  # as saved by 0.9.18: Watch red, ATNO purple
         colour = {"watch": "#EF5350", "atno": "#AB47BC", "atno_mode": "#AB47BC"}.get(t.id)
@@ -81,4 +81,22 @@ def test_older_files_get_the_new_colours():
         old.append(t)
     got = {t.id: next(a["color"] for a in t.actions if a.get("type") == "highlight")
            for t in apply_switches(old, False, False, True) if t.id in ("watch", "atno", "atno_mode")}
-    assert got == {"watch": ORANGE_400, "atno": RED_400, "atno_mode": RED_400}
+    assert got == {"watch": AMBER_200, "atno": RED_400, "atno_mode": RED_400}
+
+
+def test_any_atno_beats_alarms_and_watch(cty):
+    from app import alerts as A
+    from app.starter_triggers import AMBER_200
+    lb = Logbook()
+    lb.add_qso(dxcc=JA, band="20m", mode_group="CW", confirmed=True)
+    alarm = A.AlertForm(name="Any 20m", bands=["20m"], color="#26A69A")
+    ts = A.with_user_alerts(apply_switches(starter_triggers(watch=["JA1W"]), False, False, True), [alarm])
+    c = Controller(ts, cty, NeedsProvider(lb), LotwUsers(), clock=lambda: 1000.0)
+    c.on_spot(Spot(dx_call="JA1ABC", freq_khz=14074, spotter="W3LPL", comment="FT8 -10 dB"))
+    r = c.visible_rows()[0]
+    assert r.color == RED_400 and r.hits[0] == "atno_mode" and alarm.id in r.hits  # alarm still listed
+    c.on_spot(Spot(dx_call="JA1W", freq_khz=14074, spotter="W3LPL", comment="FT8"))
+    r = c.visible_rows()[0]
+    assert r.color == RED_400 and "watch" in r.hits and r.show_always  # still always shown
+    c.on_spot(Spot(dx_call="JA1W", freq_khz=14025, spotter="W3LPL", comment="CW"))  # nothing needed
+    assert c.visible_rows()[0].color == AMBER_200
