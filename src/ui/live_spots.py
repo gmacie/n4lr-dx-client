@@ -76,6 +76,8 @@ def _label(title: str, tag: str, color, tip: str) -> ft.Control:
 
 CHIP_ORDER = ("atno", "challenge", "watch", "ffma", "vucc")  # the colour key, left to right
 
+FILL_GAP = 8  # space between a coloured Call / Alerts box and the next column
+
 class LiveSpots:
     def __init__(self, ctl: Controller, send_command: Callable[[str], None], on_triggers_changed: Callable[[], None],
                  columns: list[str] | None = None, distance_unit: str = "mi",
@@ -314,9 +316,12 @@ class LiveSpots:
                 else:  # all of it on hover, when it's too long for the cell
                     text = self._value(c.key, r)
                     inner = t(text, ft.FontWeight.BOLD, color=on, tooltip=text if "," in text else None)
-                cells.append(ft.Container(inner, width=c.width, expand=c.width is None, bgcolor=r.color,
-                                          border_radius=4, padding=ft.Padding(6, 0, 6, 0),
-                                          alignment=ft.Alignment.CENTER_LEFT, height=26))
+                # a gap after the coloured box, so it doesn't run into the next column
+                box = ft.Container(inner, width=c.width - FILL_GAP if c.width else None, bgcolor=r.color,
+                                   border_radius=4, padding=ft.Padding(6, 0, 6, 0),
+                                   alignment=ft.Alignment.CENTER_LEFT, height=26)
+                cells.append(ft.Container(box, width=c.width, expand=c.width is None,
+                                          padding=ft.Padding(0, 0, FILL_GAP, 0)))
                 continue
             if c.key == "dx_call":
                 # the LoTW "+" sits in a slot of its own, kept empty for non-LoTW
