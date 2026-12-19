@@ -17,7 +17,9 @@ DIVIDER = ft.Colors.with_opacity(0.12, ft.Colors.ON_SURFACE)
 HINT = ft.Colors.ON_SURFACE_VARIANT
 SHOW_MAX = 2000  # spots drawn at once; the file keeps them all
 COLS = [("utc", "UTC", 130), ("freq_khz", "Freq", 80), ("band", "Band", 56), ("mode", "Mode", 56),
-        ("spotter", "Spotter", 110), ("comment", "Comment", 260), ("entity", "Entity", 160), ("alarm", "Alarm", 160)]
+        ("spotter", "Spotter", 110), ("comment", "Comment", 260), ("alarm", "Alarm", 160)]
+DEL_W = 40  # the red x on each line
+# (the entity is the same on every line, so it's shown once, next to the call)
 LABELS = {"watch": "Watch list", "alarm": "Alarms"}
 
 
@@ -32,6 +34,7 @@ class HistoryTab:
                             for f in LABELS}
         self.files = ft.ListView(spacing=0, expand=True)
         self.title = ft.Text("", size=18, weight=ft.FontWeight.BOLD)
+        self.entity = ft.Text("", size=15, color=HINT)
         self.note = ft.Text("", size=12, color=HINT)
         self.del_btn = ft.TextButton(content=ft.Text("Delete this file"), icon=ft.Icons.DELETE_OUTLINE,
                                      icon_color=ft.Colors.RED_400, on_click=self._ask_delete, disabled=True)
@@ -51,7 +54,9 @@ class HistoryTab:
             ft.TextButton(content=ft.Text("Open folder"), icon=ft.Icons.FOLDER_OPEN, on_click=self._open_folder),
         ], spacing=8, expand=True), width=320, bgcolor=CARD, border_radius=10, padding=14)
         right = ft.Container(ft.Column([
-            ft.Row([ft.Column([self.title, self.note], spacing=2, tight=True), self.del_btn],
+            ft.Row([ft.Column([ft.Row([self.title, self.entity], spacing=12,
+                                      vertical_alignment=ft.CrossAxisAlignment.END),
+                               self.note], spacing=2, tight=True), self.del_btn],
                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.START),
             ft.Container(ft.Column([ft.Row([self.head], scroll=ft.ScrollMode.AUTO), self.spots_box], spacing=0, expand=True),
                          expand=True, border=ft.Border.all(1, DIVIDER), border_radius=6),
@@ -98,7 +103,7 @@ class HistoryTab:
                        spacing=3, tight=True),
                 width=w, ink=True, on_click=lambda e, k=k: self._sort_by(k),
                 tooltip=f"Sort by {label.lower()}"))
-        self.head.content = ft.Row(cells, spacing=0)
+        self.head.content = ft.Row(cells + [ft.Container(width=DEL_W)], spacing=0)
 
     def _sort_by(self, key: str) -> None:
         if key == self.sort_key:
@@ -112,11 +117,13 @@ class HistoryTab:
     def _draw_spots(self) -> None:
         if self.chosen is None:
             self.title.value, self.note.value, self.del_btn.disabled = LABELS[self.folder], "", True
+            self.entity.value = ""
             self.spots_box.content = ft.Container(ft.Text("Pick a call on the left", color=ft.Colors.OUTLINE), padding=12)
             return
         rows = sort_rows(self.history.read(self.folder, self.chosen), self.sort_key, self.sort_desc)
         call = rows[0]["call"] if rows else self.chosen.removesuffix(".csv").replace("_", "/")
         self.title.value = call
+        self.entity.value = next((r["entity"] for r in rows if r.get("entity")), "")
         shown = f" (first {SHOW_MAX:,} shown)" if len(rows) > SHOW_MAX else ""
         self.note.value = (f"{len(rows):,} spot{'s' if len(rows) != 1 else ''}{shown} · {LABELS[self.folder]} · "
                            f"{self.history.path(self.folder, self.chosen)}")
@@ -125,10 +132,16 @@ class HistoryTab:
         lines = ft.ListView(spacing=0, expand=True, controls=[
             ft.Container(ft.Row([ft.Text(r.get(k, ""), width=w, size=13, no_wrap=True,
                                          overflow=ft.TextOverflow.ELLIPSIS, tooltip=r.get(k) if k == "comment" else None)
-                                 for k, _, w in COLS], spacing=0),
-                         padding=ft.Padding(10, 3, 10, 3), border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
+                                 for k, _, w in COLS]
+                                + [ft.Container(ft.IconButton(icon=ft.Icons.CLOSE, icon_color=ft.Colors.RED_400,
+                                                              icon_size=16, tooltip="Delete this spot",
+                                                              on_click=lambda e, r=r: self._delete_line(r)),
+                                                width=DEL_W, height=26, alignment=ft.Alignment.CENTER)],
+                                spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                         padding=ft.Padding(10, 1, 10, 1), border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)), data=r)
             for r in rows[:SHOW_MAX]])
-        self.spots_box.content = ft.Row([ft.Container(lines, width=sum(w for _, _, w in COLS) + 20)],
+        self._lines, self._count = lines, len(rows)
+        self.spots_box.content = ft.Row([ft.Container(lines, width=sum(w for _, _, w in COLS) + DEL_W + 20)],
                                         scroll=ft.ScrollMode.AUTO, expand=True,
                                         vertical_alignment=ft.CrossAxisAlignment.STRETCH)
 
@@ -149,6 +162,23 @@ class HistoryTab:
         d.mkdir(parents=True, exist_ok=True)
         target = self.history.path(self.folder, self.chosen) if self.chosen else d / "x"
         self.show_in_folder(target)
+
+    def _delete_line(self, row: dict) -> None:
+        """The red x: that one spot goes at once (no question: it's one line)."""
+        if self.chosen is None:
+            return
+        if not self.history.delete_line(self.folder, self.chosen, row):
+            return
+        self._count -= 1
+        if self._count <= 0:  # that was the last one: the file is gone
+            self.chosen = None
+            self.refresh()
+        else:  # take out just that line, so the list stays where you've scrolled to
+            self._lines.controls = [c for c in self._lines.controls if c.data is not row]
+            self.note.value = (f"{self._count:,} spot{'s' if self._count != 1 else ''} · {LABELS[self.folder]} · "
+                               f"{self.history.path(self.folder, self.chosen)}")
+            self.files.controls = [self._file_row(i) for i in self.history.files(self.folder)]
+        self.page.update()
 
     def _ask_delete(self, e) -> None:
         if self.chosen is None:

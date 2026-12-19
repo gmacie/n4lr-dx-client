@@ -124,6 +124,30 @@ class History:
         """The file's spots, newest first."""
         return list(reversed(self._rows(self.path(folder, name))))
 
+    def delete_line(self, folder: str, name: str, row: dict) -> bool:
+        """Remove one spot (the first line equal to `row`). The file goes too when
+        it was the last one. Returns False if the line wasn't there."""
+        with self._lock:
+            p = self.path(folder, name)
+            rows = self._rows(p)
+            want = {k: row.get(k, "") or "" for k in COLUMNS}
+            for i, r in enumerate(rows):
+                if {k: r.get(k, "") or "" for k in COLUMNS} == want:
+                    break
+            else:
+                return False
+            del rows[i]
+            if not rows:
+                p.unlink(missing_ok=True)
+                return True
+            tmp = p.with_suffix(".tmp")
+            with tmp.open("w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
+                w.writeheader()
+                w.writerows(rows)
+            tmp.replace(p)
+            return True
+
     def delete(self, folder: str, name: str) -> None:
         with self._lock:
             self.path(folder, name).unlink(missing_ok=True)

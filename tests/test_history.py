@@ -92,3 +92,16 @@ def test_file_list_shows_the_newest_spot_wherever_it_is(tmp_path):
                                 "2026-12-13 14:55,14195.0,3Y0J,20m,SSB,G3XYZ,,,Watch\n"
                                 "2026-12-09 23:30,7004.0,3Y0J,40m,CW,N4ZKF,,,Watch\n")
     assert History(tmp_path).files("watch")[0].last == "2026-12-13 14:55"
+
+
+def test_delete_one_line(tmp_path):
+    h = History(tmp_path)
+    t = watch_trigger([{"call": "3Y0J", "bands": [], "history": True}])
+    h.record_spot(spot(band="20m"), [t], "Peter 1 I.")
+    h.record_spot(spot(band="15m"), [t], "Peter 1 I.")
+    rows = h.read("watch", "3Y0J.csv")
+    assert h.delete_line("watch", "3Y0J.csv", rows[0])  # the 15m one
+    assert [r["band"] for r in h.read("watch", "3Y0J.csv")] == ["20m"]
+    assert not h.delete_line("watch", "3Y0J.csv", rows[0])  # already gone
+    assert h.delete_line("watch", "3Y0J.csv", rows[1])  # the last one: the file goes too
+    assert h.files("watch") == []

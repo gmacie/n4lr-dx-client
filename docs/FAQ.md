@@ -151,7 +151,8 @@ time (UTC), frequency, band, mode, spotter, comment, entity, and what caught it.
   heard it and when.
 - The **History** tab shows the files, newest spot first, and a file's spots.
   Click a column heading to sort by it (date, band, mode, frequency, spotter
-  and so on); click it again to turn the order round.
+  and so on); click it again to turn the order round. The red **×** at the end of a
+  line deletes just that spot.
   **Delete this file** removes it; nothing is deleted on its own. **Open
   folder** shows the files, which open in Excel.
 - Untick History to stop saving; the file stays until you delete it.
