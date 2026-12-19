@@ -11,8 +11,10 @@ them as words; "/" is read as "stroke" and "20m" as "20 meters".
 
 from __future__ import annotations
 
+import atexit
 import base64
 import logging
+import tempfile
 import queue
 import shutil
 import subprocess
@@ -137,22 +139,32 @@ class Speaker:
     def _speak(self, text: str) -> None:
         kind, cmd = self._cmd
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        # run it from the temp folder, not the app's: a speech process left
+        # behind would otherwise keep the app folder "in use", so Windows
+        # wouldn't let you delete an old copy without admin rights
+        cwd = tempfile.gettempdir()
         if kind == "each":
-            subprocess.run(cmd + [text], check=False, creationflags=flags)
+            subprocess.run(cmd + [text], check=False, creationflags=flags, cwd=cwd)
             return
         if self._proc is None or self._proc.poll() is not None:
             self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                          stderr=subprocess.DEVNULL, creationflags=flags,
+                                          stderr=subprocess.DEVNULL, creationflags=flags, cwd=cwd,
                                           text=True, encoding="utf-8", bufsize=1)
+            atexit.register(self.close)  # stopped when the app closes, not left running
         self._proc.stdin.write(text + "\n")
         self._proc.stdin.flush()
         if not self._proc.stdout.readline():  # wait until spoken; "" means it died
             self._proc = None
 
     def close(self) -> None:
-        if self._proc and self._proc.poll() is None:
+        proc = self._proc
+        if proc and proc.poll() is None:
             try:
-                self._proc.stdin.close()
-                self._proc.terminate()
+                proc.stdin.close()
+                proc.terminate()
+                proc.wait(timeout=2)
             except Exception:
-                pass
+                try:
+                    proc.kill()
+                except Exception:
+                    pass

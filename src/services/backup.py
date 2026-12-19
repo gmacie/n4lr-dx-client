@@ -53,13 +53,22 @@ def find_previous(data: Path) -> Path | None:
 def find_previous_all(data: Path) -> list[Path]:
     """The data folders of every other copy of the app beside this one that
     has settings, most recently used first (none if this copy already has
-    settings). Looks at the folders next to this app's folder, and one level
-    inside them."""
+    settings). Looks at the folders next to this app's folder, one level
+    inside them, and the folder this copy sits in: Windows' Extract All adds
+    the zip's name as a folder, so unzipping into the old copy's folder puts
+    the new one inside it."""
     data = Path(data)
     if (data / "settings.json").exists():
         return []
     app_dir = data.parent
     found = []
+    outer = app_dir.parent  # e.g. C:\Ham\LRspots when this is C:\Ham\LRspots\N4LR-DX-Client-v0.9.20-windows
+    try:
+        s = outer / "data" / "settings.json"
+        if s.is_file() and _is_app_folder(outer) and outer.resolve() != app_dir.resolve():
+            found.append((s.stat().st_mtime, outer / "data"))
+    except OSError:
+        pass
     try:
         siblings = [d for d in app_dir.parent.iterdir() if d.is_dir()]
     except OSError:

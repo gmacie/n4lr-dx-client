@@ -156,3 +156,10 @@ def test_restore_refuses_a_zip_without_settings(tmp_path):
 def test_nothing_to_back_up(tmp_path):
     with pytest.raises(FileNotFoundError):
         B.make_backup(tmp_path, tmp_path / "b")
+
+
+def test_finds_the_copy_it_was_unzipped_into(tmp_path):
+    # Windows' Extract All added the zip's name: the new copy sits inside the old one
+    old = make_copy(tmp_path, "LRspots", {"callsign": "N4LR"})
+    new = make_copy(old, "N4LR-DX-Client-v0.9.20-beta.1-windows")
+    assert B.find_previous_all(new / "data") == [old / "data"]

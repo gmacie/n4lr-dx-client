@@ -50,3 +50,13 @@ def test_mute_keeps_alarms_quiet_but_not_tests():
     sp.set_muted(False)
     sp.alert("3Y0J on 15 meters")
     assert sp._q.qsize() == 2
+
+
+def test_close_stops_a_running_speech_process(tmp_path):
+    import subprocess, sys
+    from services.speech import Speaker
+    sp = Speaker.__new__(Speaker)
+    sp._proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=subprocess.PIPE,
+                                text=True)
+    sp.close()
+    assert sp._proc.poll() is not None  # gone, not left running

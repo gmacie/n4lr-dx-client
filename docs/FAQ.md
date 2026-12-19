@@ -223,7 +223,8 @@ Don't use the DXCC tab? Turn it off in **Settings > Award tabs**.
 ### How do I install a new version without losing my settings?
 
 Unzip the new version into any folder, a new one is fine, and run it. On its
-first start it looks for your previous copy in the folders beside it and asks:
+first start it looks for your previous copy in the folders beside it (and, from
+0.9.21, in the folder it was unzipped into) and asks:
 
 > **Settings from your previous version** … *Copy my settings* / *Start fresh*
 
@@ -235,6 +236,28 @@ happy with the new one.
 
 (This works from 0.9.8 on. If an older version asks to copy settings from
 `%APPDATA%`, ignore it: those are very old settings.)
+
+**Windows put it in an extra folder?** Windows' **Extract All** adds the zip's
+name to the end of the folder you choose, for example
+`C:\Ham\LRspots\N4LR-DX-Client-v0.9.20-beta.1-windows`. To unzip straight into
+`C:\Ham\LRspots`, delete that last part in the Extract All box before you click
+Extract. Either way works; it's just where the files go.
+
+**Windows won't let you delete the old copy's folder** (it asks for
+administrator permission, or says the folder is in use)? Something still has a
+file open in it. Before 0.9.21, the hidden PowerShell process that speaks the
+voice alarms could stay running for a while after the app closed. Close the
+app, wait a minute and try again. If it still won't go, open Task Manager, end
+any **Windows PowerShell** task under Background processes, then delete the
+folder (or just restart Windows). From 0.9.21, the app stops that process when
+it closes. A folder under `C:\Program Files` always needs administrator rights:
+unzip into a folder of your own instead, such as `C:\Ham\LRspots`.
+
+**It didn't offer to copy your settings?** That happens when the new copy isn't
+beside the old one (before 0.9.21, also when it was unzipped inside the old
+copy's folder). Copy the `data` folder from your old copy into the new copy's
+folder before you start it, or use **Settings > Data > Back up now** in the old
+copy and **Restore...** in the new one.
 
 ### How do I back up my settings?
 

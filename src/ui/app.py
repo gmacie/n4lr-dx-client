@@ -301,6 +301,12 @@ async def main(page: ft.Page):
                 size=12, color=ft.Colors.OUTLINE),
     ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True)
     speaker = speech.Speaker()
+
+    def on_window(e) -> None:  # stop the speech process with the app, so it can't keep the folder in use
+        if e.type == ft.WindowEventType.CLOSE:
+            speaker.close()
+
+    page.window.on_event = on_window
     watch_tab = WatchTab(ctl, watch_changed, speaker)
     history_tab = HistoryTab(page, history, cluster_log_mod.show_in_folder)
 
@@ -828,7 +834,7 @@ async def main(page: ft.Page):
         lines.append(ft.Text("The app now closes; start it again to use what you restored."))
         return ft.AlertDialog(modal=True, title=ft.Text("Backup restored"),
                               content=ft.Column(lines, tight=True, spacing=8, width=520),
-                              actions=[ft.Button(content=ft.Text("Close the app"), on_click=lambda e: os._exit(0))])
+                              actions=[ft.Button(content=ft.Text("Close the app"), on_click=lambda e: (speaker.close(), os._exit(0)))])
 
     def when(info) -> str:
         return info.get("made", "?").replace("T", " ")[:16]
