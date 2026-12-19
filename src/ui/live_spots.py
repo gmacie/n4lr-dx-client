@@ -76,6 +76,7 @@ def _label(title: str, tag: str, color, tip: str) -> ft.Control:
 
 CHIP_ORDER = ("atno", "challenge", "watch", "ffma", "vucc")  # the colour key, left to right
 
+HIDDEN_ALERTS = {"voice"}  # matched, but not named in the Alerts column
 FILL_GAP = 8  # space between a coloured Call / Alerts box and the next column
 
 class LiveSpots:
@@ -245,7 +246,8 @@ class LiveSpots:
             return f"{s.time:%H%M}Z"
         if key == "alerts":
             names = {t.id: t.name for t in self.ctl.triggers}
-            return ", ".join(alert_label(h, names.get(h, h), s) for h in r.hits)
+            # Voice isn't listed: it only says the call is spoken, and Watch already names it
+            return ", ".join(alert_label(h, names.get(h, h), s) for h in r.hits if h not in HIDDEN_ALERTS)
         if key == "band":
             return s.band or ""
         if key == "freq":
