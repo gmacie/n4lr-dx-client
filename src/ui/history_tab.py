@@ -1,7 +1,7 @@
 """History tab: the spot history files (app.history), to look at and delete.
 
 Left: Watch / Alarms, then the files (one per call), newest spot first.
-Right: the chosen file's spots, newest first, with Delete and Open folder.
+Right: the chosen file's spots, newest first (click a heading to sort), with Delete and Open folder.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from typing import Callable
 
 import flet as ft
 
-from app.history import History
+from app.history import History, sort_rows
 
 CARD = ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE)
 DIVIDER = ft.Colors.with_opacity(0.12, ft.Colors.ON_SURFACE)
@@ -26,6 +26,7 @@ class HistoryTab:
         self.page, self.history, self.show_in_folder = page, history, show_in_folder
         self.folder = "watch"
         self.chosen: str | None = None  # file name in self.folder
+        self.sort_key, self.sort_desc = "utc", True  # newest first; click a heading to sort by it
 
         self.folder_btns = {f: ft.TextButton(content=ft.Text(LABELS[f]), on_click=lambda e, f=f: self._pick_folder(f))
                             for f in LABELS}
@@ -36,9 +37,9 @@ class HistoryTab:
                                      icon_color=ft.Colors.RED_400, on_click=self._ask_delete, disabled=True)
         self.spots_box = ft.Container(expand=True)
 
-        head = ft.Container(ft.Row([ft.Container(ft.Text(label, weight=ft.FontWeight.BOLD, size=12), width=w)
-                                    for _, label, w in COLS], spacing=0),
-                            padding=ft.Padding(10, 6, 10, 6), bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.ON_SURFACE))
+        self.head = ft.Container(padding=ft.Padding(10, 6, 10, 6),
+                                 bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.ON_SURFACE))
+        self._draw_head()
         left = ft.Container(ft.Column([
             ft.Row([ft.Text("Spot history", size=18, weight=ft.FontWeight.BOLD),
                     ft.IconButton(icon=ft.Icons.REFRESH, tooltip="Refresh", on_click=lambda e: self.refresh())],
@@ -52,7 +53,7 @@ class HistoryTab:
         right = ft.Container(ft.Column([
             ft.Row([ft.Column([self.title, self.note], spacing=2, tight=True), self.del_btn],
                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.START),
-            ft.Container(ft.Column([ft.Row([head], scroll=ft.ScrollMode.AUTO), self.spots_box], spacing=0, expand=True),
+            ft.Container(ft.Column([ft.Row([self.head], scroll=ft.ScrollMode.AUTO), self.spots_box], spacing=0, expand=True),
                          expand=True, border=ft.Border.all(1, DIVIDER), border_radius=6),
         ], spacing=8, expand=True), expand=True, bgcolor=CARD, border_radius=10, padding=14)
         self.control = ft.Row([left, right], spacing=12, expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH)
@@ -84,15 +85,39 @@ class HistoryTab:
             bgcolor=ft.Colors.with_opacity(0.16, ft.Colors.PRIMARY) if on else None,
             border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
 
+    def _draw_head(self) -> None:
+        """Column headings: click to sort, click again to turn the order round."""
+        cells = []
+        for k, label, w in COLS:
+            on = k == self.sort_key
+            arrow = (ft.Icon(ft.Icons.ARROW_DOWNWARD if self.sort_desc else ft.Icons.ARROW_UPWARD, size=13,
+                             color=ft.Colors.PRIMARY) if on else None)
+            cells.append(ft.Container(
+                ft.Row([ft.Text(label, weight=ft.FontWeight.BOLD, size=12,
+                                color=ft.Colors.PRIMARY if on else None)] + ([arrow] if arrow else []),
+                       spacing=3, tight=True),
+                width=w, ink=True, on_click=lambda e, k=k: self._sort_by(k),
+                tooltip=f"Sort by {label.lower()}"))
+        self.head.content = ft.Row(cells, spacing=0)
+
+    def _sort_by(self, key: str) -> None:
+        if key == self.sort_key:
+            self.sort_desc = not self.sort_desc
+        else:  # dates newest first; bands, modes and the rest from the top (160m, A...)
+            self.sort_key, self.sort_desc = key, key == "utc"
+        self._draw_head()
+        self._draw_spots()
+        self.page.update()
+
     def _draw_spots(self) -> None:
         if self.chosen is None:
             self.title.value, self.note.value, self.del_btn.disabled = LABELS[self.folder], "", True
             self.spots_box.content = ft.Container(ft.Text("Pick a call on the left", color=ft.Colors.OUTLINE), padding=12)
             return
-        rows = self.history.read(self.folder, self.chosen)
+        rows = sort_rows(self.history.read(self.folder, self.chosen), self.sort_key, self.sort_desc)
         call = rows[0]["call"] if rows else self.chosen.removesuffix(".csv").replace("_", "/")
         self.title.value = call
-        shown = f" (newest {SHOW_MAX:,} shown)" if len(rows) > SHOW_MAX else ""
+        shown = f" (first {SHOW_MAX:,} shown)" if len(rows) > SHOW_MAX else ""
         self.note.value = (f"{len(rows):,} spot{'s' if len(rows) != 1 else ''}{shown} · {LABELS[self.folder]} · "
                            f"{self.history.path(self.folder, self.chosen)}")
         self.del_btn.disabled = False

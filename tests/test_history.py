@@ -68,3 +68,27 @@ def test_watch_entries_keep_history_flag():
     assert W.set_history(list(back.values()), "K1ABC", True)[1]["history"]
     # the engine accepts the history key, and it doesn't change what matches
     assert w.matches(spot("3Y0J"))
+
+
+def test_sort_rows():
+    from app.history import sort_rows
+    rows = [{"utc": "2026-12-01 10:00", "band": "20m", "mode": "CW", "freq_khz": "14025.0"},
+            {"utc": "2026-12-03 10:00", "band": "160m", "mode": "FT8", "freq_khz": "1840.0"},
+            {"utc": "2026-12-02 10:00", "band": "20m", "mode": "SSB", "freq_khz": "14195.0"},
+            {"utc": "2026-12-04 10:00", "band": "", "mode": "", "freq_khz": ""}]
+    utc = lambda rs: [r["utc"][8:10] for r in rs]  # noqa: E731
+    assert utc(sort_rows(rows)) == ["04", "03", "02", "01"]  # newest first
+    assert utc(sort_rows(rows, "utc", desc=False)) == ["01", "02", "03", "04"]
+    # 160m before 20m (band order, not A to Z); same band newest first; blank last
+    assert utc(sort_rows(rows, "band", desc=False)) == ["03", "02", "01", "04"]
+    assert utc(sort_rows(rows, "mode", desc=False)) == ["01", "03", "02", "04"]  # CW, FT8, SSB
+    assert utc(sort_rows(rows, "freq_khz", desc=False)) == ["03", "01", "02", "04"]  # as numbers
+
+
+def test_file_list_shows_the_newest_spot_wherever_it_is(tmp_path):
+    d = tmp_path / "watch"
+    d.mkdir()
+    (d / "3Y0J.csv").write_text("utc,freq_khz,call,band,mode,spotter,comment,entity,alarm\n"
+                                "2026-12-13 14:55,14195.0,3Y0J,20m,SSB,G3XYZ,,,Watch\n"
+                                "2026-12-09 23:30,7004.0,3Y0J,40m,CW,N4ZKF,,,Watch\n")
+    assert History(tmp_path).files("watch")[0].last == "2026-12-13 14:55"

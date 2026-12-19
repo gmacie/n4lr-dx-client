@@ -114,7 +114,8 @@ class History:
         out = []
         for p in sorted(d.glob("*.csv")) if d.is_dir() else []:
             rows = self._rows(p)
-            last = rows[-1] if rows else {}
+            # the newest spot, wherever it is in the file (a file edited in Excel may be re-sorted)
+            last = max(rows, key=lambda r: r.get("utc") or "") if rows else {}
             out.append(FileInfo(folder, p.name, last.get("call") or p.stem.replace("_", "/"),
                                 len(rows), last.get("utc", ""), p.stat().st_size))
         return sorted(out, key=lambda i: i.last, reverse=True)
@@ -134,3 +135,34 @@ class History:
         except OSError:
             return []
         return [r for r in csv.DictReader(io.StringIO(text)) if r.get("call") is not None]
+
+
+# band order for sorting: low to high, anything else after
+_BAND_ORDER = ["2200m", "630m", "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m",
+               "6m", "4m", "2m", "1.25m", "70cm", "23cm"]
+SORT_KEYS = ("utc", "freq_khz", "call", "band", "mode", "spotter", "comment", "entity", "alarm")
+
+
+def sort_rows(rows: list[dict], key: str = "utc", desc: bool = True) -> list[dict]:
+    """The History tab's sort: by date (utc), band (in band order), frequency
+    (as a number) or any other column (A to Z, any case). Ties: newest first."""
+    if key not in SORT_KEYS:
+        key = "utc"
+    newest = sorted(rows, key=lambda r: r.get("utc") or "", reverse=True)
+    if key == "utc":
+        return newest if desc else list(reversed(newest))
+
+    def value(r):
+        v = (r.get(key) or "").strip()
+        if key == "band":
+            b = v.lower()
+            return (0, _BAND_ORDER.index(b)) if b in _BAND_ORDER else (1, len(_BAND_ORDER)) if b else (2, 0)
+        if key == "freq_khz":
+            try:
+                return (0, float(v))
+            except ValueError:
+                return (1, 0.0)
+        return (0, v.upper()) if v else (1, "")
+
+    # stable sort, so within the same band / mode the newest stays on top
+    return sorted(newest, key=value, reverse=desc)
