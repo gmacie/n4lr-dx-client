@@ -60,13 +60,20 @@ class SpotRow:
 SUPERSEDES = {"atno": ("atno_mode", "challenge"), "atno_mode": ("challenge",)}
 
 
+# how ATNO MODE names the spot's mode in the Alerts column: ATNO CW, ATNO SSB, ATNO DIGI
+MODE_WORD = {"CW": "CW", "PHONE": "SSB", "DIGI": "DIGI"}
+
+
 def alert_label(trigger_id: str, name: str, spot: Spot) -> str:
-    """The Alerts column name: ATNO / ATNO MODE get " - W" when you've worked
-    it but not confirmed it (from your ADIF import or LoTW's QSO list)."""
+    """The Alerts column name. ATNO MODE says the spot's mode (ATNO CW); ATNO
+    and ATNO MODE get " - W" when you've worked it but not confirmed it (from
+    your ADIF import or LoTW's QSO list)."""
     if trigger_id == "atno" and "unconfirmed_dxcc" in spot.needs:
         return f"{name} - W"
-    if trigger_id == "atno_mode" and "worked_mode_dxcc" in spot.needs:
-        return f"{name} - W"
+    if trigger_id == "atno_mode":
+        word = MODE_WORD.get(spot.mode_group or "")
+        label = f"ATNO {word}" if word else name
+        return f"{label} - W" if "worked_mode_dxcc" in spot.needs else label
     return name
 
 

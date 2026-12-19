@@ -73,7 +73,7 @@ class AlertsTab:
                     ft.Container(expand=True),
                     ft.Button(content=ft.Text("New alarm"), icon=ft.Icons.ADD, on_click=self._new)]),
             ft.Text("Higher in the list wins the row colour when a spot matches more than one alarm. "
-                    "Watch / Voice always come first; Challenge, FFMA and VUCC last.", size=12, color=HINT),
+                    "Any ATNO comes first, then Watch / Voice; Challenge, FFMA and VUCC last.", size=12, color=HINT),
             ft.Container(self.list, border=ft.Border.all(1, DIVIDER), border_radius=6, expand=True),
         ], spacing=8, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH), width=470, bgcolor=CARD, border_radius=10, padding=16)
 
@@ -101,8 +101,9 @@ class AlertsTab:
         self.g_modes = CheckGroup(list(A.MODE_CHOICES))
         self.g_needs = CheckGroup(list(A.NEED_CHOICES.values()), {v: k for k, v in A.NEED_CHOICES.items()})
         self.g_sp_cont = CheckGroup(A.CONTINENTS)
-        self.f_source = ft.RadioGroup(value="any", content=ft.Row(
-            [ft.Radio(value=k, label=v) for k, v in A.SOURCES.items()]))
+        # the Any / Human / RBN choice was taken off the form in 0.9.21; an alarm
+        # that already had one keeps it when it's edited and saved
+        self._source = "any"
         self.f_cq = ft.TextField(label="DX CQ zones", hint_text="e.g. 3, 4, 14-16  (blank = any)", width=260,
                                  dense=True)
         self.f_grid = ft.TextField(label="DX grid squares", hint_text="e.g. EM50, FN, IO9?  (blank = any)",
@@ -159,8 +160,7 @@ class AlertsTab:
                             size=12, color=HINT)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             _section("Needed for me (from your LoTW log)"),
             self.g_needs.control,
-            _section("Spot"),
-            self.f_source,
+            _section("Comment"),
             self.f_words,
             _section("When it matches"),
             ft.Row([ft.Text("Colour", size=12, color=HINT), self.swatches], spacing=12,
@@ -310,7 +310,7 @@ class AlertsTab:
         self.f_time_from.value, self.f_time_to.value = f.time_from, f.time_to
         self.f_cq.value = A.format_zones(f.cq_zones)
         self.f_grid.value = ", ".join(f.grids)
-        self.f_source.value = f.source
+        self._source = f.source
         self.f_words.value = ", ".join(f.comment_words)
         self.color = f.color
         self._draw_swatches()
@@ -335,7 +335,7 @@ class AlertsTab:
             calls=A.split_words(self.f_calls.value), entities=list(self.entities),
             not_calls=A.split_words(self.f_not_calls.value), not_prefixes=A.split_words(self.f_not_prefixes.value),
             dx_cont=self.g_dx_cont.get(), spotter_cont=self.g_sp_cont.get(), bands=self.g_bands.get(),
-            modes=self.g_modes.get(), needs=self.g_needs.get(), source=self.f_source.value or "any",
+            modes=self.g_modes.get(), needs=self.g_needs.get(), source=self._source or "any",
             time_from=(self.f_time_from.value or "").strip(), time_to=(self.f_time_to.value or "").strip(),
             cq_zones=zones, grids=A.split_words(self.f_grid.value),
             comment_words=A.split_words(self.f_words.value), color=self.color,

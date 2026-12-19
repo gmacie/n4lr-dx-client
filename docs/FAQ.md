@@ -24,6 +24,7 @@
   - [How long are spots kept on Live Spots?](#how-long-are-spots-kept-on-live-spots)
   - [How do the colours on Live Spots work?](#how-do-the-colours-on-live-spots-work)
   - [What's the difference between the Alarms tab and the Alerts column?](#whats-the-difference-between-the-alarms-tab-and-the-alerts-column)
+  - [What is "Needed for me" in an alarm?](#what-is-needed-for-me-in-an-alarm)
   - [The cluster sysop wants to see what my app sent and received](#the-cluster-sysop-wants-to-see-what-my-app-sent-and-received)
   - [Windows says "Windows protected your PC"](#windows-says-windows-protected-your-pc)
   - [Where does the cluster server list come from?](#where-does-the-cluster-server-list-come-from)
@@ -338,9 +339,9 @@ app and don't change what the node sends.
   **yellow** for Watch, **red** for ATNO, **orange** for Challenge, **cyan** for
   FFMA and **blue** for VUCC.
 - **Red (DXCC):** **ATNO** is an entity you haven't confirmed on any band or
-  mode (by LoTW or a paper card). **ATNO MODE** is one you still need confirmed on this mode (CW, SSB or
-  digital). Either one shows instead of "Challenge". **- W** after it (for
-  example "ATNO - W") means you've worked it but it isn't confirmed yet; that
+  mode (by LoTW or a paper card). **ATNO CW**, **ATNO SSB** or **ATNO DIGI** is one you
+  still need confirmed on the spot's mode. Either one shows instead of
+  "Challenge". **- W** after it (for example "ATNO - W" or "ATNO CW - W") means you've worked it but it isn't confirmed yet; that
   comes from your [ADIF import](#what-does-the-w-on-the-dxcc-and-challenge-tabs-mean).
   Turning the DXCC tab off in **Settings > Award tabs** turns these off too.
 
@@ -350,6 +351,28 @@ The **Alarms** tab is where you make your own rules ("VP8* on 20m", "new band
 DXCC on 160m CW"...). The **Alerts** column on Live Spots names everything a
 spot matched: your Watch list, Challenge, FFMA, VUCC, and any of your alarms.
 (Before 0.9.14 the tab was also called Alerts.)
+
+### What is "Needed for me" in an alarm?
+
+The **Needed for me** ticks make an alarm match only the spots you still need,
+from your LoTW log (and your ADIF import):
+
+- **New DXCC (never worked):** an entity you've never worked
+- **Unconfirmed DXCC:** worked, but not confirmed
+- **New band DXCC:** an entity you still need on the spot's band
+- **New mode DXCC:** an entity you still need on the spot's mode (CW, SSB or digital)
+
+The built-in highlights already show these for every spot: the first two are
+**ATNO** and **ATNO - W**, the third is **Challenge**, and the fourth is
+**ATNO CW / SSB / DIGI**. So if all you want is to see needed spots, you don't
+need these ticks.
+
+They're for combining "needed" with an alarm's other settings and actions. For
+example, "New band DXCC, 160m, CW, spotted from NA, speak it". The built-in
+highlights never speak and don't save to History. Without the tick, a 160m CW
+alarm speaks for every 160m CW spot; with it, only for the ones you still need.
+
+Leave them all unticked and the alarm doesn't care whether you need the station.
 
 ### The cluster sysop wants to see what my app sent and received
 

@@ -373,7 +373,7 @@ class LiveSpots:
         FFMA and VUCC are turned on and off in Settings."""
         tips = {"watch": "Watch list call", "voice": "Watch list call with voice",
                 "atno": "ATNO: entity not confirmed on any band or mode\n"
-                        "ATNO MODE: entity you still need confirmed on this mode (CW, SSB or digital)\n"
+                        "ATNO CW / SSB / DIGI: entity you still need confirmed on that mode\n"
                         "- W after it: worked, not confirmed (from your ADIF import)",
                 "challenge": "Needed band for DXCC Challenge", "ffma": "Needed FFMA grid",
                 "vucc": "Needed 6m grid (VUCC)"}

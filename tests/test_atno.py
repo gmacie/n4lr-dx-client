@@ -46,10 +46,10 @@ def test_atno_mode_and_its_w(cty):
     lb.add_qso(dxcc=JA, band="20m", mode_group="CW", confirmed=True)
     c = make(cty, lb)
     r, labels = row(c, "JA1ABC", 14074, "FT8 -10 dB")  # digital not confirmed, never worked
-    assert labels == ["ATNO MODE"] and r.color == RED_400
+    assert labels == ["ATNO DIGI"] and r.color == RED_400
     lb.add_qso(dxcc=JA, band="40m", mode_group="DIGI", confirmed=False)
     r, labels = row(c, "JA1ABD", 14074, "FT8 -10 dB")
-    assert labels == ["ATNO MODE - W"]
+    assert labels == ["ATNO DIGI - W"]
 
 
 def test_confirmed_mode_leaves_challenge(cty):
@@ -100,3 +100,11 @@ def test_any_atno_beats_alarms_and_watch(cty):
     assert r.color == RED_400 and "watch" in r.hits and r.show_always  # still always shown
     c.on_spot(Spot(dx_call="JA1W", freq_khz=14025, spotter="W3LPL", comment="CW"))  # nothing needed
     assert c.visible_rows()[0].color == AMBER_200
+
+
+def test_atno_mode_names_the_mode(cty):
+    lb = Logbook()
+    lb.add_qso(dxcc=JA, band="20m", mode_group="DIGI", confirmed=True)
+    c = make(cty, lb)
+    assert row(c, "JA1ABC", 14025, "CW 10 dB")[1] == ["ATNO CW"]
+    assert row(c, "JA1ABD", 14195, "SSB 59")[1] == ["ATNO SSB"]
