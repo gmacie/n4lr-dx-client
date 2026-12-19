@@ -61,6 +61,7 @@ class GridAwardView:
         lb = self.logbook
         confirmed = set(lb.confirmed_grids.get(self.band, set())) if lb else set()
         details = lb.grid_details(self.band) if lb else {}
+        self._paper = lb.paper_grids(self.band) if lb else set()  # ✓*: a paper card, not (yet) LoTW
         grids = sorted(self.universe) if self.universe is not None else sorted(confirmed)
         have = confirmed & set(grids)
         total = len(grids)
@@ -74,11 +75,19 @@ class GridAwardView:
         elif confirmed and not details:
             info.append("Do a full LoTW sync once (Settings > Sync LoTW) to fill in callsigns and dates.")
 
+        n_paper = len(self._paper & have)
+        paper_span = ([ft.TextSpan(f"     {n_paper} by paper card{'s' if n_paper != 1 else ''} (marked *)",
+                                   style=ft.TextStyle(size=14, color=ft.Colors.ON_SURFACE_VARIANT))]
+                      if n_paper else [])
         count = (ft.Text(spans=[
             ft.TextSpan(f"Confirmed: {len(have)}/{total}", style=ft.TextStyle(size=18, weight=ft.FontWeight.BOLD)),
             ft.TextSpan(f"     ({100 * len(have) / total:.1f}% complete)", style=ft.TextStyle(size=16, color=GREEN)),
-        ]) if self.universe is not None else
-            ft.Text(f"Confirmed: {len(have)} grids", size=18, weight=ft.FontWeight.BOLD))
+        ] + paper_span) if self.universe is not None else
+            ft.Text(spans=[ft.TextSpan(f"Confirmed: {len(have)} grids",
+                                       style=ft.TextStyle(size=18, weight=ft.FontWeight.BOLD))] + paper_span))
+        compare_btn = ft.TextButton(content=ft.Text("Compare with LoTW..."), icon=ft.Icons.COMPARE_ARROWS,
+                                    on_click=self._ask_compare, disabled=lb is None,
+                                    tooltip="Paste LoTW's grid list and see which grids differ")
         account = lb.account.name if lb and lb.account else None
         self.card.controls = [
             ft.Row([ft.Text(self.title, size=22, weight=ft.FontWeight.BOLD)] +
@@ -88,8 +97,8 @@ class GridAwardView:
                    spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Text(self.subtitle, size=13, color=ft.Colors.ON_SURFACE_VARIANT),
             ft.Container(height=4),
-            ft.Row([count, ft.Container(width=40)] + ([needed_box] if self.universe is not None else []),
-                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ft.Row([count, ft.Container(width=40)] + ([needed_box] if self.universe is not None else [])
+                   + [compare_btn], vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True),
             ft.Text("   ".join(info), size=12, color=ft.Colors.ON_SURFACE_VARIANT),
         ]
 
@@ -104,6 +113,9 @@ class GridAwardView:
         if have:
             badge = ft.Container(ft.Text(grid, size=12, weight=ft.FontWeight.BOLD, color=ft.Colors.BLACK),
                                  bgcolor=GREEN, border_radius=4, padding=ft.Padding(6, 3, 6, 3))
+            if grid in self._paper:  # confirmed by a paper card (your ADIF), not LoTW
+                badge = ft.Row([badge, ft.Text("*", size=16, weight=ft.FontWeight.BOLD, color=GREEN)],
+                               spacing=3, tight=True, tooltip="Confirmed by a paper card (from your ADIF import)")
         else:
             badge = ft.Text(grid, size=12, weight=ft.FontWeight.BOLD, color=RED)
         call, when = detail if detail else ("", "")
@@ -113,6 +125,51 @@ class GridAwardView:
                     ft.Text(short_date(when), size=12, color=ft.Colors.ON_SURFACE_VARIANT)],
                    spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             height=32, padding=ft.Padding(16, 0, 16, 0), border=ft.Border(bottom=ft.BorderSide(1, DIVIDER)))
+
+    # ------------------------------------------------------------ compare with LoTW
+
+    def _ask_compare(self, e) -> None:
+        page = e.control.page
+        box = ft.TextField(multiline=True, min_lines=8, max_lines=14, width=620, autofocus=True,
+                           hint_text="Paste LoTW's grid list here")
+        result = ft.ListView([], spacing=4, height=240)
+
+        def go(_):
+            out = self.logbook.compare_grids(self.band, box.value or "")
+            details = self.logbook.grid_details(self.band)
+
+            def line(g, why):
+                call, when = details.get(g, ("", ""))
+                extra = " · ".join(x for x in (call, short_date(when), why) if x)
+                return ft.Text(f"{g}   {extra}", size=13, selectable=True)
+
+            if not out["same"] and not out["only_lotw"]:
+                result.controls = [ft.Text("No grids found in what you pasted.", color=ft.Colors.ERROR)]
+            else:
+                result.controls = [ft.Text(f"{out['same']} grids are on both.", weight=ft.FontWeight.BOLD)]
+                if len(out["only_app"]) > 50:  # most likely only part of LoTW's page was pasted
+                    result.controls.append(ft.Text("Lots of grids are missing from what you pasted: "
+                                                   "make sure you copied LoTW's whole list.",
+                                                   size=12, color=ft.Colors.ERROR))
+                result.controls.append(ft.Text(f"Only in LRspots ({len(out['only_app'])}):",
+                                               weight=ft.FontWeight.BOLD, color=ft.Colors.TERTIARY))
+                result.controls += [line(g, "paper card" if g in self._paper else "LoTW QSL")
+                                    for g in out["only_app"]] or [ft.Text("none", size=13)]
+                result.controls.append(ft.Text(f"Only in LoTW's list ({len(out['only_lotw'])}):",
+                                               weight=ft.FontWeight.BOLD, color=ft.Colors.TERTIARY))
+                result.controls += [line(g, "") for g in out["only_lotw"]] or [ft.Text("none", size=13)]
+            page.update()
+
+        page.show_dialog(ft.AlertDialog(
+            title=ft.Text(f"Compare {self.band} grids with LoTW"),
+            content=ft.Column([
+                ft.Text("On LoTW, open Awards, then this award's account, and the page that lists your grids. "
+                        "Select it all (Ctrl+A), copy (Ctrl+C) and paste it below. "
+                        "Everything that isn't a grid is ignored.", size=13),
+                box, result,
+            ], tight=True, spacing=10, width=640),
+            actions=[ft.TextButton(content=ft.Text("Close"), on_click=lambda _: page.pop_dialog()),
+                     ft.Button(content=ft.Text("Compare"), icon=ft.Icons.COMPARE_ARROWS, on_click=go)]))
 
     def _on_search(self, e) -> None:
         self.query = (e.control.value or "").strip().upper()

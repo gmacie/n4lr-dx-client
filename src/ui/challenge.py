@@ -24,7 +24,7 @@ def pct(n: int, d: int) -> str:
 
 
 
-def legend() -> ft.Row:
+def legend(paper: int = 0) -> ft.Row:
     """What the marks mean (Challenge and DXCC headers): ✓* and W come from
     your ADIF import. Icons, like the grid (the font has no ✓ or ✗)."""
     def label(t):
@@ -36,7 +36,8 @@ def legend() -> ft.Row:
     x = ft.Icon(ft.Icons.CLOSE, color=ft.Colors.RED_400, size=15)
     pair = lambda *c: ft.Row(list(c), spacing=3, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
     return ft.Row([pair(check(), label("LoTW")),
-                   pair(ft.Row([check(), star], spacing=0, tight=True), label("paper card (your ADIF)")),
+                   pair(ft.Row([check(), star], spacing=0, tight=True),
+                        label(f"paper card (your ADIF): {paper}" if paper else "paper card (your ADIF)")),
                    pair(w, label("worked, not confirmed")),
                    pair(x, label("needed"))],
                   spacing=14, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
@@ -164,7 +165,7 @@ class ChallengeView:
                                            style=ft.TextStyle(size=14, weight=ft.FontWeight.BOLD)),
                                ft.TextSpan(f"({pct(st['dxcc_confirmed'], total)})",
                                            style=ft.TextStyle(size=13, color=GREEN))]),
-                legend(),
+                legend(self.logbook.paper_count("slots")),
             ], spacing=22, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Row([band_cell(b) for b in BANDS], spacing=4, scroll=ft.ScrollMode.AUTO),
         ]

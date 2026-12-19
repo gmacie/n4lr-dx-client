@@ -106,3 +106,47 @@ def test_lotw_later_turns_star_and_w_into_a_plain_check():
     lb.add_qso(dxcc=339, band="15m", mode_group="DIGI", confirmed=True)
     assert 400 not in lb.paper_band_matrix() and 400 not in lb.paper_mode_matrix()  # plain ✓
     assert "DIGI" in lb.mode_matrix()[339]  # W -> ✓
+
+
+GRIDS = """<EOH>
+<CALL:5>K5ABC <BAND:2>6m <MODE:3>FT8 <DXCC:3>291 <GRIDSQUARE:6>EM12ab <MY_GRIDSQUARE:4>EM50 <QSO_DATE:8>20250612 <QSL_RCVD:1>Y <EOR>
+<CALL:5>W5XYZ <BAND:2>6m <MODE:2>CW <DXCC:3>291 <GRIDSQUARE:4>EM13 <QSL_RCVD:1>N <EOR>
+<CALL:5>N0GRL <BAND:2>6m <MODE:3>FT8 <DXCC:3>291 <VUCC_GRIDS:9>EN10,EN20 <QSL_RCVD:1>Y <EOR>
+"""
+
+
+def test_paper_card_grids_count_for_vucc_and_are_marked():
+    lb = Logbook()
+    lb.add_qso(dxcc=291, band="6m", confirmed=True, grids=["EM10"], my_grid="EM50", call="K0LTW")
+    lb.add_qso(dxcc=291, band="6m", confirmed=True, grids=["EN10"], my_grid="EM50", call="K0LTW")
+    lb.add_worked_adif(GRIDS, None)
+    assert lb.confirmed_grids["6m"] == {"EM10", "EN10", "EM12", "EN20"}  # EM13: no card
+    assert lb.paper_grids("6m") == {"EM12", "EN20"}  # EN10 is on LoTW too: plain check
+    assert lb.paper_count("6m") == 2
+    assert "EM13" in lb.worked_grids["6m"]
+    assert lb.grid_details("6m")["EM12"] == ("K5ABC", "2025-06-12")
+    assert lb.grid_details("6m")["EN10"][0] == "K0LTW"  # LoTW's credit shown when it has one
+    # LoTW confirms EM12 later: no star any more
+    lb.add_qso(dxcc=291, band="6m", confirmed=True, grids=["EM12"], my_grid="EM50", call="K5ABC")
+    assert lb.paper_grids("6m") == {"EN20"}
+    lb2 = Logbook.from_dict(lb.to_dict())
+    assert lb2.paper_grids("6m") == {"EN20"} and lb2.grid_details("6m")["EN20"][0] == "N0GRL"
+
+
+def test_paper_counts_for_dxcc_and_challenge():
+    lb = Logbook()
+    lb.add_qso(dxcc=339, band="20m", mode_group="CW", confirmed=True)
+    lb.add_worked_adif(PAPER, None)  # 7X by paper on 20m; JA 40m by paper, LoTW has JA
+    assert lb.paper_count("dxcc") == 1  # 7X only: JA is on LoTW
+    assert lb.paper_count("slots") == 2  # 7X 20m, JA 40m
+
+
+def test_compare_grids_with_a_pasted_lotw_list():
+    from engine.accounts import Account
+    lb = Logbook()
+    lb.account = Account(name="N4LR-EM50", callsign="N4LR", grids=("EM50",))
+    for g in ("EM10", "EM11", "EM12"):
+        lb.add_qso(dxcc=291, band="6m", confirmed=True, grids=[g], my_grid="EM50", call="K0LTW")
+    pasted = "VUCC Account N4LR-EM50\nGrids credited:\nEM10 EM11\nFN31\n"
+    out = lb.compare_grids("6m", pasted)
+    assert out == {"only_app": ["EM12"], "only_lotw": ["FN31"], "same": 2}  # EM50 from the account name ignored

@@ -13,6 +13,7 @@ The app's website is <https://www.lrspots.com>.
   - [My sync stopped with "no DXCC credits"](#my-sync-stopped-with-no-dxcc-credits)
   - [What does the W on the DXCC and Challenge tabs mean?](#what-does-the-w-on-the-dxcc-and-challenge-tabs-mean)
   - [How do I keep a history of a call's spots?](#how-do-i-keep-a-history-of-a-calls-spots)
+  - [My VUCC or FFMA number doesn't match LoTW](#my-vucc-or-ffma-number-doesnt-match-lotw)
   - [How do I silence the voice alarms for a while?](#how-do-i-silence-the-voice-alarms-for-a-while)
 - [Upgrading and your settings](#upgrading-and-your-settings)
   - [How do I install a new version without losing my settings?](#how-do-i-install-a-new-version-without-losing-my-settings)
@@ -139,6 +140,21 @@ Mute lasts until you click it again or restart the app, so you can't forget
 it's on. The **Test** buttons on the Watch and Alarms tabs still speak while
 muted.
 
+### My VUCC or FFMA number doesn't match LoTW
+
+Use **Compare with LoTW...** on the VUCC or FFMA tab. On LoTW, open **Awards**,
+then the award account, and the page that lists your grids. Select it all
+(Ctrl+A), copy (Ctrl+C), paste it into the box and press **Compare**. You get:
+
+- how many grids are on both,
+- **Only in LRspots**: each with the call and date, and whether it's a LoTW QSL
+  or a paper card from your ADIF import,
+- **Only in LoTW's list**.
+
+Usual reasons for a difference: a paper card (counted here, not on LoTW until
+it's credited), a new LoTW confirmation that LoTW hasn't credited yet, or a QSO
+made from a grid outside this award account.
+
 ### How do I keep a history of a call's spots?
 
 Tick **History** on the call's line in the **Watch** tab, or **Save its spots
@@ -179,6 +195,13 @@ DXKeeper and so on), then go to **Settings > Data > Import ADIF...**, pick the f
 - A QSO whose **QSL_RCVD** field is **Y** (or V) has a paper card, so it counts
   as confirmed: the tabs show ✓* and its spots aren't flagged as needed. If LoTW
   confirms the same entity, band or mode too, it's a plain ✓.
+- Paper cards count for **grids** too (FFMA and VUCC), from the QSO's
+  **GRIDSQUARE** (or **VUCC_GRIDS** for a grid-line QSO). Those grids get a green
+  star, and the call and date come from your log. **MY_GRIDSQUARE** decides
+  which award account a card counts for; without it, it counts for all.
+- The headers say how many confirmations come from paper cards only: entities
+  on DXCC, band slots on Challenge, grids on FFMA and VUCC. That's why your
+  totals can be a little higher than LoTW's.
 - The entity comes from the file's DXCC field. If a QSO has none, the app works it
   out from the call using CTY.DAT.
 - Importing again adds to what's there; nothing is removed. Re-import whenever

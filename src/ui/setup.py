@@ -187,6 +187,16 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
                 lb.paper_dxcc |= current.paper_dxcc
                 lb.paper_band |= current.paper_band
                 lb.paper_mode |= current.paper_mode
+                for loc, bands in current.paper_grids_by_loc.items():
+                    for band, grids in bands.items():
+                        lb.paper_grids_by_loc[loc][band] |= grids
+                for loc, bands in current.paper_grid_credit.items():
+                    for band, credits in bands.items():
+                        lb.paper_grid_credit[loc][band].update(credits)
+                for loc, bands in current.grids_worked_by_loc.items():  # worked grids from your ADIF
+                    for band, grids in bands.items():
+                        lb.grids_worked_by_loc[loc][band] |= grids
+                lb.touch()
                 lb.adif_import = current.adif_import
         else:
             lb = Logbook.load(logbook_path) if logbook_path.exists() else Logbook()

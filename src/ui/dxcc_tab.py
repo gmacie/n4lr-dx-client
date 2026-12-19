@@ -58,7 +58,7 @@ class DxccView(ChallengeView):
                                               style=ft.TextStyle(size=13, color=ft.Colors.TERTIARY))]
                                  if worked_only else []),
                                ft.TextSpan("  Mixed, current entities", style=dim)]),
-                legend(),
+                legend(self.logbook.paper_count("dxcc")),
                 ft.Text(self._import_text(), size=12, color=ft.Colors.ON_SURFACE_VARIANT),
             ], wrap=True, spacing=24),
             ft.Row([cell(m) for m in MODES], spacing=10, scroll=ft.ScrollMode.AUTO),

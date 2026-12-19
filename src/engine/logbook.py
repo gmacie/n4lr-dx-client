@@ -113,6 +113,13 @@ class Logbook:
     # per account name: {account: {band: {grid4}}}
     grids_imported: dict[str, dict[str, set[str]]] = field(
         default_factory=lambda: defaultdict(lambda: defaultdict(set)))
+    # grids confirmed by a paper card in your ADIF import, by the grid you were in
+    # (MY_GRIDSQUARE, "" when the file doesn't say): {my_grid4: {band: {grid4}}}
+    paper_grids_by_loc: dict[str, dict[str, set[str]]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(set)))
+    # who sent each paper-card grid, like grid_credit
+    paper_grid_credit: dict[str, dict[str, dict[str, list]]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(dict)))
     marathon_dxcc: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     marathon_zones: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
 
@@ -161,13 +168,36 @@ class Logbook:
         Cached: rebuilt only when the logbook or the account changes."""
 
         def build():
-            out = self._merge(self.grids_confirmed_by_loc)
-            if self.account is not None:
-                for b, gs in self.grids_imported.get(self.account.name, {}).items():
-                    out[b] |= gs
+            out = self._lotw_grids()
+            for b, gs in self._merge(self.paper_grids_by_loc).items():  # paper cards count too
+                out[b] |= gs
             return out
 
         return self._cached("confirmed_grids", build)
+
+    def _lotw_grids(self) -> dict[str, set[str]]:
+        """{band: grids} confirmed by LoTW (and hand-imported credits), not paper."""
+        out = self._merge(self.grids_confirmed_by_loc)
+        if self.account is not None:
+            for b, gs in self.grids_imported.get(self.account.name, {}).items():
+                out[b] |= gs
+        return out
+
+    def paper_grids(self, band: str) -> set[str]:
+        """Grids on `band` confirmed only by a paper card, not (yet) by LoTW (✓*)."""
+        return self._cached(f"paper_grids_{band}", lambda: set(self._merge(self.paper_grids_by_loc).get(band, set()))
+                            - set(self._lotw_grids().get(band, set())))
+
+    def compare_grids(self, band: str, text: str) -> dict[str, list[str]]:
+        """Compare the app's confirmed grids on `band` with a grid list pasted
+        from LoTW (its VUCC or FFMA page). {"only_app": [...], "only_lotw": [...],
+        "same": n}. Your own account's grids are ignored on the LoTW side, as
+        they show up in the account name (N4LR-EM50)."""
+        found = {m.upper() for m in re.findall(r"\b([A-Ra-r]{2}[0-9]{2})(?![0-9])", text)}
+        if self.account is not None:
+            found -= {g.upper() for g in self.account.grids} - set(self.confirmed_grids.get(band, set()))
+        ours = set(self.confirmed_grids.get(band, set()))
+        return {"only_app": sorted(ours - found), "only_lotw": sorted(found - ours), "same": len(ours & found)}
 
     @property
     def all_confirmed_grids(self) -> frozenset[str]:
@@ -186,14 +216,22 @@ class Logbook:
 
     def grid_details(self, band: str) -> dict[str, tuple[str, str]]:
         """{grid: (call, "YYYY-MM-DD")} of the earliest confirming QSO on
-        `band`, for the current account."""
+        `band`, for the current account (a paper card when LoTW has none)."""
         out: dict[str, tuple[str, str]] = {}
-        for loc, bands in self.grid_credit.items():
+        for loc, bands in self.paper_grid_credit.items():
             if self.account is not None and not self.account.includes(loc):
                 continue
             for g, (c, d) in bands.get(band, {}).items():
                 if g not in out or (d and (not out[g][1] or d < out[g][1])):
                     out[g] = (c, d)
+        lotw: dict[str, tuple[str, str]] = {}
+        for loc, bands in self.grid_credit.items():
+            if self.account is not None and not self.account.includes(loc):
+                continue
+            for g, (c, d) in bands.get(band, {}).items():
+                if g not in lotw or (d and (not lotw[g][1] or d < lotw[g][1])):
+                    lotw[g] = (c, d)
+        out.update(lotw)  # LoTW wins where it has the grid
         return out
 
     def import_grid_credits(self, account_name: str, band: str, text: str) -> int:
@@ -458,7 +496,9 @@ class Logbook:
                 self.worked_band.add((dxcc, band))
             if group:
                 self.worked_mode.add((dxcc, group))
-            if (r.get("QSL_RCVD") or "").strip().upper() in ("Y", "V"):  # paper card received
+            paper_card = (r.get("QSL_RCVD") or "").strip().upper() in ("Y", "V")
+            self._adif_grids(r, call, band, paper_card)
+            if paper_card:  # paper card received
                 self.paper_dxcc.add(dxcc)
                 if band:
                     self.paper_band.add((dxcc, band))
@@ -469,6 +509,38 @@ class Logbook:
         self.adif_import = {"file": file, "when": when, "qsos": used, "paper": paper}
         self.touch()
         return {"qsos": len(records), "used": used, "paper": paper, "skipped": len(skips), "skips": skips}
+
+    def _adif_grids(self, r: dict, call: str, band: str | None, paper: bool) -> None:
+        """The QSO's grid(s) (VUCC_GRIDS for a grid line, else GRIDSQUARE): worked,
+        and confirmed by paper when the card is in."""
+        if not band:
+            return
+        raw = r.get("VUCC_GRIDS") or r.get("GRIDSQUARE") or ""
+        grids = {g for g in (norm_grid(x) for x in raw.split(",")) if g}
+        if not grids:
+            return
+        loc = norm_grid(r.get("MY_GRIDSQUARE")) or ""
+        when = ""
+        d = (r.get("QSO_DATE") or "").strip()
+        if len(d) == 8 and d.isdigit():
+            when = f"{d[:4]}-{d[4:6]}-{d[6:]}"
+        for g in grids:
+            self.grids_worked_by_loc[loc][band].add(g)
+            if paper:
+                self.paper_grids_by_loc[loc][band].add(g)
+                have = self.paper_grid_credit[loc][band].get(g)
+                if have is None or (when and (not have[1] or when < have[1])):
+                    self.paper_grid_credit[loc][band][g] = [call, when]
+
+    def paper_count(self, what: str) -> int:
+        """How many the paper cards add, LoTW not counting them yet: "dxcc"
+        (entities), "slots" (Challenge band slots) or a band's grids ("6m")."""
+        if what == "dxcc":
+            return len(self._current(self.paper_dxcc - self.confirmed_dxcc))
+        if what == "slots":
+            return len({(d, b) for d, b in self.paper_band - self.confirmed_band
+                        if b in CHALLENGE_BANDS and self.dxcc_list.is_current(d)})
+        return len(self.paper_grids(what))
 
     def _adif_entity(self, r: dict, call: str, cty) -> tuple[int | None, str]:
         """(entity, "") or (None, why it was skipped)."""
@@ -555,6 +627,9 @@ class Logbook:
             "grids_confirmed_by_loc": _dump_nested(self.grids_confirmed_by_loc),
             "grids_worked_by_loc": _dump_nested(self.grids_worked_by_loc),
             "grids_imported": _dump_nested(self.grids_imported),
+            "paper_grids_by_loc": _dump_nested(self.paper_grids_by_loc),
+            "paper_grid_credit": {k: {b: g for b, g in bands.items() if g}
+                                  for k, bands in self.paper_grid_credit.items()},
             "marathon_dxcc": {str(y): sorted(s) for y, s in self.marathon_dxcc.items()},
             "marathon_zones": {str(y): sorted(s) for y, s in self.marathon_zones.items()},
             "lotw_last_qsl": self.lotw_last_qsl,
@@ -582,6 +657,10 @@ class Logbook:
         _load_nested(lb.grids_confirmed_by_loc, d.get("grids_confirmed_by_loc", {}))
         _load_nested(lb.grids_worked_by_loc, d.get("grids_worked_by_loc", {}))
         _load_nested(lb.grids_imported, d.get("grids_imported", {}))
+        _load_nested(lb.paper_grids_by_loc, d.get("paper_grids_by_loc", {}))
+        for loc, bands in d.get("paper_grid_credit", {}).items():
+            for b, gs in bands.items():
+                lb.paper_grid_credit[loc][b].update(gs)
         # version 1 files kept grids already filtered to one home grid
         old_home = (d.get("home_grid") or "").upper()[:4]
         for key, target in (("confirmed_grids", lb.grids_confirmed_by_loc), ("worked_grids", lb.grids_worked_by_loc)):
