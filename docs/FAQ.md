@@ -1,5 +1,7 @@
 # N4LR DX Client: frequently asked questions
 
+The app's website is <https://www.lrspots.com>.
+
 - [Getting started](#getting-started)
   - [What do I need to run it?](#what-do-i-need-to-run-it)
 - [LoTW sync](#lotw-sync)

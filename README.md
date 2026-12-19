@@ -2,7 +2,7 @@
 
 # N4LR DX Client (LRspots)
 
-Website: https://gmacie.github.io/n4lr-dx-client/
+Website: https://www.lrspots.com
 
 A DX cluster spot client for Windows with HamAlert-style triggers, correct DXCC tracking
 (340 current entities, ARRL numbering, same as LoTW), grid tracking and voice alerts.
