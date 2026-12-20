@@ -75,3 +75,13 @@ def test_comment_words():
     assert bl.reason(sp("CW 22 dB 28 WPM CQ")) is None
     assert bl.reason(sp("goaway")) is None  # whole words only
     assert BlockList.from_dict(bl.to_dict()).words == ["go away", "idiot*"]
+
+
+def test_blocking_a_skimmer_with_its_rbn_marker():
+    bl = BlockList(spotters=["VU2OY-#"])
+    skimmer = sp("JA1ABC", spotter="VU2OY-#")  # the "-#" is taken off and the spot marked RBN
+    assert skimmer.spotter == "VU2OY" and skimmer.source == "rbn"
+    assert bl.reason(skimmer) == "spotter"
+    assert not bl.blocks(sp("JA1ABC", spotter="VU2OY"))  # his own (human) spots still show
+    assert BlockList(spotters=["VU2OY"]).blocks(skimmer)  # without -#: both
+    assert BlockList(spotters=["VU2*-#"]).blocks(skimmer)  # wildcards too

@@ -5,7 +5,8 @@ never highlights, never alerts or speaks, whatever the Watch list or the
 Alerts say. Entries may use the wildcards * and ?.
 
   DX calls:  matched on the main call, so D2UY also blocks D2UY/P and EA8/D2UY
-  spotters:  matched on the spotter's call without -SSID and without the RBN "-#"
+  spotters:  matched on the spotter's call without -SSID; "VU2OY" blocks him and
+             his skimmer, "VU2OY-#" only his skimmer (RBN) spots
   nodes:     the cluster node the spot came through (CC Cluster spots carry it)
   words:     words or phrases in the spot's comment, as whole words and
              ignoring case; * stands for any letters ("idiot*" also
@@ -104,7 +105,13 @@ class BlockList:
                 return "DX call"
         if self._spotters and spot.spotter:
             sp = _spotter_call(spot.spotter)
-            if self._spotters.fullmatch(sp) or self._spotters.fullmatch(spot.spotter.upper()):
+            # the spot's spotter has its RBN "-#" taken off (the spot is marked rbn
+            # instead), so "VU2OY-#" in the list is checked against "VU2OY" + "-#":
+            # it blocks his skimmer only; "VU2OY" blocks both
+            tries = {sp, spot.spotter.upper()}
+            if spot.source == "rbn":
+                tries |= {sp + "-#", spot.spotter.upper() + "-#"}
+            if any(self._spotters.fullmatch(t) for t in tries):
                 return "spotter"
         if self._nodes and spot.node and self._nodes.fullmatch(spot.node.upper()):
             return "node"

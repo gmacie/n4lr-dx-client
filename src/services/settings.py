@@ -88,6 +88,7 @@ class Settings:
     # bearings / distances: your grid (6 chars is more precise); blank = default account's grid
     my_grid: str = ""
     distance_unit: str = "mi"  # "mi" | "km"
+    column_widths: dict | None = None  # Live Spots: {column key: width} you dragged; others use the default
     theme: str = "dark"  # "dark" | "light"
     band_colors: dict = field(default_factory=dict)
     # Live Spots band filter: the bands unticked (so a band added later starts ticked)

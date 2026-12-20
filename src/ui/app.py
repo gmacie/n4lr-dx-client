@@ -51,7 +51,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.21"
+APP_VERSION = "0.9.22"
 IS_BETA = True  # shows BETA beside your callsign on Live Spots; False for the first full release
 REFRESH_S = 0.5
 
@@ -238,6 +238,10 @@ async def main(page: ft.Page):
         block_tab.add(kind, value)
         page.update()
 
+    def widths_changed(widths: dict) -> None:
+        rt.settings.column_widths = widths or None
+        rt.settings.save()
+
     def bands_changed(hidden: list[str]) -> None:
         rt.settings.hidden_bands = hidden
         rt.settings.save()
@@ -247,6 +251,7 @@ async def main(page: ft.Page):
                      history=rt.settings.command_history, on_command=command_sent,
                      on_block=block_from_spot,
                      hidden_bands=rt.settings.hidden_bands, on_bands=bands_changed,
+                     widths=rt.settings.column_widths, on_widths=widths_changed,
                      node_off=dxbm.bands_off(set(rt.settings.node_rejected or [])),
                      callsign=rt.settings.callsign, beta=IS_BETA, on_mute=lambda on: speaker.set_muted(on))
 

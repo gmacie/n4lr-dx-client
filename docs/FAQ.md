@@ -27,6 +27,7 @@ The app's website is <https://www.lrspots.com>.
   - [How long are spots kept on Live Spots?](#how-long-are-spots-kept-on-live-spots)
   - [How do the colours on Live Spots work?](#how-do-the-colours-on-live-spots-work)
   - [What's the difference between the Alarms tab and the Alerts column?](#whats-the-difference-between-the-alarms-tab-and-the-alerts-column)
+  - [How do I make a Live Spots column wider or narrower?](#how-do-i-make-a-live-spots-column-wider-or-narrower)
   - [What is "Needed for me" in an alarm?](#what-is-needed-for-me-in-an-alarm)
   - [The cluster sysop wants to see what my app sent and received](#the-cluster-sysop-wants-to-see-what-my-app-sent-and-received)
   - [Windows says "Windows protected your PC"](#windows-says-windows-protected-your-pc)
@@ -283,7 +284,7 @@ In a `data` folder next to the program (`.exe`):
 | `settings.json` | Your settings, filters and band colours |
 | `alerts.json` | Your alarms (the Alarms tab) and the built-in ones: Challenge, FFMA, VUCC... |
 | `watch.json` | Your watch list, and which calls are spoken |
-| `blocks.json` | Your block list: calls, spotters and nodes |
+| `blocks.json` | Your block list: calls, spotters, nodes and comment words |
 | `logbook.json` | Your LoTW log (credits and confirmations) |
 | `dxcc_credits.adi` | The DXCC credits as LoTW sent them |
 | `cty.dat`, `lotw-user-activity.csv`, `clusters.json` | Downloaded lists; the app fetches them again if they're missing |
@@ -392,6 +393,16 @@ app and don't change what the node sends.
   "Challenge". **- W** after it (for example "ATNO - W" or "ATNO CW - W") means you've worked it but it isn't confirmed yet; that
   comes from your [ADIF import](#what-does-the-w-on-the-dxcc-and-challenge-tabs-mean).
   Turning the DXCC tab off in **Settings > Award tabs** turns these off too.
+
+### How do I make a Live Spots column wider or narrower?
+
+Drag the thin bar at the right end of the column's heading. The heading moves
+as you drag, and the rows follow when you let go. The width is saved.
+Double-click the bar to put that column back to its usual width. **Comment**
+has no bar: it takes whatever room is left.
+
+Which columns are shown, and in what order, is set under **Settings >
+This app (local) > Spot table**.
 
 ### What's the difference between the Alarms tab and the Alerts column?
 

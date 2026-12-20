@@ -52,7 +52,7 @@ COLUMNS: tuple[Column, ...] = (
     Column("spotter_state", "Sp St", "Spotter state", 50),
     Column("spotter_grid", "Sp Grid", "Spotter grid", 70),
     Column("node", "Node", "Cluster node", 105),
-    Column("alerts", "Alerts", "Alerts (names of matching alerts)", 250),
+    Column("alerts", "Alerts", "Alerts (names of matching alerts)", 180),
     Column("comment", "Comment", "Comment", None),
     Column("block", "", "Block button (call, spotter, node)", 36),
 )
@@ -60,6 +60,8 @@ BY_KEY = {c.key: c for c in COLUMNS}
 DEFAULT_COLUMNS = ["time", "band", "freq", "dx_call", "dxcc", "dx_grid", "deg", "dist", "spotter", "alerts",
                    "comment"]
 DELETE_W = 36
+MIN_W, MAX_W = 30, 600  # how narrow / wide a dragged column can go
+HANDLE_W = 8  # the drag handle at a heading's right edge
 
 
 def fmt_freq(f: float) -> str:
@@ -88,8 +90,15 @@ class LiveSpots:
                  node_off: set[str] | None = None,
                  callsign: str = "", beta: bool = False,
                  on_mute: Callable[[bool], None] | None = None,
-                 on_bands: Callable[[list[str]], None] | None = None):
+                 on_bands: Callable[[list[str]], None] | None = None,
+                 widths: dict | None = None,
+                 on_widths: Callable[[dict], None] | None = None):
         self.ctl = ctl
+        # column widths you've dragged ({key: px}); the rest use the defaults
+        self.widths = {k: int(v) for k, v in (widths or {}).items()
+                       if k in BY_KEY and BY_KEY[k].width and isinstance(v, (int, float))}
+        self.on_widths = on_widths  # saves them
+        self._head_cells: dict[str, ft.Container] = {}
         self.on_command = on_command  # remembers a sent command, returns the new history
         self.on_block = on_block  # (kind, value): add to the block list
         self.on_bands = on_bands  # (unticked bands): saves the band filter
@@ -225,9 +234,50 @@ class LiveSpots:
                 heads.append(self._cell(ft.Text(""), c.width))  # a button column: nothing to sort
                 continue
             head = ft.Container(ft.Row(parts, spacing=0, tight=True), on_click=lambda e, k=c.key: self._sort_click(k),
-                                tooltip="Click to sort")
-            heads.append(self._cell(head, c.width))
+                                tooltip="Click to sort", expand=True)
+            if c.width is None:  # Comment takes what's left: nothing to drag
+                heads.append(self._cell(head, None))
+                continue
+            handle = ft.GestureDetector(
+                content=ft.Container(ft.Container(width=2, height=18, bgcolor=DIVIDER, border_radius=1),
+                                     width=HANDLE_W, alignment=ft.Alignment.CENTER),
+                mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
+                on_horizontal_drag_update=lambda e, k=c.key: self._drag(k, e),
+                on_horizontal_drag_end=lambda e: self._drag_end(),
+                on_double_tap=lambda e, k=c.key: self._reset_width(k))
+            cell = ft.Container(ft.Row([head, ft.Container(handle, tooltip="Drag to resize; double-click for the usual width")],
+                                       spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                                width=self._w(c))
+            self._head_cells[c.key] = cell
+            heads.append(cell)
         self.header_row.controls = heads + [self._cell(ft.Text(""), DELETE_W)]
+
+    # ------------------------------------------------------------ column widths
+
+    def _w(self, c: Column) -> int | None:
+        return self.widths.get(c.key, c.width) if c.width else None
+
+    def _drag(self, key: str, e) -> None:
+        """While dragging, only the heading moves (redrawing every row on each
+        mouse move would be slow); the rows follow when you let go."""
+        dx = e.primary_delta if e.primary_delta is not None else (e.local_delta.x if e.local_delta else 0)
+        w = max(MIN_W, min(MAX_W, int(self.widths.get(key, BY_KEY[key].width) + dx)))
+        self.widths[key] = w
+        cell = self._head_cells.get(key)
+        if cell is not None:
+            cell.width = w
+            cell.update()
+
+    def _drag_end(self) -> None:
+        self.ctl.dirty = True  # redraw the rows at the new widths
+        if self.on_widths:
+            self.on_widths(dict(self.widths))
+
+    def _reset_width(self, key: str) -> None:
+        self.widths.pop(key, None)
+        self._draw_header()
+        self.header_row.update()
+        self._drag_end()
 
     # ------------------------------------------------------------ sorting
 
@@ -306,7 +356,7 @@ class LiveSpots:
         cells = []
         for c in self.columns:
             if c.key == "block":
-                cells.append(self._cell(self._block_button(s), c.width))
+                cells.append(self._cell(self._block_button(s), self._w(c)))
                 continue
             if c.key in hl_keys:
                 # only this cell is filled with the alert's colour
@@ -319,10 +369,10 @@ class LiveSpots:
                     text = self._value(c.key, r)
                     inner = t(text, ft.FontWeight.BOLD, color=on, tooltip=text if "," in text else None)
                 # a gap after the coloured box, so it doesn't run into the next column
-                box = ft.Container(inner, width=c.width - FILL_GAP if c.width else None, bgcolor=r.color,
+                box = ft.Container(inner, width=self._w(c) - FILL_GAP if c.width else None, bgcolor=r.color,
                                    border_radius=4, padding=ft.Padding(6, 0, 6, 0),
                                    alignment=ft.Alignment.CENTER_LEFT, height=26)
-                cells.append(ft.Container(box, width=c.width, expand=c.width is None,
+                cells.append(ft.Container(box, width=self._w(c), expand=c.width is None,
                                           padding=ft.Padding(0, 0, FILL_GAP, 0)))
                 continue
             if c.key == "dx_call":
@@ -335,7 +385,7 @@ class LiveSpots:
                 cell = t(r.prefix, bold, tooltip=r.country or None)
             else:
                 cell = t(self._value(c.key, r), bold)
-            cells.append(self._cell(cell, c.width))
+            cells.append(self._cell(cell, self._w(c)))
         cells.append(self._cell(ft.IconButton(
             icon=ft.Icons.CLOSE, icon_size=16, tooltip="Delete spot",
             icon_color=ft.Colors.RED_400,
@@ -355,7 +405,8 @@ class LiveSpots:
             return False
         self.ctl.dirty = False
         rows = self.sorted_rows(self.ctl.visible_rows())
-        layout = (tuple(c.key for c in self.columns), self.distance_unit, tuple(sorted(self.band_text.items())))
+        layout = (tuple(c.key for c in self.columns), self.distance_unit, tuple(sorted(self.band_text.items())),
+                  tuple(sorted(self.widths.items())))  # a dragged column redraws the rows
         pinned = {p.key for p in self.ctl.pinned}
         pinned_stations = {(p.spot.dx_call, p.spot.band) for p in self.ctl.pinned}
         cache, controls = {}, []

@@ -19,14 +19,14 @@ HINT = ft.Colors.ON_SURFACE_VARIANT
 
 HINTS = {
     "calls": "D2UY, *PIRATE  (D2UY also blocks D2UY/P)",
-    "spotters": "W3LPL, DL8*  (skimmers too)",
+    "spotters": "W3LPL (and his skimmer), VU2OY-# (skimmer only)",
     "nodes": "XX9JUNK-1",
     "words": "word, a phrase, idiot*",
 }
 HELP = {
     "calls": "Spots OF these stations.",
     "spotters": "Spots MADE BY these spotters or skimmers.",
-    "nodes": "Spots that came through these cluster nodes.",
+    "nodes": "Spots that came through these cluster nodes (N4ZKF-1), not spotters.",
     "words": "Spots with these words in the comment (any case).",
 }
 
