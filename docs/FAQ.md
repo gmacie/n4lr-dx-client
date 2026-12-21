@@ -16,6 +16,7 @@ The app's website is <https://www.lrspots.com>.
   - [How do I keep a history of a call's spots?](#how-do-i-keep-a-history-of-a-calls-spots)
   - [My VUCC or FFMA number doesn't match LoTW](#my-vucc-or-ffma-number-doesnt-match-lotw)
   - [How do I silence the voice alarms for a while?](#how-do-i-silence-the-voice-alarms-for-a-while)
+  - [Can alerts come to my phone?](#can-alerts-come-to-my-phone)
 - [Upgrading and your settings](#upgrading-and-your-settings)
   - [How do I install a new version without losing my settings?](#how-do-i-install-a-new-version-without-losing-my-settings)
   - [How do I back up my settings?](#how-do-i-back-up-my-settings)
@@ -162,6 +163,36 @@ and no alarm speaks until you click it again. Spots are still highlighted, and
 Mute lasts until you click it again or restart the app, so you can't forget
 it's on. The **Test** buttons on the Watch and Alarms tabs still speak while
 muted.
+
+### Can alerts come to my phone?
+
+Yes, by WhatsApp or ntfy: **Settings > Notifications**. LRspots has to be
+running and connected to the cluster for anything to be sent.
+
+- **WhatsApp:** through CallMeBot, a free service for personal use (not part of
+  WhatsApp itself). Follow CallMeBot's instructions (the link is on the
+  Notifications page): add its number to your contacts and send it
+  "I allow callmebot to send me messages". It replies with your API key. Enter
+  your number (starting with + and the country code, e.g. +15551234567) and
+  the key. If no key comes within a few minutes, try again the next day.
+- **ntfy:** free, no account. Install the ntfy app, then click **Make one up**
+  for a topic and subscribe to the same topic in the app. Anyone who knows the
+  topic can read it, so keep it hard to guess.
+
+Use **Send test** to check each one, then **Save**.
+
+What goes out: the built-in alerts you tick there (ATNO and ATNO MODE to start
+with; also Challenge, Watch, FFMA, VUCC), and any alarm with **Send to phone**
+ticked on the Alarms tab. A message says what it is and the spot, for example
+"ATNO CW: 3Y0J" and "14025.0 20m CW Bouvet I. de W3LPL UP 2". The same call on
+the same band goes at most once in the repeat time (30 minutes to start with),
+so a busy DXpedition doesn't flood your phone.
+
+Your number, key and topic are kept in `settings.json`, so they are in your
+backups too.
+
+Email and text messages (SMS) aren't offered: the US carriers' free
+email-to-text gateways have shut down.
 
 ### My VUCC or FFMA number doesn't match LoTW
 

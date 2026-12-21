@@ -123,6 +123,10 @@ class AlertsTab:
         self.f_history = ft.Checkbox(label="Save its spots to history", value=False,
                                      tooltip="Every spot this alarm catches goes in data/history/alarm,\n"
                                              "one file per call (see the History tab)")
+        self.f_notify = ft.Checkbox(label="Send to phone", value=False,
+                                    tooltip="WhatsApp or ntfy: set them up in Settings > Notifications.\n"
+                                            "The same call on the same band goes at most once per the\n"
+                                            "repeat time set there.")
         self.f_voice_text = ft.TextField(label="Say", value="{call} on {band}", width=260, dense=True,
                                          hint_text="{call} {band} {mode} {freq}")
         self.f_repeat = ft.TextField(label="Repeat after (minutes)", value="10", width=170, dense=True,
@@ -165,7 +169,7 @@ class AlertsTab:
             _section("When it matches"),
             ft.Row([ft.Text("Colour", size=12, color=HINT), self.swatches], spacing=12,
                    vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            ft.Row([self.f_bold, self.f_show, self.f_history], spacing=20, wrap=True),
+            ft.Row([self.f_bold, self.f_show, self.f_history, self.f_notify], spacing=20, wrap=True),
             ft.Row([self.f_voice, self.f_voice_text, self.f_repeat,
                     ft.IconButton(icon=ft.Icons.VOLUME_UP, tooltip="Hear it", on_click=self._hear)],
                    spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
@@ -317,6 +321,7 @@ class AlertsTab:
         self.f_bold.value, self.f_show.value = f.bold, f.show_always
         self.f_voice.value, self.f_voice_text.value = f.voice, f.voice_text
         self.f_history.value = f.history
+        self.f_notify.value = f.notify
         self.f_repeat.value = f"{f.repeat_min:g}"
         self.err.value = ""
         self.right.content = self.editor_body
@@ -341,7 +346,7 @@ class AlertsTab:
             comment_words=A.split_words(self.f_words.value), color=self.color,
             bold=bool(self.f_bold.value), show_always=bool(self.f_show.value),
             voice=bool(self.f_voice.value), voice_text=self.f_voice_text.value or "",
-            history=bool(self.f_history.value), repeat_min=repeat)
+            history=bool(self.f_history.value), notify=bool(self.f_notify.value), repeat_min=repeat)
 
     # ------------------------------------------------------------ events
 

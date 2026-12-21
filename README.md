@@ -14,6 +14,7 @@ A DX cluster spot client for Windows that knows what you still need. It's built 
   with worked (W) and paper-card (✓\*) marks from your logger's ADIF.
 - **Alarms** in the style of HamAlert, spoken alerts (with a Mute button), a Watch list, a Block list
   (calls, spotters, skimmers, nodes, comment words) and a spot **History** per call.
+- **Phone alerts** by WhatsApp (through CallMeBot) or ntfy, with a repeat limit per call and band.
 - **Your cluster node** made easy: tick the bands and hours it sends, send spots, read WWV and WCY,
   and type any command.
 - Backups, settings carried over on upgrade, and a portable `userdata` folder beside the app.
@@ -76,6 +77,7 @@ src/
     backup.py          backups, restore, and finding an earlier copy's settings
     cty_update.py      downloads (or loads from a file) and checks the current CTY.DAT
     speech.py          spoken alerts (Windows speech), mute
+    notify.py          phone alerts: WhatsApp (CallMeBot) and ntfy, repeat limit
     sun.py, solar.py   sunrise/sunset at your grid; SFI/SN/A/K from N0NBH
     wwv.py             WWV / WCY reports from the cluster
     updates.py         checks GitHub for a newer release

@@ -21,7 +21,7 @@ from engine.logbook import Logbook, skip_line
 from services import backup as backup_mod
 from services import userfiles as userfiles_mod
 from services import cluster_log as cluster_log_mod
-from services import clusters, credentials, cty_update, solar, speech, wwv
+from services import clusters, credentials, cty_update, notify, solar, speech, wwv
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
@@ -30,7 +30,7 @@ from app import band_colors as band_colors_mod
 from app import bandtime as bandtime_mod
 from app import dxbm
 from app import columns as columns_mod
-from app.controller import ALL_BANDS
+from app.controller import ALL_BANDS, alert_label
 from app.starter_triggers import apply_switches
 from engine import default_list
 
@@ -45,6 +45,7 @@ from .dxcc_tab import DxccView
 from .grids import ffma_view, vucc_view
 from .command_bar import CommandBar
 from .node_tab import NodeSettings
+from .notify_tab import NotifyTab
 from .live_spots import COLUMNS, LiveSpots
 from .setup import JOB as LOTW_JOB
 from .setup import first_run_dialog, lotw_sync_dialog
@@ -307,6 +308,7 @@ async def main(page: ft.Page):
                 size=12, color=ft.Colors.OUTLINE),
     ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True)
     speaker = speech.Speaker()
+    notifier = notify.Notifier(lambda: notify.NotifySettings.from_dict(rt.settings.notify))
 
     def on_window(e) -> None:  # stop the speech process with the app, so it can't keep the folder in use
         if e.type == ft.WindowEventType.CLOSE:
@@ -959,13 +961,21 @@ async def main(page: ft.Page):
          ft.Divider(), ft.Text(f"Data folder: {rt.folder}", selectable=True), problems],
         spacing=12, scroll=ft.ScrollMode.AUTO), padding=ft.Padding(20, 20, 20, 20))
 
-    # Settings has two inner tabs: this app (local) and the cluster node (server)
+    # Settings has three inner tabs: this app (local), phone notifications and the cluster node (server)
     node_settings = NodeSettings(send_command, lambda: client is not None)
-    settings_tabs = ft.Tabs(length=2, selected_index=0, expand=True, content=ft.Column([
+
+    def save_notify(cfg) -> None:
+        s.notify = cfg.to_dict()
+        s.save()
+
+    notify_tab = NotifyTab(page, lambda: notify.NotifySettings.from_dict(s.notify), save_notify, s.callsign)
+    settings_tabs = ft.Tabs(length=3, selected_index=0, expand=True, content=ft.Column([
         ft.TabBar(tabs=[ft.Tab(label="This app (local)", icon=ft.Icons.COMPUTER),
+                        ft.Tab(label="Notifications", icon=ft.Icons.PHONE_ANDROID),
                         ft.Tab(label="Cluster node (server)", icon=ft.Icons.DNS)],
                   tab_alignment=ft.TabAlignment.START),
-        ft.TabBarView(controls=[app_settings, ft.Container(node_settings.control, padding=ft.Padding(20, 12, 20, 20))],
+        ft.TabBarView(controls=[app_settings, ft.Container(notify_tab.control, padding=ft.Padding(20, 12, 20, 20)),
+                                ft.Container(node_settings.control, padding=ft.Padding(20, 12, 20, 20))],
                       expand=True),
     ], expand=True, spacing=0))
     settings_tab = ft.Container(ft.Column([ft.Text("Settings", size=20, weight=ft.FontWeight.BOLD), settings_tabs],
@@ -1028,6 +1038,11 @@ async def main(page: ft.Page):
             for x in a.trigger.actions:
                 if isinstance(x, dict) and x.get("type") == "voice":
                     speaker.alert(speech.alert_text(x.get("text") or "{call} on {band}", spot))
+        if alerts:  # phone: what the Alerts column shows (ATNO beats Challenge), not what it hides
+            row = ctl.rows[0] if ctl.rows and ctl.rows[0].spot is spot else None
+            shown = set(row.hits) if row else {a.trigger.id for a in alerts}
+            notifier.on_alerts(spot, [a.trigger for a in alerts if a.trigger.id in shown],
+                               lambda t: alert_label(t.id, t.name, spot), row.country if row else None)
 
     def on_text(line: str):
         cluster_log.append(line)

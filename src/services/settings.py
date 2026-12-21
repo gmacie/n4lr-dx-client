@@ -178,6 +178,8 @@ class Settings:
     show_vucc: bool = False
     show_dxcc: bool = True  # the DXCC tab (Mixed, Digital, SSB, CW)
     adif_file: str | None = None  # last ADIF imported (Settings > Data > Import ADIF)
+    # phone notifications: WhatsApp (CallMeBot) / ntfy, see services/notify.NotifySettings
+    notify: dict = field(default_factory=dict)
     # blocked DX calls / spotters / nodes: {"calls": [...], "spotters": [...], "nodes": [...]}
     # last cluster commands typed on Live Spots, newest first
     command_history: list[str] = field(default_factory=list)
