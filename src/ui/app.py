@@ -51,7 +51,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.22"
+APP_VERSION = "0.9.23"
 IS_BETA = True  # shows BETA beside your callsign on Live Spots; False for the first full release
 REFRESH_S = 0.5
 
@@ -108,7 +108,7 @@ async def offer_previous_copy(page: ft.Page) -> None:
 
 
 async def main(page: ft.Page):
-    page.title = f"N4LR DX Client {APP_VERSION}"
+    page.title = f"LRspots {APP_VERSION}"
     # Colours in the app are theme roles (PRIMARY, TERTIARY, ...), defined here for
     # dark and light, so switching the theme in Settings recolours everything.
     page.theme = ft.Theme(color_scheme=ft.ColorScheme(
@@ -183,7 +183,7 @@ async def main(page: ft.Page):
                          ft.Container(width=20), sun_box, ft.Container(width=20), solar_t,
                          ft.Container(width=20), utc, ft.Container(width=16),
                          ft.Text(f"v{APP_VERSION}", size=12, color=ft.Colors.OUTLINE,
-                                 tooltip=f"N4LR DX Client {APP_VERSION}")],
+                                 tooltip=f"LRspots {APP_VERSION}, the N4LR DX Client")],
                         vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
     settings_note = ft.Text("")  # under Settings > Save and reconnect

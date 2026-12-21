@@ -35,9 +35,10 @@ _NAME = re.compile(r"^n4lr-dx-client-backup-(\d{4}-\d{2}-\d{2}-\d{4,6})(?:-(.+))
 
 # --------------------------------------------------------------- previous version
 def _is_app_folder(d: Path) -> bool:
-    """A folder holding a built N4LR DX Client (its .exe), not just any app."""
+    """A folder holding a built copy of the app (its .exe), not just any app:
+    lrspots.exe since 0.9.23, n4lr-dx-client.exe before."""
     try:
-        return any(re.sub(r"[^a-z0-9]", "", p.stem.lower()).startswith("n4lrdxclient")
+        return any(re.sub(r"[^a-z0-9]", "", p.stem.lower()).startswith(("lrspots", "n4lrdxclient"))
                    for p in d.glob("*.exe"))
     except OSError:
         return False

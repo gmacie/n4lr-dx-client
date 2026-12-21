@@ -163,3 +163,15 @@ def test_finds_the_copy_it_was_unzipped_into(tmp_path):
     old = make_copy(tmp_path, "LRspots", {"callsign": "N4LR"})
     new = make_copy(old, "N4LR-DX-Client-v0.9.20-beta.1-windows")
     assert B.find_previous_all(new / "data") == [old / "data"]
+
+
+def test_old_and_new_exe_names_are_both_copies_of_the_app(tmp_path):
+    for exe in ("lrspots.exe", "n4lr-dx-client.exe"):
+        d = tmp_path / exe.split(".")[0]
+        (d / "data").mkdir(parents=True)
+        (d / exe).write_bytes(b"")
+        assert B._is_app_folder(d)
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "wsjtx.exe").write_bytes(b"")
+    assert not B._is_app_folder(other)

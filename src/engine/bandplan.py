@@ -46,6 +46,9 @@ CW_TOP: dict[str, float] = {
     "2m": 144100,
 }
 
+# bands with no phone part: above CW_TOP is data (digital), not SSB
+NO_PHONE = {"30m"}
+
 FT8_DIALS = (1840, 3573, 5357, 7074, 10136, 14074, 18100, 21074, 24915, 28074, 50313, 70154, 144174)
 FT4_DIALS = (3575.5, 7047.5, 10140, 14080, 18104, 21140, 24919, 28180, 50318)
 _DIAL_WINDOW = 3.0  # kHz above dial where FT8/FT4 signals live
@@ -89,20 +92,26 @@ def mode_group(mode: str | None) -> str | None:
     return "DIGI"
 
 
-def guess_mode(freq_khz: float, comment: str = "", band: str | None = None) -> str | None:
-    if comment:
-        tokens = _TOKEN_RE.findall(comment.upper())
-        for tok in tokens:
-            mode = _COMMENT_MODE_MAP.get(tok)
-            if mode:
-                return mode
-
+def _dial_mode(freq_khz: float) -> str | None:
     for dial in FT8_DIALS:
         if dial <= freq_khz <= dial + _DIAL_WINDOW:
             return "FT8"
     for dial in FT4_DIALS:
         if dial <= freq_khz <= dial + _DIAL_WINDOW:
             return "FT4"
+    return None
+
+
+def guess_mode(freq_khz: float, comment: str = "", band: str | None = None) -> str | None:
+    dial = _dial_mode(freq_khz)
+    if comment:
+        tokens = _TOKEN_RE.findall(comment.upper())
+        for tok in tokens:
+            mode = _COMMENT_MODE_MAP.get(tok)
+            if mode:  # a mode in the comment wins ("USB" on 5357 can really be phone)
+                return mode
+    if dial:
+        return dial
 
     band = band or band_for(freq_khz)
     if band is None:
@@ -112,7 +121,10 @@ def guess_mode(freq_khz: float, comment: str = "", band: str | None = None) -> s
     top = CW_TOP.get(band)
     if top is None:
         return None
-    return "CW" if freq_khz < top else "SSB"
+    if freq_khz < top:
+        return "CW"
+    # above the CW part: phone, except on bands with no phone at all (30m: CW and data only)
+    return "DATA" if band in NO_PHONE else "SSB"
 
 
 def enrich_basic(spot: Spot) -> Spot:

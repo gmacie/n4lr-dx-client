@@ -1,66 +1,94 @@
-<p align="center"><img src="docs/logo.png" width="160" alt="N4LR DX Client logo"></p>
+<p align="center"><img src="docs/logo.png" width="160" alt="LRspots logo"></p>
 
-# N4LR DX Client (LRspots)
+# LRspots (the N4LR DX Client)
 
 Website: https://www.lrspots.com
 
-A DX cluster spot client for Windows with HamAlert-style triggers, correct DXCC tracking
-(340 current entities, ARRL numbering, same as LoTW), grid tracking and voice alerts.
-It's built in Python and [Flet](https://flet.dev).
+A DX cluster spot client for Windows that knows what you still need. It's built in Python and
+[Flet](https://flet.dev), and is in public beta.
 
-**Status:** early rebuild. Engine, LoTW sync and cluster client are done and tested. The Live Spots
-screen works; the Challenge/FFMA/VUCC tabs show totals for now.
+- **Live Spots** from any DX cluster (telnet), coloured by what each spot means to you: ATNO,
+  ATNO CW / SSB / DIGI, DXCC Challenge band slots, FFMA and VUCC grids, your Watch list and alarms.
+- **Correct DXCC tracking:** 340 current entities, ARRL numbering, the same as LoTW.
+- **Award tabs:** DXCC (Mixed, CW, SSB, Digital), Challenge, FFMA and VUCC, filled in from LoTW,
+  with worked (W) and paper-card (✓\*) marks from your logger's ADIF.
+- **Alarms** in the style of HamAlert, spoken alerts (with a Mute button), a Watch list, a Block list
+  (calls, spotters, skimmers, nodes, comment words) and a spot **History** per call.
+- **Your cluster node** made easy: tick the bands and hours it sends, send spots, read WWV and WCY,
+  and type any command.
+- Backups, settings carried over on upgrade, and a portable `data` folder beside the app.
 
 ## For testers
 
-Download the latest `N4LR-DX-Client-...-windows.zip` from the
-[Releases](../../releases) page. Unzip it anywhere and run the `.exe` inside the folder.
+Download the latest `LRspots-...-windows.zip` from the
+[Releases](../../releases) page. Right-click it, choose **Extract All**, then run
+`lrspots.exe` from the folder you extracted to. Don't run it from inside the zip: it
+needs the files next to it (a "battery_plus plugin is missing" error means it was started
+without them).
 
 On first start the app asks for your callsign, grid and cluster server, downloads CTY.DAT, and offers
-to sync with LoTW. Later: **Settings > Get latest CTY.DAT** and **Settings > Sync LoTW**.
+to sync with LoTW. Later: **Settings > Data > Get latest CTY.DAT** (or **Load from file...** when a
+VPN blocks the download), **Sync LoTW...** and **Import ADIF...**.
 
 Windows may show a blue "Windows protected your PC" box because the app isn't code-signed.
 Click **More info**, then **Run anyway**.
 
 Questions about LoTW sync, upgrading, backups or where your files are: see the
-[FAQ](docs/FAQ.md).
+[FAQ](docs/FAQ.md). Bugs and ideas: [Issues](../../issues).
 
 ## Layout
 
 ```
 src/
-  main.py            Flet app entry point
-  engine/            filter engine: no UI, fully tested
-    spot.py          Spot record
-    bandplan.py      freq -> band, mode guess
-    triggers.py      HamAlert-style triggers (JSON)
-    matcher.py       FilterEngine: hits + alerts with cooldown
-    dxcc.py          ARRL DXCC list (340 current / 62 deleted)
-    cty.py           CTY.DAT lookup tied to ARRL codes
-    enrich.py        raw spot -> band, mode, DXCC, continent, zones
-    needs.py         status tag names (new_dxcc, new_band_dxcc, new_ffma_grid, ...)
-    adif.py          ADIF parser (reads fields by declared length)
-    logbook.py       worked/confirmed DXCC, bands, modes, grids, Marathon; paper cards
-    status.py        NeedsProvider: logbook + spot -> needs tags
-    data/            dxcc_entities.json, cty_to_dxcc.json, ffma_grids.json (488)
-  services/          the parts that talk to the outside world
-    lotw.py          LoTW report download + incremental sync (never logs the password)
-    credentials.py   LoTW login in Windows Credential Manager (keyring)
-    cluster.py       telnet cluster client: CC11 + "DX de" lines, auto-reconnect
-    settings.py      settings, and the data folder beside the app
-    clusters.py      CC Cluster servers for Settings: weekly from the repo copy (tools/update_clusters.py)
-    sun.py, solar.py sunrise/sunset at your grid; SFI/SN/A/K from N0NBH
-    cty_update.py    downloads and checks the current CTY.DAT
-    wwv.py           WWV reports from the cluster (SH/WWV replies and broadcasts)
-tests/               pytest suite
-src/app/             controller (spots -> table rows), start-up loading, starter triggers
-src/ui/              Flet screens
-tools/watch.py       live spots through the engine, in the terminal
-tools/lotw_sync.py   download LoTW into the logbook
-tools/build_dxcc.py  rebuilds the DXCC table from the ARRL list
-tools/downloads.ps1  release download counts from GitHub (-Log keeps a history)
-bench.py             engine speed test
-.github/workflows/   tests on every push; Windows release on every version tag
+  main.py              Flet app entry point
+  engine/              filter engine: no UI, fully tested
+    spot.py            Spot record
+    bandplan.py        freq -> band, mode guess
+    triggers.py        HamAlert-style triggers (JSON)
+    matcher.py         FilterEngine: hits + alerts with cooldown
+    dxcc.py            ARRL DXCC list (340 current / 62 deleted)
+    cty.py             CTY.DAT lookup tied to ARRL codes
+    enrich.py          raw spot -> band, mode, DXCC, continent, zones
+    geo.py             grid squares, bearing and distance
+    needs.py           status tag names (new_dxcc, new_band_dxcc, new_ffma_grid, ...)
+    adif.py            ADIF parser (reads fields by declared length)
+    logbook.py         worked/confirmed DXCC, bands, modes, grids, Marathon; ADIF import, paper cards
+    accounts.py        award accounts for grid credit (VUCC, FFMA)
+    status.py          NeedsProvider: logbook + spot -> needs tags
+    data/              dxcc_entities.json, cty_to_dxcc.json, ffma_grids.json (488)
+  app/                 the app's logic, no UI (tested)
+    controller.py      spots -> table rows: colours, pinning, keep time, alert labels
+    runtime.py         start-up loading
+    starter_triggers.py  built-in alarms: ATNO, Watch, Voice, Challenge, FFMA, VUCC
+    alerts.py          the Alarms tab's form <-> triggers, priority order
+    watchlist.py, blocklist.py, history.py   Watch list, Block list, spot history files
+    dxbm.py, bandtime.py   cluster node band and time filters (Ask / Tell)
+    spot_command.py, entity_search.py, columns.py, sorting.py, band_colors.py
+  services/            the parts that talk to the outside world
+    cluster.py         telnet cluster client: CC11 + "DX de" lines, auto-reconnect
+    cluster_log.py     the Cluster Log file
+    clusters.py        CC Cluster servers for Settings: weekly from the repo copy (tools/update_clusters.py)
+    lotw.py            LoTW report download + incremental sync (never logs the password)
+    lotw_users.py      who uses LoTW
+    credentials.py     LoTW and cluster logins in Windows Credential Manager (keyring)
+    settings.py        settings, and the data folder beside the app
+    userfiles.py       the data folder's files, and moving older layouts over
+    backup.py          backups, restore, and finding an earlier copy's settings
+    cty_update.py      downloads (or loads from a file) and checks the current CTY.DAT
+    speech.py          spoken alerts (Windows speech), mute
+    sun.py, solar.py   sunrise/sunset at your grid; SFI/SN/A/K from N0NBH
+    wwv.py             WWV / WCY reports from the cluster
+    updates.py         checks GitHub for a newer release
+  ui/                  Flet screens: one file per tab, plus app.py (layout, Settings) and setup.py
+tests/                 pytest suite
+tools/watch.py         live spots through the engine, in the terminal
+tools/lotw_sync.py     download LoTW into the logbook
+tools/build_dxcc.py    rebuilds the DXCC table from the ARRL list
+tools/update_clusters.py  rebuilds the cluster server list (see below)
+tools/downloads.ps1    release download counts from GitHub (-Log keeps a history)
+bench.py               engine speed test
+docs/                  the website (www.lrspots.com, GitHub Pages) and the FAQ
+.github/workflows/     tests on every push; Windows release on every version tag
 ```
 
 ## Development
@@ -76,9 +104,7 @@ uv run python bench.py           # engine speed test
 uv run python tools/lotw_sync.py --call N4LR --home-grid EM50 --cty path\to\cty.dat --full
 
 # watch live spots, tagged and matched against triggers.example.json
-uv run python src/app/             controller (spots -> table rows), start-up loading, starter triggers
-src/ui/              Flet screens
-tools/watch.py --call N4LR-22 --cty path\to\cty.dat
+uv run python tools/watch.py --call N4LR-22 --cty path\to\cty.dat
 ```
 
 ## Making a release
@@ -89,10 +115,11 @@ Releases are built by GitHub, not on your PC.
 2. Commit and push.
 3. Tag the commit and push the tag:
    ```
-   git tag v0.2.0-beta.1
-   git push origin v0.2.0-beta.1
+   git tag v0.9.23-beta.1
+   git push origin v0.9.23-beta.1
    ```
-4. Wait about 10 minutes. The **Releases** page will have the zip.
+4. Wait about 7 minutes. The **Releases** page will have `LRspots-v0.9.23-beta.1-windows.zip`,
+   with install notes on top. You don't need to create the release yourself.
    Tags with a `-` (like `-beta.1`) are marked as pre-releases.
 
 To test a build without publishing it, go to **Actions**, open **Windows release**, and click
@@ -154,32 +181,37 @@ Fields: `dx_call`, `spotter`, `dx_grid` (wildcards `* ? [..]`); `band`, `source`
 | `unconfirmed_dxcc` | worked but not confirmed |
 | `new_band_dxcc` | not confirmed on this band (Challenge slot) |
 | `new_mode_dxcc` | not confirmed on this mode group (CW / PHONE / DIGI) |
+| `worked_mode_dxcc` | ...but worked on this mode group (the "- W" in "ATNO CW - W") |
 | `new_grid` / `new_band_grid` | grid not confirmed on any band / on this band (VUCC) |
 | `new_ffma_grid` | 6m, one of the 488 FFMA grids, not confirmed |
 | `new_marathon_dxcc` / `new_marathon_zone` | not worked yet this calendar year |
 
-"Confirmed" means LoTW, a DXCC credit (paper or LoTW) or a paper card. DXCC totals match the
-**Total (Current)** column of LoTW's DXCC page.
+"Confirmed" means LoTW, a DXCC credit (paper or LoTW), or a paper card in your ADIF import
+(`QSL_RCVD` Y or V). Without paper cards, DXCC totals match the **Total (Current)** column of
+LoTW's DXCC page; the tabs' headers say how many come from paper cards.
 
 Grid credit (VUCC, FFMA) is per **award account**, like LoTW's VUCC accounts: a name such as
 `N4LR-EM50`, a callsign and the grid(s) you operated from. The logbook stores grids by the grid you
-were in, so switching accounts needs no new download. LoTW has no download for VUCC credits, so
-grids confirmed only by paper can be imported from text copied off LoTW's VUCC Account Credits page. Paper cards are a CSV: `callsign,prefix,band,date`
-plus optional `mode` and `dxcc` columns. Grids only count from your home grid if one is set.
+were in, so switching accounts needs no new download. Paper cards in your ADIF count for grids
+too (`GRIDSQUARE` or `VUCC_GRIDS`, by `MY_GRIDSQUARE`). **Compare with LoTW...** on the FFMA and
+VUCC tabs shows which grids differ from a list pasted from LoTW. Grids only count from your home
+grid if one is set.
 
 ## App data folder
 
 Everything lives in a `data` folder beside the app (beside the `.exe` for a
 release, or in the project folder when run from source), one file per kind of
 thing: `settings.json`, `alerts.json`, `watch.json`, `blocks.json`,
-`logbook.json`, plus `cty.dat` and the downloaded lists. Each copy of the app has
+`logbook.json`, plus `cty.dat`, the downloaded lists, the Cluster Log and the spot history
+(`history\watch`, `history\alarm`: a CSV per call). Each copy of the app has
 its own data, and deleting the app's folder removes it all. (Before 0.9.13 the
 alarms and watch list shared `triggers.json` and the block list was inside
 `settings.json`; the first start of 0.9.13 splits them, after a backup.)
 
 A new version is usually unzipped into a new folder of its own. When it starts
 with an empty `data` folder and earlier copies of the app sit in folders beside
-it, it offers to copy one of them over (you pick which if there are several):
+it (or it was unzipped inside an earlier copy's folder), it offers to copy one of
+them over (you pick which if there are several):
 settings, alarms, watch list, block list and LoTW log. The earlier copy is left
 as it is.
 
@@ -194,10 +226,10 @@ If the app's folder can't be written to (for example under Program Files) it
 falls back to `%APPDATA%\N4LR-DX-Client`. The LoTW and cluster passwords are kept
 in Windows Credential Manager, not in a file, so they aren't in backups.
 
-## Next pieces
+## Ideas and open work
 
-1. Voice alerts (speech), trigger editor, LoTW sync button in the app
-2. Challenge / FFMA / VUCC views, solar data, sunrise/sunset (ported from the old app)
+- Chat with other stations through the cluster's TALK command, in a proper window.
+- [Linux build](../../issues/3); [user files in their own folder](../../issues/6).
 
 ## Data credits
 

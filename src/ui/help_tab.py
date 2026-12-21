@@ -29,7 +29,8 @@ class HelpTab:
         about = ft.Container(ft.Column([
             ft.Text("About", size=18, weight=ft.FontWeight.BOLD),
             ft.Row([ft.Image(src="icon.png", width=110, height=110),
-                    ft.Column([ft.Text("N4LR DX Client", size=20, weight=ft.FontWeight.BOLD),
+                    ft.Column([ft.Text("LRspots", size=20, weight=ft.FontWeight.BOLD),
+                               ft.Text("the N4LR DX Client", size=13, color=HINT),
                                ft.Text(f"Version {version}", size=14)], spacing=2)],
                    spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Text("A DX cluster client for DXCC, Challenge and grid chasers, with HamAlert-style alerts.\n"

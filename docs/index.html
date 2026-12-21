@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LRspots</title>
-<meta name="claude:search" content="Website for LRspots (the N4LR DX Client), a free Windows DX cluster spot app for amateur radio operators. It shows screenshots, the main features, a download button, system requirements and links to help. Dark night-sky design with gold lettering, like a software product landing page.">
+<meta name="claude:search" content="Website for LRspots (the N4LR DX Client), a free Windows DX cluster spot app for amateur radio operators. It shows screenshots of the Live Spots, Challenge, DXCC, Alarms, cluster node and History screens, the main features, a download button, install steps, system requirements and links to help. Dark night-sky design with gold lettering, like a software product landing page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -37,7 +37,7 @@ nav .links a:hover{color:var(--ink)}
 </style>
 <nav><div class="wrap">
   <a class="brand" href="#top"><img src="logo.png" alt="">LRspots</a>
-  <div class="links"><a href="#features">Features</a><a href="#download">Download</a><a href="#help">Help</a><a href="https://github.com/gmacie/n4lr-dx-client">GitHub</a></div>
+  <div class="links"><a href="#features">Features</a><a href="#gallery">Screens</a><a href="#download">Download</a><a href="#help">Help</a><a href="https://github.com/gmacie/n4lr-dx-client">GitHub</a></div>
 </div></nav>
 
 <style>
@@ -71,7 +71,7 @@ nav .links a:hover{color:var(--ink)}
   </div>
   <figure class="shot" style="margin-bottom:0">
     <div class="bar"><i></i><i></i><i></i></div>
-    <img src="live-spots.jpg" alt="Live Spots screen: spots for Watch and 6m openings highlighted in colour at the top, a band panel on the right, and a cluster command line at the bottom" width="1500" height="1000">
+    <img src="shot-live-spots.jpg" alt="Live Spots: spots needed for the DXCC Challenge and from the Watch list highlighted at the top, the colour key and Voice button, a band panel on the right and a cluster command line at the bottom" width="1919" height="1006">
   </figure>
 </header>
 
@@ -107,12 +107,29 @@ nav .links a:hover{color:var(--ink)}
       <p>Sync with LoTW once and the Challenge, DXCC, FFMA and VUCC tabs fill themselves in. Every spot is checked against them as it arrives.</p>
       <ul>
         <li><span class="mark" style="color:var(--earth)">✓</span> <b>Confirmed</b>, from LoTW and your DXCC record</li>
-        <li><span class="mark" style="color:var(--gold)">W</span> <b>Worked</b>, from your logger's ADIF export</li>
-        <li><span class="mark" style="color:#ff6b6b">✗</span> <b>Still needed</b>, and highlighted when it's spotted</li>
+        <li><span class="mark" style="color:var(--earth)">✓*</span> <b>Paper card</b>, from your logger's ADIF, until LoTW has it too</li>
+        <li><span class="mark" style="color:var(--gold)">W</span> <b>Worked</b>, not confirmed yet, from your ADIF</li>
+        <li><span class="mark" style="color:#ff6b6b">✗</span> <b>Still needed</b>, and highlighted when it's spotted: ATNO in red, a Challenge slot in orange</li>
       </ul>
-      <p class="small">340 current entities with ARRL numbering, the same as LoTW.</p>
+      <p class="small">340 current entities with ARRL numbering, the same as LoTW. FFMA and VUCC have a Compare with LoTW button for when a count doesn't match.</p>
     </div>
-    <img src="challenge.jpg" alt="Challenge tab: a grid of DXCC entities by band from 160m to 6m, with green ticks for confirmed and red crosses for needed" width="1500" height="1000" loading="lazy">
+    <a href="shot-challenge.jpg"><img src="shot-challenge.jpg" alt="Challenge tab: DXCC entities by band from 160m to 6m, with green ticks for confirmed, W for worked, a tick with a star for a paper card and red crosses for needed, and a progress bar per band" width="1918" height="1003" loading="lazy"></a>
+  </div>
+</section>
+
+<style>
+#gallery{background:var(--deep)}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:26px;margin-top:28px}
+.shots figure{margin:0}
+.shots img{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--line)}
+.shots figcaption{margin-top:10px;color:var(--dim)}
+.shots figcaption b{color:var(--ink);font-family:"Baloo 2",sans-serif;font-size:20px;display:block}
+</style>
+<section class="band" id="gallery">
+  <div class="wrap">
+    <h2>A look around</h2>
+    <div class="shots" id="shots"></div>
+    <p class="small" style="margin-top:20px">Click a picture to see it full size.</p>
   </div>
 </section>
 
@@ -130,8 +147,8 @@ nav .links a:hover{color:var(--ink)}
   <div class="wrap">
     <h2>Up and running in a few minutes</h2>
     <div class="steps">
-      <div class="step"><b>Download</b><p>Get the latest <code>N4LR-DX-Client-…-windows.zip</code> from the releases page.</p></div>
-      <div class="step"><b>Unzip and run</b><p>Unzip it anywhere and run the <code>.exe</code>. Nothing to install. If Windows says “Windows protected your PC”, click <i>More info</i>, then <i>Run anyway</i>; the app isn't code-signed yet.</p></div>
+      <div class="step"><b>Download</b><p>Get the latest <code>LRspots-…-windows.zip</code> from the releases page.</p></div>
+      <div class="step"><b>Unzip, then run</b><p>Right-click the zip and choose <i>Extract All</i>, into a folder of your own such as <code>C:\Ham\LRspots</code>. Then run <code>lrspots.exe</code> from that folder: it needs the files beside it, so don't run it from inside the zip. Nothing to install. If Windows says “Windows protected your PC”, click <i>More info</i>, then <i>Run anyway</i>; the app isn't code-signed yet.</p></div>
       <div class="step"><b>Set up</b><p>Enter your callsign, grid and cluster server. The app downloads CTY.DAT and offers to sync with LoTW.</p></div>
     </div>
     <a class="btn main" href="https://github.com/gmacie/n4lr-dx-client/releases/latest">Download the latest release</a>
@@ -170,7 +187,6 @@ footer .wrap{display:flex;gap:10px 24px;flex-wrap:wrap;align-items:center;justif
 <footer class="band" style="padding-block:24px">
   <div class="wrap">
     <span>LRspots, the N4LR DX Client · by Gordy, N4LR · 599DXA</span>
-    <span>Screens shown with test data.</span>
   </div>
 </footer>
 
@@ -185,13 +201,20 @@ const ic={
  antenna:'<path d="M12 9v12M8 21h8M5 5l7 4 7-4M7 9.5l5 2.5 5-2.5" fill="none" stroke="#ff9a3c" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="4" r="1.6" fill="#ff9a3c"/>'
 };
 const cards=[
- ['bell','Alarms you design','HamAlert-style rules: a prefix on any band, a new band entity on 160m CW, 6m openings from your continent. Each alarm gets its own colour.'],
- ['globe','Correct DXCC tracking','Every spot is matched to its entity with CTY.DAT and checked against what LoTW says you have confirmed.'],
- ['voice','Spoken alerts','Hear the calls you are waiting for through Windows speech, so you can watch the radio instead of the screen.'],
- ['grid','Grids for FFMA and VUCC','Optional tabs track the 488 FFMA grids and 6m VUCC, and highlight spots in grids you still need.'],
- ['filter','Watch and block lists','Watch a list of calls. Block calls, spotters or comment words you never want to see.'],
- ['antenna','Your cluster node, made easy','Set which bands and hours your CC Cluster node sends with tick boxes, send spots, read WWV and WCY, and type any command.']
+ ['globe','Knows what you need','Every spot is matched to its DXCC entity and checked against LoTW: ATNO in red, ATNO CW / SSB / DIGI for a new mode, the Challenge band slots, and FFMA and VUCC grids.'],
+ ['bell','Alarms you design','HamAlert-style rules: a prefix on any band, a new band entity on 160m CW, 6m openings from your continent. Each alarm gets its own colour, and can speak or keep a history.'],
+ ['voice','Spoken alerts, with a mute','Hear the calls you are waiting for through Windows speech, so you can watch the radio instead of the screen. One click mutes it when the phone rings.'],
+ ['filter','Watch, block and history','Watch a list of calls and keep every spot of them, sortable by band, mode or date. Block calls, spotters, skimmers or comment words you never want to see.'],
+ ['grid','Your logger and paper cards','Import your logger\'s ADIF: worked QSOs show as W, and paper cards count as confirmed, for DXCC and for grids.'],
+ ['antenna','Your cluster node, made easy','Tick the bands and hours your CC Cluster node sends, send spots, read WWV and WCY, and type any command.']
 ];
+const shots=[
+ ['dxcc','DXCC','Mixed, Digital, SSB and CW for every current entity, with your totals at the top.'],
+ ['alarms','Alarms','Build an alarm from DX and spotter continents, bands, modes, zones, grids, times and what you still need.'],
+ ['cluster-node','Cluster node settings','Ask your node which bands and hours it sends, change the ticks, and Tell it. No SET/FILTER commands to remember.'],
+ ['history','Spot history','Every spot of a watched call: who heard it, on which band and mode, and when.']
+];
+document.getElementById('shots').innerHTML=shots.map(([f,t,c])=>`<figure><a href="shot-${f}.jpg"><img src="shot-${f}.jpg" alt="${t} tab" loading="lazy" width="1919" height="1003"></a><figcaption><b>${t}</b>${c}</figcaption></figure>`).join('');
 document.getElementById('cards').innerHTML=cards.map(([i,t,p])=>`<div class="card"><svg viewBox="0 0 24 24" aria-hidden="true">${ic[i]}</svg><h3>${t}</h3><p>${p}</p></div>`).join('');
 }
 </script>

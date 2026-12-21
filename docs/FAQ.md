@@ -1,8 +1,9 @@
-# N4LR DX Client: frequently asked questions
+# LRspots (the N4LR DX Client): frequently asked questions
 
 The app's website is <https://www.lrspots.com>.
 
 - [Getting started](#getting-started)
+  - [How do I install it?](#how-do-i-install-it)
   - [What do I need to run it?](#what-do-i-need-to-run-it)
 - [LoTW sync](#lotw-sync)
   - [Why does the first LoTW sync take so long?](#why-does-the-first-lotw-sync-take-so-long)
@@ -38,6 +39,27 @@ The app's website is <https://www.lrspots.com>.
 
 ## Getting started
 
+### How do I install it?
+
+1. Download `LRspots-...-windows.zip` from the
+   [Releases](https://github.com/gmacie/n4lr-dx-client/releases) page.
+2. **Right-click the zip and choose Extract All...** Pick a folder of your own,
+   such as `C:\Ham\LRspots` (not inside `C:\Program Files`), and click
+   **Extract**.
+3. Open that folder and run **`lrspots.exe`** (`n4lr-dx-client.exe` in 0.9.22
+   and earlier). Beside it you should see
+   a lot of `.dll` files and the folders `data`, `DLLs`, `Lib` and
+   `site-packages`: the app needs all of them.
+4. If Windows says "Windows protected your PC", click **More info**, then
+   **Run anyway** (see below).
+
+**Don't run it from inside the zip.** Windows shows a zip like a folder, but
+double-clicking the `.exe` there copies only that one file to a temporary folder,
+without the files it needs. You then get an error that the
+**battery_plus plugin** (and other plugins) **is missing**. Extract the whole zip
+and run it from there. If the `.dll` files are missing even after extracting,
+your antivirus may have quarantined them: check its quarantine list.
+
 ### What do I need to run it?
 
 - **Windows 10 or 11, 64-bit.** Windows 7 and 8 aren't supported by the
@@ -45,7 +67,7 @@ The app's website is <https://www.lrspots.com>.
   processor (for example Snapdragon) should run it through Windows' built-in
   emulation, but that hasn't been tested.
 - **Nothing to install.** Python and everything else the app needs are inside
-  the zip. Unzip it anywhere and run the `.exe`.
+  the zip. Unzip it (see below) and run the `.exe`.
 - **Disk:** the download is about 40 MB. Your own data is small: the LoTW log is
   under 1 MB even for a 76,000-QSO log, and the cluster log is capped at about
   20 MB.
@@ -240,7 +262,7 @@ happy with the new one.
 
 **Windows put it in an extra folder?** Windows' **Extract All** adds the zip's
 name to the end of the folder you choose, for example
-`C:\Ham\LRspots\N4LR-DX-Client-v0.9.20-beta.1-windows`. To unzip straight into
+`C:\Ham\LRspots\LRspots-v0.9.23-beta.1-windows`. To unzip straight into
 `C:\Ham\LRspots`, delete that last part in the Extract All box before you click
 Extract. Either way works; it's just where the files go.
 

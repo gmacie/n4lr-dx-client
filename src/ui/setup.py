@@ -72,7 +72,7 @@ def first_run_dialog(page: ft.Page, settings: Settings, on_done: Callable[[], Aw
 
     dlg = ft.AlertDialog(
         modal=True,
-        title=ft.Text("Welcome to N4LR DX Client"),
+        title=ft.Text("Welcome to LRspots"),
         content=ft.Column([
             ft.Text("Three things to get started. You can change them later in Settings."),
             ft.Row([f_call, f_ssid]), f_grid, f_server,

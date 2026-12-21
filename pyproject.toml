@@ -1,6 +1,6 @@
 [project]
 name = "n4lr-dx-client"
-version = "0.9.22"
+version = "0.9.23"
 description = "DX cluster spot client with HamAlert-style triggers, DXCC/grid tracking and voice alerts"
 readme = "README.md"
 license = "MIT"
@@ -20,7 +20,8 @@ dev = [
 ]
 
 [tool.flet]
-product = "N4LR DX Client"
+product = "LRspots"
+artifact = "lrspots"  # lrspots.exe (n4lr-dx-client.exe until 0.9.22)
 company = "N4LR"
 copyright = "Copyright (C) 2026 N4LR"
 org = "com.n4lr"

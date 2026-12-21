@@ -1,4 +1,4 @@
-"""N4LR DX Client - entry point (this is what `flet run` and `flet build` start)."""
+"""LRspots (the N4LR DX Client) - entry point (this is what `flet run` and `flet build` start)."""
 
 import logging
 
