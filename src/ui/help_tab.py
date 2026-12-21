@@ -21,7 +21,7 @@ def _link(text: str, url: str, icon=ft.Icons.OPEN_IN_NEW) -> ft.TextButton:
 
 
 class HelpTab:
-    def __init__(self, version: str):
+    def __init__(self, version: str, on_whats_new=None):
         self.version = version
         self.update_text = ft.Text("", size=13)
         self.update_link = ft.Container()
@@ -45,7 +45,9 @@ class HelpTab:
                     "Open source under the MIT License. © 2026 Gordy, N4LR.", size=13, color=HINT),
             ft.Row([ft.Text("Data folder:", size=13, color=HINT),
                     ft.Text(str(data_dir()), size=13, font_family="Consolas", selectable=True)], spacing=8),
-            ft.Row([self.check_btn, self.update_text], spacing=10,
+            ft.Row(([ft.TextButton(content=ft.Text("What's new"), icon=ft.Icons.NEW_RELEASES_OUTLINED,
+                                   on_click=on_whats_new)] if on_whats_new else [])
+                   + [self.check_btn, self.update_text], spacing=10,
                    vertical_alignment=ft.CrossAxisAlignment.CENTER),
             self.update_link,
             ft.Row([_link("Website", "https://www.lrspots.com", ft.Icons.LANGUAGE),

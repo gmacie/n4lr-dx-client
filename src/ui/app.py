@@ -21,11 +21,12 @@ from engine.logbook import Logbook, skip_line
 from services import backup as backup_mod
 from services import userfiles as userfiles_mod
 from services import cluster_log as cluster_log_mod
-from services import clusters, credentials, cty_update, notify, solar, speech, wwv
+from services import clusters, credentials, cty_update, notify, solar, speech, updates, wwv
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
 from app import alerts, entity_search
+from app import whats_new
 from app import band_colors as band_colors_mod
 from app import bandtime as bandtime_mod
 from app import dxbm
@@ -46,6 +47,7 @@ from .grids import ffma_view, vucc_view
 from .command_bar import CommandBar
 from .node_tab import NodeSettings
 from .notify_tab import NotifyTab
+from .whats_new_dialog import whats_new_dialog
 from .live_spots import COLUMNS, LiveSpots
 from .setup import JOB as LOTW_JOB
 from .setup import first_run_dialog, lotw_sync_dialog
@@ -53,7 +55,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.24"
+APP_VERSION = "0.9.25"
 IS_BETA = True  # shows BETA beside your callsign on Live Spots; False for the first full release
 REFRESH_S = 0.5
 
@@ -981,7 +983,12 @@ async def main(page: ft.Page):
     settings_tab = ft.Container(ft.Column([ft.Text("Settings", size=20, weight=ft.FontWeight.BOLD), settings_tabs],
                                           spacing=4, expand=True), padding=ft.Padding(20, 12, 20, 0))
 
-    help_tab = HelpTab(APP_VERSION)
+    def show_whats_new(entries=None) -> None:
+        notes = whats_new.load()
+        page.show_dialog(whats_new_dialog(page, APP_VERSION, entries if entries is not None else notes[:3],
+                                          faq_url=updates.REPO_URL + "/blob/main/docs/FAQ.md"))
+
+    help_tab = HelpTab(APP_VERSION, on_whats_new=lambda e: show_whats_new())
     pad = ft.Padding(0, 8, 0, 0)
     all_tabs = [
         ("Live Spots", ft.Icons.CELL_TOWER, ft.Container(live.control, padding=pad)),
@@ -1171,9 +1178,16 @@ async def main(page: ft.Page):
             ], tight=True, spacing=10, width=520),
             actions=[ft.TextButton(content=ft.Text("Close LRspots"), on_click=lambda e: (speaker.close(), os._exit(0)))]))
     elif not s.callsign:
+        s.whats_new_seen = APP_VERSION  # a fresh install: the welcome, not What's new
         await clusters_ready()
         page.show_dialog(first_run_dialog(page, s, after_first_run))
     else:
         update_sun()
         await start_cluster()
+        new = whats_new.to_show(whats_new.load(), s.whats_new_seen, APP_VERSION)
+        if s.whats_new_seen != APP_VERSION:
+            s.whats_new_seen = APP_VERSION  # once per version
+            s.save(rt.folder / "settings.json")
+        if new:
+            show_whats_new(new)
     page.update()

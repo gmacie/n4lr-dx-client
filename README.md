@@ -63,6 +63,7 @@ src/
     starter_triggers.py  built-in alarms: ATNO, Watch, Voice, Challenge, FFMA, VUCC
     alerts.py          the Alarms tab's form <-> triggers, priority order
     watchlist.py, blocklist.py, history.py   Watch list, Block list, spot history files
+    whats_new.py       What's new after an upgrade, from src/assets/whats_new.md
     dxbm.py, bandtime.py   cluster node band and time filters (Ask / Tell)
     spot_command.py, entity_search.py, columns.py, sorting.py, band_colors.py
   services/            the parts that talk to the outside world
@@ -88,6 +89,7 @@ tools/lotw_sync.py     download LoTW into the logbook
 tools/build_dxcc.py    rebuilds the DXCC table from the ARRL list
 tools/update_clusters.py  rebuilds the cluster server list (see below)
 tools/downloads.ps1    release download counts from GitHub (-Log keeps a history)
+tools/release_notes.py  a release's notes: its What's new section (src/assets/whats_new.md) + install note
 bench.py               engine speed test
 docs/                  the website (www.lrspots.com, GitHub Pages) and the FAQ
 .github/workflows/     tests on every push; Windows release on every version tag
@@ -114,14 +116,17 @@ uv run python tools/watch.py --call N4LR-22 --cty path\to\cty.dat
 Releases are built by GitHub, not on your PC.
 
 1. Bump `APP_VERSION` in `src/ui/app.py` (and `version` in `pyproject.toml`).
-2. Commit and push.
-3. Tag the commit and push the tag:
+2. Add a `## <version>` section at the top of `src/assets/whats_new.md`: a few lines on
+   what's new. The app shows it once after the upgrade, and the release page starts with it.
+   (A test fails if the current version has no section.)
+3. Commit and push.
+4. Tag the commit and push the tag:
    ```
    git tag v0.9.23-beta.1
    git push origin v0.9.23-beta.1
    ```
-4. Wait about 7 minutes. The **Releases** page will have `LRspots-v0.9.23-beta.1-windows.zip`,
-   with install notes on top. You don't need to create the release yourself.
+5. Wait about 7 minutes. The **Releases** page will have `LRspots-v0.9.23-beta.1-windows.zip`,
+   with What's new and the install notes on top. You don't need to create the release yourself.
    Tags with a `-` (like `-beta.1`) are marked as pre-releases.
 
 To test a build without publishing it, go to **Actions**, open **Windows release**, and click

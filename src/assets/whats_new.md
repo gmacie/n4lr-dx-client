@@ -1,0 +1,36 @@
+# What's new in LRspots
+
+<!-- Newest first. One "## <version>" heading per release, then a few lines
+     each. The app shows the sections newer than the last one you saw, once,
+     after an upgrade (Help > What's new shows them any time), and the
+     GitHub release for that version starts with the same text. -->
+
+## 0.9.25
+
+- **Alerts on your phone.** New in Settings > Notifications: send ATNO and
+  other alerts to WhatsApp (free, through CallMeBot) or the ntfy app. Pick
+  which alerts go, and tick **Send to phone** on any alarm. A busy DXpedition
+  won't flood you: the same call on the same band goes once per 30 minutes.
+- **This What's new page** shows once after each upgrade. See it again any
+  time on the Help tab.
+
+## 0.9.24
+
+- **Your files now live in a userdata folder** beside lrspots.exe, apart
+  from the program's own files. Nothing to do: they move there by themselves
+  on the first start.
+- **Copy settings from an earlier version** now brings your spot History too.
+- The 599DXA logo is on the Help tab. Proud to be a member.
+
+## 0.9.23
+
+- **N4LR DX Client is now LRspots**, and the program is lrspots.exe.
+- New website with screenshots: [www.lrspots.com](https://www.lrspots.com)
+- No more "SSB" on 30m: spots above the CW part of the band are digital.
+
+## 0.9.22
+
+- **Drag the Live Spots column edges** to make any column wider or narrower.
+  Double-click an edge to put it back.
+- Block a skimmer's spots on the Block tab by adding -# to its call, for
+  example VU2OY-#.

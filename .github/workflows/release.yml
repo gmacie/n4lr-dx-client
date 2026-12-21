@@ -75,6 +75,10 @@ jobs:
           path: ${{ env.ZIP }}
           if-no-files-found: error
 
+      - name: Release notes (What's new + install note)
+        if: github.ref_type == 'tag'
+        run: uv run python tools/release_notes.py ${{ steps.ver.outputs.tag }} notes.md
+
       - name: Publish GitHub Release (tags)
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
@@ -82,13 +86,5 @@ jobs:
           files: ${{ env.ZIP }}
           prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
-          # shown above the generated notes on every release
-          body: |
-            **To install:** download the `-windows.zip` below, right-click it and choose
-            **Extract All**, then run `lrspots.exe` from the folder you extracted to.
-            Don't run it from inside the zip: it needs the files beside it (otherwise you get
-            a "battery_plus plugin is missing" error). More in the
-            [FAQ](https://github.com/gmacie/n4lr-dx-client/blob/main/docs/FAQ.md#how-do-i-install-it); upgrading
-            without losing your settings is
-            [here](https://github.com/gmacie/n4lr-dx-client/blob/main/docs/FAQ.md#how-do-i-install-a-new-version-without-losing-my-settings).
-            Website: https://www.lrspots.com
+          # above the generated notes: What's new (src/assets/whats_new.md) and how to install
+          body_path: notes.md
