@@ -8,8 +8,9 @@
 ## 0.9.25
 
 - **Alerts on your phone.** New in Settings > Notifications: send ATNO and
-  other alerts to WhatsApp (free, through CallMeBot) or the ntfy app. Pick
-  which alerts go, and tick **Send to phone** on any alarm. A busy DXpedition
+  other alerts to the free ntfy app (Android and iPhone), or to WhatsApp
+  through CallMeBot when it has room for new numbers. Pick which alerts go,
+  and tick **Send to phone** on any alarm. A busy DXpedition
   won't flood you: the same call on the same band goes once per 30 minutes.
 - **This What's new page** shows once after each upgrade. See it again any
   time on the Help tab.

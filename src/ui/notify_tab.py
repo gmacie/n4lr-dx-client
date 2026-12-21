@@ -49,20 +49,8 @@ class NotifyTab:
         self.control = ft.Column([
             ft.Text("Send alerts to your phone, so you hear about a new one when you're away from the radio. "
                     "LRspots has to be running and connected to the cluster.", size=13, color=HINT),
-            _section("WhatsApp"),
-            ft.Text("Free for personal use through CallMeBot (not part of WhatsApp). On your phone: add CallMeBot "
-                    "as a contact and send it the message \"I allow callmebot to send me messages\". It replies "
-                    "with your API key. If no key comes within a few minutes, try again the next day.",
-                    size=12, color=HINT),
-            ft.Row([self.wa_on, _link("CallMeBot's instructions (with its number)", CALLMEBOT_HELP)],
-                   spacing=16, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            ft.Row([self.wa_phone, self.wa_key,
-                    ft.OutlinedButton(content=ft.Text("Send test"), icon=ft.Icons.SEND,
-                                      on_click=lambda e: self.page.run_task(self._test, "whatsapp"))],
-                   spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            self.wa_note,
             _section("ntfy"),
-            ft.Text("Free, no account. Install the ntfy app on your phone, tap + and subscribe to the same topic "
+            ft.Text("The easy one: free, no account, Android and iPhone. Install the ntfy app on your phone, tap + and subscribe to the same topic "
                     "as here. Anyone who knows the topic can read it, so use one that's hard to guess "
                     "(Make one up gives you one).", size=12, color=HINT),
             ft.Row([self.nt_on, _link("ntfy.sh", NTFY_HELP)], spacing=16,
@@ -74,6 +62,20 @@ class NotifyTab:
                                       on_click=lambda e: self.page.run_task(self._test, "ntfy"))],
                    spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             self.nt_note,
+            _section("WhatsApp"),
+            ft.Text("Free for personal use through CallMeBot (not part of WhatsApp). On your phone: add CallMeBot "
+                    "as a contact and send it the message \"I allow callmebot to send me messages\". It replies "
+                    "with your API key. If no key comes within a few minutes, try again the next day. "
+                    "CallMeBot is sometimes full and not taking new numbers (its page says so): use ntfy "
+                    "meanwhile and try again in a few days.",
+                    size=12, color=HINT),
+            ft.Row([self.wa_on, _link("CallMeBot's instructions (with its number)", CALLMEBOT_HELP)],
+                   spacing=16, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ft.Row([self.wa_phone, self.wa_key,
+                    ft.OutlinedButton(content=ft.Text("Send test"), icon=ft.Icons.SEND,
+                                      on_click=lambda e: self.page.run_task(self._test, "whatsapp"))],
+                   spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            self.wa_note,
             _section("What to send"),
             ft.Text("These built-in alerts, and any alarm with \"Send to phone\" ticked (Alarms tab).",
                     size=12, color=HINT),

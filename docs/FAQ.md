@@ -166,18 +166,22 @@ muted.
 
 ### Can alerts come to my phone?
 
-Yes, by WhatsApp or ntfy: **Settings > Notifications**. LRspots has to be
+Yes, by ntfy or WhatsApp: **Settings > Notifications**. LRspots has to be
 running and connected to the cluster for anything to be sent.
 
+- **ntfy** (the easy one): free, no account, Android and iPhone. Install the
+  ntfy app, then click **Make one up** for a topic and subscribe to the same
+  topic in the app. Anyone who knows the topic can read it, so keep it hard
+  to guess.
 - **WhatsApp:** through CallMeBot, a free service for personal use (not part of
   WhatsApp itself). Follow CallMeBot's instructions (the link is on the
   Notifications page): add its number to your contacts and send it
   "I allow callmebot to send me messages". It replies with your API key. Enter
   your number (starting with + and the country code, e.g. +15551234567) and
   the key. If no key comes within a few minutes, try again the next day.
-- **ntfy:** free, no account. Install the ntfy app, then click **Make one up**
-  for a topic and subscribe to the same topic in the app. Anyone who knows the
-  topic can read it, so keep it hard to guess.
+  CallMeBot is sometimes full and not taking new numbers: its page then says
+  so and doesn't show its number. Use ntfy meanwhile and check back in a few
+  days.
 
 Use **Send test** to check each one, then **Save**.
 

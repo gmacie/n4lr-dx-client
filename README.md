@@ -14,7 +14,7 @@ A DX cluster spot client for Windows that knows what you still need. It's built 
   with worked (W) and paper-card (✓\*) marks from your logger's ADIF.
 - **Alarms** in the style of HamAlert, spoken alerts (with a Mute button), a Watch list, a Block list
   (calls, spotters, skimmers, nodes, comment words) and a spot **History** per call.
-- **Phone alerts** by WhatsApp (through CallMeBot) or ntfy, with a repeat limit per call and band.
+- **Phone alerts** by ntfy or WhatsApp (through CallMeBot), with a repeat limit per call and band.
 - **Your cluster node** made easy: tick the bands and hours it sends, send spots, read WWV and WCY,
   and type any command.
 - Backups, settings carried over on upgrade, and a portable `userdata` folder beside the app.
