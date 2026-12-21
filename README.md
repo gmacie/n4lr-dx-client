@@ -16,7 +16,7 @@ A DX cluster spot client for Windows that knows what you still need. It's built 
   (calls, spotters, skimmers, nodes, comment words) and a spot **History** per call.
 - **Your cluster node** made easy: tick the bands and hours it sends, send spots, read WWV and WCY,
   and type any command.
-- Backups, settings carried over on upgrade, and a portable `data` folder beside the app.
+- Backups, settings carried over on upgrade, and a portable `userdata` folder beside the app.
 
 ## For testers
 
@@ -71,7 +71,7 @@ src/
     lotw.py            LoTW report download + incremental sync (never logs the password)
     lotw_users.py      who uses LoTW
     credentials.py     LoTW and cluster logins in Windows Credential Manager (keyring)
-    settings.py        settings, and the data folder beside the app
+    settings.py        settings, and the userdata folder beside the app
     userfiles.py       the data folder's files, and moving older layouts over
     backup.py          backups, restore, and finding an earlier copy's settings
     cty_update.py      downloads (or loads from a file) and checks the current CTY.DAT
@@ -199,7 +199,7 @@ grid if one is set.
 
 ## App data folder
 
-Everything lives in a `data` folder beside the app (beside the `.exe` for a
+Everything lives in a `userdata` folder beside the app (beside the `.exe` for a
 release, or in the project folder when run from source), one file per kind of
 thing: `settings.json`, `alerts.json`, `watch.json`, `blocks.json`,
 `logbook.json`, plus `cty.dat`, the downloaded lists, the Cluster Log and the spot history
@@ -208,11 +208,18 @@ its own data, and deleting the app's folder removes it all. (Before 0.9.13 the
 alarms and watch list shared `triggers.json` and the block list was inside
 `settings.json`; the first start of 0.9.13 splits them, after a backup.)
 
+Up to 0.9.23 this was the `data` folder, which Flutter also uses for its own
+files (`app.so`, `icudtl.dat`, `flutter_assets`). The first start of 0.9.24
+moves your files from `data` to `userdata` (settings.json last, so a move cut
+short finishes on the next start) and logs what it moved in `app.log`.
+Flutter's files stay in `data`.
+
 A new version is usually unzipped into a new folder of its own. When it starts
-with an empty `data` folder and earlier copies of the app sit in folders beside
+with an empty `userdata` folder and earlier copies of the app sit in folders beside
 it (or it was unzipped inside an earlier copy's folder), it offers to copy one of
 them over (you pick which if there are several):
-settings, alarms, watch list, block list and LoTW log. The earlier copy is left
+settings, alarms, watch list, block list, LoTW log and spot history. It finds an
+earlier copy's files in its `userdata` folder, or in `data` for 0.9.23 and earlier. The earlier copy is left
 as it is.
 
 **Backups:** Settings > Data > *Back up now* saves your settings, alarms, watch

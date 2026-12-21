@@ -44,6 +44,18 @@ def _is_app_folder(d: Path) -> bool:
         return False
 
 
+_FOLDERS = ("userdata", "data")  # where a copy keeps your files: userdata since 0.9.24, data before
+
+
+def user_folder_of(app_dir: Path) -> Path | None:
+    """The folder of a copy of the app that holds your settings: userdata\\
+    (0.9.24 on), or data\\ (0.9.2 to 0.9.23). None if it has none."""
+    for name in _FOLDERS:
+        if (app_dir / name / "settings.json").is_file():
+            return app_dir / name
+    return None
+
+
 def find_previous(data: Path) -> Path | None:
     """The data folder of the most recently used other copy of the app beside
     this one, if this copy has no settings yet."""
@@ -63,11 +75,11 @@ def find_previous_all(data: Path) -> list[Path]:
         return []
     app_dir = data.parent
     found = []
-    outer = app_dir.parent  # e.g. C:\Ham\LRspots when this is C:\Ham\LRspots\N4LR-DX-Client-v0.9.20-windows
+    outer = app_dir.parent  # e.g. C:\Ham\LRspots when this is C:\Ham\LRspots\LRspots-v0.9.24-windows
     try:
-        s = outer / "data" / "settings.json"
-        if s.is_file() and _is_app_folder(outer) and outer.resolve() != app_dir.resolve():
-            found.append((s.stat().st_mtime, outer / "data"))
+        d = user_folder_of(outer)
+        if d is not None and _is_app_folder(outer) and outer.resolve() != app_dir.resolve():
+            found.append(((d / "settings.json").stat().st_mtime, d))
     except OSError:
         pass
     try:
@@ -78,24 +90,28 @@ def find_previous_all(data: Path) -> list[Path]:
         try:
             if d.resolve() == app_dir.resolve():
                 continue
-            candidates = [d] + [c for c in d.iterdir() if c.is_dir() and c.name != "data"]
+            candidates = [d] + [c for c in d.iterdir() if c.is_dir() and c.name not in _FOLDERS]
         except OSError:
             continue
         for c in candidates:
-            s = c / "data" / "settings.json"
-            if s.is_file() and _is_app_folder(c) and c.resolve() != app_dir.resolve():
-                found.append((s.stat().st_mtime, c / "data"))
+            u = user_folder_of(c)
+            if u is not None and _is_app_folder(c) and c.resolve() != app_dir.resolve():
+                found.append(((u / "settings.json").stat().st_mtime, u))
     return [d for _, d in sorted(found, key=lambda t: t[0], reverse=True)]
 
 
 def copy_previous(src: Path, dst: Path) -> list[str]:
-    """Copy your files and downloads from an earlier copy's data folder."""
+    """Copy your files, downloads and spot history from an earlier copy's
+    folder (userdata, or data before 0.9.24)."""
     dst.mkdir(parents=True, exist_ok=True)
     copied = []
     for name in USER_FILES + CACHE_FILES:
         if (src / name).is_file():
             shutil.copy2(src / name, dst / name)
             copied.append(name)
+    if (src / "history").is_dir() and not (dst / "history").exists():  # spot history too
+        shutil.copytree(src / "history", dst / "history")
+        copied.append("history")
     return copied
 
 

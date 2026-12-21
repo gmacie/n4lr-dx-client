@@ -13,6 +13,9 @@ CARD = ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE)
 HINT = ft.Colors.ON_SURFACE_VARIANT
 
 
+CLUB_URL = "https://599dxa.org"
+
+
 def _link(text: str, url: str, icon=ft.Icons.OPEN_IN_NEW) -> ft.TextButton:
     return ft.TextButton(content=ft.Text(text), icon=icon, url=url, tooltip=url)
 
@@ -31,7 +34,12 @@ class HelpTab:
             ft.Row([ft.Image(src="icon.png", width=110, height=110),
                     ft.Column([ft.Text("LRspots", size=20, weight=ft.FontWeight.BOLD),
                                ft.Text("the N4LR DX Client", size=13, color=HINT),
-                               ft.Text(f"Version {version}", size=14)], spacing=2)],
+                               ft.Text(f"Version {version}", size=14)], spacing=2),
+                    ft.Container(expand=True),
+                    ft.Container(ft.Column([ft.Image(src="599dxa.png", height=80, fit=ft.BoxFit.CONTAIN),
+                                            ft.Text("Member of the 599DXA", size=12, color=HINT)],
+                                           spacing=4, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+                                 url=CLUB_URL, tooltip=CLUB_URL)],
                    spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Text("A DX cluster client for DXCC, Challenge and grid chasers, with HamAlert-style alerts.\n"
                     "Open source under the MIT License. © 2026 Gordy, N4LR.", size=13, color=HINT),

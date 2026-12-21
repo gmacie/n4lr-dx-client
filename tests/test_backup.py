@@ -1,4 +1,5 @@
 import json
+import os
 import zipfile
 from datetime import datetime
 
@@ -175,3 +176,24 @@ def test_old_and_new_exe_names_are_both_copies_of_the_app(tmp_path):
     other.mkdir()
     (other / "wsjtx.exe").write_bytes(b"")
     assert not B._is_app_folder(other)
+
+
+
+def test_finds_earlier_copies_in_userdata_or_data(tmp_path):
+    old = make_copy(tmp_path, "LRspots-0.9.23", {"callsign": "N4LR"}, exe="n4lr-dx-client.exe")  # data\\
+    newer = tmp_path / "LRspots-0.9.24"
+    (newer / "userdata").mkdir(parents=True)
+    (newer / "lrspots.exe").write_text("")
+    (newer / "userdata" / "settings.json").write_text('{"callsign": "N4LR"}')
+    os.utime(old / "data" / "settings.json", (1, 1))
+    new = make_copy(tmp_path, "LRspots-0.9.25", exe="lrspots.exe")
+    assert B.find_previous_all(new / "userdata") == [newer / "userdata", old / "data"]
+    assert B.user_folder_of(newer) == newer / "userdata" and B.user_folder_of(old) == old / "data"
+
+
+def test_copy_previous_brings_the_spot_history(tmp_path):
+    old = make_copy(tmp_path, "old", {"callsign": "N4LR"})
+    (old / "data" / "history" / "watch").mkdir(parents=True)
+    (old / "data" / "history" / "watch" / "3Y0J.csv").write_text("utc,call")
+    copied = B.copy_previous(old / "data", tmp_path / "new" / "userdata")
+    assert "history" in copied and (tmp_path / "new" / "userdata" / "history" / "watch" / "3Y0J.csv").is_file()

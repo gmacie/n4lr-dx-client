@@ -136,9 +136,9 @@ the app remembers your choice.
 
 - The LoTW window ends with **"Done: …"**, followed by your DXCC, Challenge and
   FFMA totals.
-- In the app's folder, `data\logbook.json` gets a new "date modified" after each
+- In the app's folder, `userdata\logbook.json` gets a new "date modified" after each
   step.
-- `data\app.log` has a line for each step (for example "added 54416
+- `userdata\app.log` has a line for each step (for example "added 54416
   confirmations" and "qsls step done and saved"), the final result, and any
   error.
 
@@ -185,7 +185,7 @@ to history** in an alarm. From then on, every spot of that call is saved: the
 time (UTC), frequency, band, mode, spotter, comment, entity, and what caught it.
 
 - Each call gets its own CSV file, in the `history\watch` or `history\alarm`
-  folder inside the app's `data` folder. For example, `3Y0J.csv`. A call with a
+  folder inside the app's `userdata` folder. For example, `3Y0J.csv`. A call with a
   / in it is saved with an _ (`VP2V/K1ABC` becomes `VP2V_K1ABC.csv`). An alarm
   file has every call that alarm catches, each in its own file, and its Alarm
   column says which alarm it was.
@@ -278,9 +278,11 @@ unzip into a folder of your own instead, such as `C:\Ham\LRspots`.
 
 **It didn't offer to copy your settings?** That happens when the new copy isn't
 beside the old one (before 0.9.21, also when it was unzipped inside the old
-copy's folder). Copy the `data` folder from your old copy into the new copy's
-folder before you start it, or use **Settings > Data > Back up now** in the old
-copy and **Restore...** in the new one.
+copy's folder). Use **Settings > Data > Back up now** in the old copy and
+**Restore...** in the new one. Or, if the old copy is 0.9.24 or later, copy its
+`userdata` folder into the new copy's folder before you start it. Don't copy an
+older copy's `data` folder over the new one: that folder also holds files the
+program itself needs, and they must come from the same version.
 
 ### How do I back up my settings?
 
@@ -299,7 +301,10 @@ too.
 
 ### Where are my files?
 
-In a `data` folder next to the program (`.exe`):
+In a `userdata` folder next to the program (`.exe`). Up to 0.9.23 they were in
+the `data` folder; the first start of 0.9.24 moves them to `userdata`. The
+`data` folder is still there, with the files the program itself needs: leave it
+alone.
 
 | File | What it is |
 |---|---|
@@ -457,7 +462,7 @@ Leave them all unticked and the alarm doesn't care whether you need the station.
 
 ### The cluster sysop wants to see what my app sent and received
 
-Everything is saved in `data\cluster.log`. **Cluster Log > Open folder** takes
+Everything is saved in `userdata\cluster.log`. **Cluster Log > Open folder** takes
 you there. Your cluster password is never written to it; it shows as
 "(password)".
 

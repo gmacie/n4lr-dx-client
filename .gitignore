@@ -10,6 +10,7 @@ build/
 
 # Personal data - never commit
 /data/
+/userdata/
 settings.json
 triggers.json
 logbook.json

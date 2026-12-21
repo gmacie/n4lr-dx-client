@@ -1,10 +1,14 @@
 """User settings, and where all the app's data lives.
 
-Portable: everything is in a "data" folder beside the app, so each copy
+Portable: everything is in a "userdata" folder beside the app, so each copy
 of the app has its own settings, alerts and LoTW data:
 
-  built app:    <folder with the .exe>\\data
-  from source:  <project folder>\\data   (git ignores it)
+  built app:    <folder with the .exe>\\userdata
+  from source:  <project folder>\\userdata   (git ignores it)
+
+Until 0.9.23 it was the "data" folder, which Flutter also uses for its own
+files (app.so, icudtl.dat, flutter_assets). On the first start of 0.9.24 the
+user's files are moved out of it (move_old_files); Flutter's stay.
 
 If that folder can't be written to (e.g. the app is under Program Files)
 the old per-user folder is used instead: %APPDATA%\\N4LR-DX-Client
@@ -24,6 +28,14 @@ from engine.accounts import Account
 
 log = logging.getLogger(__name__)
 _DATA_DIR: Path | None = None
+USER_DIR, OLD_DIR = "userdata", "data"  # the user's folder; where it was until 0.9.23
+MOVED: list[str] = []  # what move_old_files moved on this start (logged once logging is set up)
+
+# the user's files and the app's downloads and logs: moved from data\ to userdata\
+_MOVE_FILES = ("alerts.json", "watch.json", "blocks.json", "logbook.json", "triggers.json",
+               "dxcc_credits.adi", "cty.dat", "lotw-user-activity.csv", "clusters.json")
+_MOVE_GLOBS = ("app.log*", "cluster.log*")
+_MOVE_DIRS = ("history",)
 
 
 def legacy_dir() -> Path:
@@ -51,8 +63,31 @@ def _exe_path() -> Path | None:
 def portable_dir() -> Path:
     exe = _exe_path()
     if exe is not None and not exe.name.lower().startswith("python"):
-        return exe.parent / "data"  # built app
-    return Path(__file__).resolve().parents[2] / "data"  # from source: <project>/data
+        return exe.parent / USER_DIR  # built app
+    return Path(__file__).resolve().parents[2] / USER_DIR  # from source: <project>/userdata
+
+
+def move_old_files(new: Path) -> list[str]:
+    """Move the user's files from the old data folder beside `new` (data\\ ->
+    userdata\\), once: only when `new` has no settings yet and the old folder
+    has. Flutter's own files in data\\ aren't touched. settings.json goes last,
+    so a move cut short is finished on the next start."""
+    import shutil  # noqa: PLC0415
+
+    old = new.parent / OLD_DIR
+    if (new / "settings.json").exists() or not (old / "settings.json").is_file():
+        return []
+    new.mkdir(parents=True, exist_ok=True)
+    names = [n for n in _MOVE_FILES if (old / n).is_file()]
+    names += sorted({p.name for g in _MOVE_GLOBS for p in old.glob(g) if p.is_file()})
+    names += [d for d in _MOVE_DIRS if (old / d).is_dir()]
+    moved = []
+    for n in names + ["settings.json"]:
+        if (new / n).exists():
+            continue  # already there (a move cut short): keep the new one
+        shutil.move(str(old / n), str(new / n))
+        moved.append(n)
+    return moved
 
 
 def _writable(d: Path) -> bool:
@@ -71,6 +106,11 @@ def data_dir() -> Path:
     if _DATA_DIR is None:
         override = os.environ.get("N4LR_DATA_DIR")
         d = Path(override) if override else portable_dir()
+        if not override:
+            try:
+                MOVED[:] = move_old_files(d)
+            except OSError as e:  # never stop the app: it tries again next start
+                MOVED[:] = [f"(couldn't finish: {e})"]
         if not _writable(d):
             log.warning("can't write to %s; using %s instead", d, legacy_dir())
             d = legacy_dir()
