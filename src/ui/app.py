@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 import logging
+import os
 from collections import deque
 from datetime import datetime, timezone
 
@@ -1141,7 +1142,20 @@ async def main(page: ft.Page):
 
     if not cty_path.exists():
         page.run_task(get_cty)  # no country file yet: fetch it without asking
-    if not s.callsign:
+    if settings_mod.MOVE_FAILED:  # 0.9.24's move from data\ to userdata\ is unfinished: don't ask for a callsign
+        folder = settings_mod.data_dir()
+        page.show_dialog(ft.AlertDialog(
+            modal=True, title=ft.Text("Your files couldn't all be moved"),
+            content=ft.Column([
+                ft.Text(f"LRspots now keeps your files in {folder}. Moving them there from "
+                        f"{folder.parent / settings_mod.OLD_DIR} didn't finish, because another program "
+                        "has something in that folder open:"),
+                ft.Text(settings_mod.MOVE_FAILED, size=12, color=ft.Colors.ORANGE_300, selectable=True),
+                ft.Text("Nothing is lost. Close any Explorer window or editor showing that folder, "
+                        "then start LRspots again to finish the move."),
+            ], tight=True, spacing=10, width=520),
+            actions=[ft.TextButton(content=ft.Text("Close LRspots"), on_click=lambda e: (speaker.close(), os._exit(0)))]))
+    elif not s.callsign:
         await clusters_ready()
         page.show_dialog(first_run_dialog(page, s, after_first_run))
     else:

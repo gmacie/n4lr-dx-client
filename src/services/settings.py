@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 _DATA_DIR: Path | None = None
 USER_DIR, OLD_DIR = "userdata", "data"  # the user's folder; where it was until 0.9.23
 MOVED: list[str] = []  # what move_old_files moved on this start (logged once logging is set up)
+MOVE_FAILED = ""  # why the move from data\\ couldn't finish, if it couldn't (the app says so)
 
 # the user's files and the app's downloads and logs: moved from data\ to userdata\
 _MOVE_FILES = ("alerts.json", "watch.json", "blocks.json", "logbook.json", "triggers.json",
@@ -67,13 +68,40 @@ def portable_dir() -> Path:
     return Path(__file__).resolve().parents[2] / USER_DIR  # from source: <project>/userdata
 
 
+def _move_one(src: Path, dst: Path) -> None:
+    """Move a file or folder. If Windows won't let it go (something has it
+    open: Explorer, an editor, OneDrive), copy it instead and leave the old
+    one. A folder merges into one already there (a move cut short)."""
+    import shutil  # noqa: PLC0415
+
+    if src.is_dir():
+        if not dst.exists():
+            try:
+                src.rename(dst)
+                return
+            except OSError:
+                pass
+        shutil.copytree(src, dst, dirs_exist_ok=True,
+                        ignore=lambda d, names: [n for n in names if (dst / Path(d).relative_to(src) / n).is_file()])
+        shutil.rmtree(src, ignore_errors=True)
+        return
+    try:
+        src.rename(dst)
+    except OSError:
+        shutil.copy2(src, dst)
+        try:
+            src.unlink()
+        except OSError:
+            pass
+
+
 def move_old_files(new: Path) -> list[str]:
     """Move the user's files from the old data folder beside `new` (data\\ ->
     userdata\\), once: only when `new` has no settings yet and the old folder
-    has. Flutter's own files in data\\ aren't touched. settings.json goes last,
-    so a move cut short is finished on the next start."""
-    import shutil  # noqa: PLC0415
-
+    has. Flutter's own files in data\\ aren't touched. Anything locked is
+    copied instead. settings.json goes last, and only when everything else
+    made it, so a move cut short is finished on the next start; raises
+    OSError naming what couldn't be moved or copied."""
     old = new.parent / OLD_DIR
     if (new / "settings.json").exists() or not (old / "settings.json").is_file():
         return []
@@ -81,12 +109,19 @@ def move_old_files(new: Path) -> list[str]:
     names = [n for n in _MOVE_FILES if (old / n).is_file()]
     names += sorted({p.name for g in _MOVE_GLOBS for p in old.glob(g) if p.is_file()})
     names += [d for d in _MOVE_DIRS if (old / d).is_dir()]
-    moved = []
-    for n in names + ["settings.json"]:
-        if (new / n).exists():
+    moved, failed = [], []
+    for n in names:
+        if (new / n).is_file():
             continue  # already there (a move cut short): keep the new one
-        shutil.move(str(old / n), str(new / n))
-        moved.append(n)
+        try:
+            _move_one(old / n, new / n)
+            moved.append(n)
+        except OSError as e:
+            failed.append(f"{n}: {e}")
+    if failed:
+        raise OSError("; ".join(failed))
+    _move_one(old / "settings.json", new / "settings.json")
+    moved.append("settings.json")
     return moved
 
 
@@ -102,7 +137,7 @@ def _writable(d: Path) -> bool:
 
 
 def data_dir() -> Path:
-    global _DATA_DIR
+    global _DATA_DIR, MOVE_FAILED
     if _DATA_DIR is None:
         override = os.environ.get("N4LR_DATA_DIR")
         d = Path(override) if override else portable_dir()
@@ -110,6 +145,7 @@ def data_dir() -> Path:
             try:
                 MOVED[:] = move_old_files(d)
             except OSError as e:  # never stop the app: it tries again next start
+                MOVE_FAILED = str(e)
                 MOVED[:] = [f"(couldn't finish: {e})"]
         if not _writable(d):
             log.warning("can't write to %s; using %s instead", d, legacy_dir())
