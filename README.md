@@ -14,6 +14,8 @@ A DX cluster spot client for Windows that knows what you still need. It's built 
   with worked (W) and paper-card (✓\*) marks from your logger's ADIF.
 - **Alarms** in the style of HamAlert, spoken alerts (with a Mute button), a Watch list, a Block list
   (calls, spotters, skimmers, nodes, comment words) and a spot **History** per call.
+- **New confirmations** after each LoTW sync (call, date, what it filled), and the LoTW downloads kept
+  as ADIF in `userdata\lotw`.
 - **Phone alerts** by ntfy or WhatsApp (through CallMeBot), with a repeat limit per call and band.
 - **Your cluster node** made easy: tick the bands and hours it sends, send spots, read WWV and WCY,
   and type any command.
@@ -54,6 +56,7 @@ src/
     needs.py           status tag names (new_dxcc, new_band_dxcc, new_ffma_grid, ...)
     adif.py            ADIF parser (reads fields by declared length)
     logbook.py         worked/confirmed DXCC, bands, modes, grids, Marathon; ADIF import, paper cards
+    fills.py           what a LoTW sync newly confirmed, and the QSO behind each
     accounts.py        award accounts for grid credit (VUCC, FFMA)
     status.py          NeedsProvider: logbook + spot -> needs tags
     data/              dxcc_entities.json, cty_to_dxcc.json, ffma_grids.json (488)
@@ -79,6 +82,7 @@ src/
     cty_update.py      downloads (or loads from a file) and checks the current CTY.DAT
     speech.py          spoken alerts (Windows speech), mute
     notify.py          phone alerts: WhatsApp (CallMeBot) and ntfy, repeat limit
+    lotw_files.py      userdata\lotw: each LoTW download, all confirmations in one ADIF, new confirmations
     sun.py, solar.py   sunrise/sunset at your grid; SFI/SN/A/K from N0NBH
     wwv.py             WWV / WCY reports from the cluster
     updates.py         checks GitHub for a newer release

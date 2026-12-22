@@ -14,7 +14,8 @@ import flet as ft
 
 from engine import Account, Logbook
 from engine.geo import grid_to_latlon
-from services import clusters, credentials
+from engine import fills as fills_mod
+from services import clusters, credentials, lotw_files
 from services.lotw import DxccAccountChoice, LotwError, sync_logbook
 from services.settings import Settings
 
@@ -111,7 +112,8 @@ JOB = SyncJob()
 
 
 def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: Logbook | None,
-                     on_synced: Callable[[Logbook], None]) -> ft.AlertDialog:
+                     on_synced: Callable[[Logbook], None],
+                     on_fills: Callable[[list], None] | None = None) -> ft.AlertDialog:
     """Asks for the LoTW login if it isn't saved and starts the sync. The sync
     runs in the background: the dialog can be closed, progress shows in the
     status bar, and the logbook is saved after each stage."""
@@ -127,7 +129,7 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
                                  "spot from an \"Unconfirmed DXCC\" one. For a big log this adds a long\n"
                                  "download and changes very little.")
     f_acct = ft.Dropdown(label="DXCC award account", visible=False, width=360)
-    status = ft.Text("", selectable=True)
+    status = ft.Text("", selectable=True, expand=True)  # wraps: the Done line can list new confirmations
     ring = ft.ProgressRing(width=18, height=18, visible=False)
     start_btn = ft.Button(content=ft.Text("Sync now"))
 
@@ -201,6 +203,42 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
         else:
             lb = Logbook.load(logbook_path) if logbook_path.exists() else Logbook()
             lb.account = settings.get_default_account()
+        # what's confirmed before, to tell what this sync adds (not on the very first sync: all of it)
+        # (from the saved logbook, not `current`: a second sync from the same dialog must not repeat them)
+        try:
+            before = None
+            if logbook_path.exists():
+                old = Logbook.load(logbook_path)
+                old.account = settings.get_default_account()  # the same grids as after the sync
+                before = fills_mod.snapshot(old)
+        except Exception:  # noqa: BLE001 (an unreadable logbook: no list this time)
+            before = None
+        data = logbook_path.parent
+        downloads: list[tuple[str, str]] = []
+
+        def on_download(kind: str, text: str):  # worker thread: keep the file as LoTW sent it
+            downloads.append((kind, text))
+            lotw_files.save_download(data, kind, text)
+            if kind == "confirmations":
+                n = lotw_files.merge_confirmations(data, text)
+                log.info("LoTW: %s now has %d confirmations", lotw_files.MERGED, n)
+
+        def report_fills() -> list:
+            if before is None or not downloads:
+                return []
+            try:
+                found = fills_mod.new_fills(before, lb, downloads, synced=lb.last_sync or "")
+                if found:
+                    lotw_files.add_fills(data, found)
+                for f in found:
+                    log.info("LoTW new confirmation: %s", f.line())
+                if on_fills:
+                    on_fills(found)
+                return found
+            except Exception:  # noqa: BLE001 (the sync itself went fine)
+                log.exception("LoTW: couldn't work out the new confirmations")
+                return []
+
         acct_id = int(f_acct.value) if f_acct.visible and f_acct.value else None
         all_qsos = bool(f_qsos.value)
         stage_names = {"credits": "DXCC credits", "qsls": "confirmations", "qsos": "QSOs"}
@@ -217,12 +255,17 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
             counts = await asyncio.to_thread(
                 sync_logbook, lb, user, pw, owncall=base_call, progress=progress,
                 save_credits_to=logbook_path.with_name("dxcc_credits.adi"), dxcc_account_id=acct_id,
-                on_stage=on_stage, include_qsos=all_qsos)
+                on_stage=on_stage, include_qsos=all_qsos, on_download=on_download)
             st = lb.stats()
+            found = report_fills()
             JOB.running = False
+            filled = ""
+            if found:
+                shown = "; ".join(f"{f.call or '?'} {f.band} ({', '.join(f.filled)})" for f in found[:4])
+                filled = f" New: {shown}{f' and {len(found) - 4} more' if len(found) > 4 else ''}."
             done = (f"Done: {counts['qsls']} new confirmations. "
                     f"DXCC {st['dxcc_confirmed']}/{st['dxcc_total']}, Challenge {st['challenge_slots']}, "
-                    f"FFMA {st['ffma_confirmed']}/{st['ffma_total']}.")
+                    f"FFMA {st['ffma_confirmed']}/{st['ffma_total']}.{filled}")
             log.info("LoTW sync %s", done)
             JOB.tell(done)
         except DxccAccountChoice as choice:
@@ -234,6 +277,7 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
             JOB.tell("Your LoTW login has more than one DXCC award account. Pick one and sync again.")
         except LotwError as err:
             log.warning("LoTW sync stopped: %s", err)
+            report_fills()  # what it got before it stopped is saved, so say what that filled
             JOB.running = False
             JOB.tell(f"LoTW: {err}. What was downloaded is saved; Sync again carries on from there.")
         except Exception as err:  # never leave the job stuck as running

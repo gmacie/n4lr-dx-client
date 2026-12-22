@@ -12,6 +12,12 @@
   through CallMeBot when it has room for new numbers. Pick which alerts go,
   and tick **Send to phone** on any alarm. A busy DXpedition
   won't flood you: the same call on the same band goes once per 30 minutes.
+- **New confirmations.** After a LoTW sync, see exactly what it confirmed:
+  the call, the date and what it filled (a new DXCC, a Challenge slot, a
+  mode, a grid). In the sync window, the Cluster Log, and **New
+  confirmations** on the Challenge tab.
+- **Your LoTW files**: every confirmation in one ADIF file, plus each
+  download as LoTW sent it (Settings > Data > Open LoTW files folder).
 - **This What's new page** shows once after each upgrade. See it again any
   time on the Help tab.
 

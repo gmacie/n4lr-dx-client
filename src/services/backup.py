@@ -109,9 +109,10 @@ def copy_previous(src: Path, dst: Path) -> list[str]:
         if (src / name).is_file():
             shutil.copy2(src / name, dst / name)
             copied.append(name)
-    if (src / "history").is_dir() and not (dst / "history").exists():  # spot history too
-        shutil.copytree(src / "history", dst / "history")
-        copied.append("history")
+    for sub in ("history", "lotw"):  # spot history, LoTW files and new confirmations too
+        if (src / sub).is_dir() and not (dst / sub).exists():
+            shutil.copytree(src / sub, dst / sub)
+            copied.append(sub)
     return copied
 
 

@@ -21,7 +21,7 @@ from engine.logbook import Logbook, skip_line
 from services import backup as backup_mod
 from services import userfiles as userfiles_mod
 from services import cluster_log as cluster_log_mod
-from services import clusters, credentials, cty_update, notify, solar, speech, updates, wwv
+from services import clusters, credentials, cty_update, lotw_files, notify, solar, speech, updates, wwv
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
@@ -48,6 +48,7 @@ from .command_bar import CommandBar
 from .node_tab import NodeSettings
 from .notify_tab import NotifyTab
 from .whats_new_dialog import whats_new_dialog
+from .fills_dialog import fills_dialog
 from .live_spots import COLUMNS, LiveSpots
 from .setup import JOB as LOTW_JOB
 from .setup import first_run_dialog, lotw_sync_dialog
@@ -580,6 +581,15 @@ async def main(page: ft.Page):
     ], spacing=8)
 
     # ---- data: CTY.DAT and LoTW
+    def show_fills() -> None:
+        page.show_dialog(fills_dialog(page, lotw_files.load_fills(rt.folder), open_lotw_folder))
+
+    def open_lotw_folder(e=None) -> None:
+        d = lotw_files.folder(rt.folder)
+        d.mkdir(parents=True, exist_ok=True)
+        cluster_log_mod.show_in_folder(d / lotw_files.MERGED)
+
+    ChallengeView.on_new_confirmations = staticmethod(show_fills)
     challenge = ChallengeView(rt.logbook, rt.cty)
     dxcc_view = DxccView(rt.logbook, rt.cty)
     ffma = ffma_view(rt.logbook)
@@ -772,8 +782,17 @@ async def main(page: ft.Page):
             "ADIF file", s.adif_file or "", r"C:\Logs\mylog.adi", ["adi", "adif"],
             "Import", ft.Icons.UPLOAD_FILE, import_adif)
 
+    def lotw_fills(found) -> None:
+        """A LoTW sync's new confirmations, in the Cluster Log and cluster.log (app.log has them too)."""
+        lines = ([f"LoTW sync: {len(found)} new confirmation{'s' if len(found) != 1 else ''}"]
+                 + [f"LoTW new: {f.line()}" for f in found]) if found else ["LoTW sync: nothing newly confirmed"]
+        for line in lines:
+            cluster_log.append(f"== {line}")
+            session_file.note(line)
+        log_view.dirty = True
+
     def open_lotw(e=None) -> None:
-        page.show_dialog(lotw_sync_dialog(page, rt.settings, logbook_path, rt.logbook, apply_logbook))
+        page.show_dialog(lotw_sync_dialog(page, rt.settings, logbook_path, rt.logbook, apply_logbook, lotw_fills))
 
     def sync_to_status_bar(msg: str, running: bool) -> None:
         """A small marker in the status bar while a LoTW sync runs; the
@@ -939,6 +958,13 @@ async def main(page: ft.Page):
                 cty_status], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16, wrap=True),
         ft.Row([ft.Button(content=ft.Text("Sync LoTW..."), icon=ft.Icons.SYNC, on_click=open_lotw), lotw_status],
                vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=16),
+        ft.Row([ft.TextButton(content=ft.Text("New confirmations"), icon=ft.Icons.FIBER_NEW_OUTLINED,
+                              on_click=lambda e: show_fills()),
+                ft.TextButton(content=ft.Text("Open LoTW files folder"), icon=ft.Icons.FOLDER_OPEN,
+                              on_click=open_lotw_folder,
+                              tooltip="lotw-confirmations.adi: every LoTW confirmation, as ADIF\n"
+                                      "downloads\\: each download as LoTW sent it (the latest 10)")],
+               spacing=12),
         ft.Row([ft.Button(content=ft.Text("Import ADIF..."), icon=ft.Icons.UPLOAD_FILE, on_click=pick_adif,
                           tooltip="Your logger's ADIF export: every QSO counts as worked (W on the DXCC and\n"
                                   "Challenge tabs); one with a paper card received counts as confirmed (a tick with a star)."),

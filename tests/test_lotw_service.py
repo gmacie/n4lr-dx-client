@@ -308,3 +308,18 @@ def test_busy_lotw_gives_up_cleanly(monkeypatch):
     with pytest.raises(LotwError, match="still busy") as ei:
         fetch_report("n4lr", SECRET, opener=FakeOpener(busy(), busy(), busy(), busy()))
     assert SECRET not in str(ei.value)
+
+
+def test_sync_hands_over_each_download():
+    got = []
+    sync_logbook(Logbook(), "n4lr", SECRET, opener=FakeOpener(CREDITS, QSLS, QSOS), include_qsos=True,
+                 on_download=lambda kind, text: got.append((kind, text)))
+    assert [k for k, _ in got] == ["credits", "confirmations", "qsos"]
+    assert got[1][1] == QSLS
+
+
+def test_sync_carries_on_if_keeping_a_download_fails():
+    def boom(kind, text):
+        raise OSError("disk full")
+    counts = sync_logbook(Logbook(), "n4lr", SECRET, opener=FakeOpener(CREDITS, QSLS), on_download=boom)
+    assert counts["qsls"] == 1

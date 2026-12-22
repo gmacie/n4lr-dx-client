@@ -60,6 +60,8 @@ class ChallengeView:
         """{entity code: the columns confirmed only by a paper card} (✓*)."""
         return self.logbook.paper_band_matrix()
 
+    on_new_confirmations = None  # set by the app: opens New confirmations
+
     def __init__(self, logbook: Logbook | None, cty: CtyDat | None):
         self.logbook = logbook
         self.cty = cty
@@ -166,6 +168,11 @@ class ChallengeView:
                                ft.TextSpan(f"({pct(st['dxcc_confirmed'], total)})",
                                            style=ft.TextStyle(size=13, color=GREEN))]),
                 legend(self.logbook.paper_count("slots")),
+                *([ft.TextButton(content=ft.Text("New confirmations"), icon=ft.Icons.FIBER_NEW_OUTLINED,
+                                 tooltip="What your LoTW syncs newly confirmed: the call, the date and\n"
+                                         "what it filled (DXCC, Challenge slot, mode, grid)",
+                                 on_click=lambda e: self.on_new_confirmations())]
+                  if self.on_new_confirmations else []),
             ], spacing=22, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Row([band_cell(b) for b in BANDS], spacing=4, scroll=ft.ScrollMode.AUTO),
         ]

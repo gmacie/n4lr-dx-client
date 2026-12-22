@@ -17,6 +17,8 @@ The app's website is <https://www.lrspots.com>.
   - [My VUCC or FFMA number doesn't match LoTW](#my-vucc-or-ffma-number-doesnt-match-lotw)
   - [How do I silence the voice alarms for a while?](#how-do-i-silence-the-voice-alarms-for-a-while)
   - [Can alerts come to my phone?](#can-alerts-come-to-my-phone)
+  - [Where are the files downloaded from LoTW?](#where-are-the-files-downloaded-from-lotw)
+  - [What did my last LoTW sync confirm?](#what-did-my-last-lotw-sync-confirm)
 - [Upgrading and your settings](#upgrading-and-your-settings)
   - [How do I install a new version without losing my settings?](#how-do-i-install-a-new-version-without-losing-my-settings)
   - [How do I back up my settings?](#how-do-i-back-up-my-settings)
@@ -197,6 +199,30 @@ backups too.
 
 Email and text messages (SMS) aren't offered: the US carriers' free
 email-to-text gateways have shut down.
+
+### Where are the files downloaded from LoTW?
+
+In the `lotw` folder inside `userdata` (**Settings > Data > Open LoTW files
+folder**):
+
+- `lotw-confirmations.adi`: every LoTW confirmation, in one ADIF file you can
+  open in your logger. Each sync adds what's new. It starts with the first sync
+  in 0.9.25, so it holds only what's new since then until you do one sync with
+  **Full download** ticked (slow for a big log), which fills it with all of them.
+- `downloads\`: each download as LoTW sent it, the latest 10 of each kind
+  (confirmations, DXCC credits, and all QSOs if you download those).
+
+Your DXCC award record is `userdata\dxcc_credits.adi`, as before.
+
+### What did my last LoTW sync confirm?
+
+The sync window's Done line lists them. They're also in the Cluster Log and
+`app.log`, one line each, for example "LoTW new: YA0A (Afghanistan) 17m CW,
+worked 2025-11-03: Challenge 17m". **New confirmations** on the Challenge tab
+(or in Settings > Data) shows the list from every sync, newest first: the call,
+entity, band, mode, date worked, and what it filled (a new DXCC entity, a
+Challenge slot, a DXCC mode, a VUCC or FFMA grid). Your first sync in 0.9.25
+starts the list.
 
 ### My VUCC or FFMA number doesn't match LoTW
 

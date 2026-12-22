@@ -234,6 +234,7 @@ def sync_logbook(
     dxcc_account_id: int | None = None,
     on_stage: Callable[[str], None] | None = None,
     include_qsos: bool = False,
+    on_download: Callable[[str, str], None] | None = None,
 ) -> dict:
     """Bring the logbook up to date from LoTW. Returns record counts.
 
@@ -245,7 +246,19 @@ def sync_logbook(
 
     If the login has several DXCC award accounts, the one whose callsign is
     `owncall` is picked (and remembered in the logbook). If none or several
-    match, DxccAccountChoice is raised so the caller can ask."""
+    match, DxccAccountChoice is raised so the caller can ask.
+
+    on_download(kind, text) is called with each download as it arrives
+    ("credits", "confirmations", "qsos"), before it's added, so the caller
+    can keep the file."""
+
+    def got(kind: str, text: str) -> None:
+        if on_download:
+            try:
+                on_download(kind, text)
+            except Exception:  # noqa: BLE001 (keeping a copy must never stop the sync)
+                log.exception("LoTW: couldn't keep the %s download", kind)
+
     steps = 3 if include_qsos else 2
     outer = progress
 
@@ -269,6 +282,7 @@ def sync_logbook(
         credits = fetch_dxcc_credits(username, password, account_id=acct, **kw)
     if acct:
         logbook.dxcc_account_id = acct
+    got("credits", credits)
     n_credits = logbook.add_dxcc_credits_adif(credits)  # also learns your DXCC entity
     log.info("LoTW: added %d DXCC credits", n_credits)
     if n_credits == 0 and progress:
@@ -287,6 +301,7 @@ def sync_logbook(
         username, password, confirmed_only=True, owncall=owncall,
         qsl_since=logbook.lotw_last_qsl, progress=stepper(2, "confirmations"), opener=opener,
     )
+    got("confirmations", qsls)
     n_qsls = logbook.add_lotw_adif(qsls)
     log.info("LoTW: added %d confirmations", n_qsls)
     stage("qsls")
@@ -297,6 +312,7 @@ def sync_logbook(
             username, password, confirmed_only=False, owncall=owncall,
             qso_rx_since=logbook.lotw_last_qso_rx, progress=stepper(3, "all QSOs"), opener=opener,
         )
+        got("qsos", qsos)
         n_qsos = logbook.add_lotw_adif(qsos)
         log.info("LoTW: added %d QSOs", n_qsos)
         stage("qsos")
