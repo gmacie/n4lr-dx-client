@@ -1,4 +1,4 @@
-"""Settings > Notifications: send alerts to your phone (WhatsApp via CallMeBot, or ntfy)."""
+"""Settings > Notifications: send alerts to your phone (Telegram, ntfy; WhatsApp while CallMeBot has room)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ from services import notify as N
 HINT = ft.Colors.ON_SURFACE_VARIANT
 CALLMEBOT_HELP = "https://www.callmebot.com/blog/free-api-whatsapp-messages/"
 NTFY_HELP = "https://ntfy.sh"
+TELEGRAM_HELP = "https://core.telegram.org/bots/features#botfather"
+BOTFATHER = "https://t.me/BotFather"
 TEST = ("LRspots test", "If you can read this, alerts will reach this phone. 73")
 
 
@@ -30,6 +32,12 @@ class NotifyTab:
         self.page, self.get, self.save = page, get, save
         self.callsign = callsign
         c = get()
+        self.tg_on = ft.Switch(label="Send to Telegram", value=c.telegram_on)
+        self.tg_token = ft.TextField(label="Bot token (from BotFather)", value=c.telegram_token, width=380,
+                                     dense=True, password=True, can_reveal_password=True,
+                                     hint_text="123456789:AAE...")
+        self.tg_chat = ft.TextField(label="Your chat ID", value=c.telegram_chat, width=170, dense=True)
+        self.tg_note = ft.Text("", size=12)
         self.wa_on = ft.Switch(label="Send to WhatsApp", value=c.whatsapp_on)
         self.wa_phone = ft.TextField(label="Your WhatsApp number", value=c.whatsapp_phone, width=240, dense=True,
                                      hint_text="+15551234567")
@@ -49,8 +57,25 @@ class NotifyTab:
         self.control = ft.Column([
             ft.Text("Send alerts to your phone, so you hear about a new one when you're away from the radio. "
                     "LRspots has to be running and connected to the cluster.", size=13, color=HINT),
+            _section("Telegram"),
+            ft.Text("Free, Android and iPhone, through your own Telegram bot (it only talks to you).",
+                    size=12, color=HINT),
+            ft.Text("1.  In Telegram, open BotFather, send /newbot, and pick a name and a username ending in "
+                    "\"bot\". It replies with your bot's token: paste it here.\n"
+                    "2.  Open your new bot (BotFather sends you its link) and press Start.\n"
+                    "3.  Press Find my chat ID here, then Send test, then Save.", size=12, color=HINT),
+            ft.Row([self.tg_on, _link("Open BotFather", BOTFATHER), _link("Telegram's help on bots", TELEGRAM_HELP)],
+                   spacing=16, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ft.Row([self.tg_token,
+                    ft.TextButton(content=ft.Text("Find my chat ID"), icon=ft.Icons.PERSON_SEARCH,
+                                  on_click=lambda e: self.page.run_task(self._find_chat)),
+                    self.tg_chat,
+                    ft.OutlinedButton(content=ft.Text("Send test"), icon=ft.Icons.SEND,
+                                      on_click=lambda e: self.page.run_task(self._test, "telegram"))],
+                   spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            self.tg_note,
             _section("ntfy"),
-            ft.Text("The easy one: free, no account, Android and iPhone. Install the ntfy app on your phone, tap + and subscribe to the same topic "
+            ft.Text("Free, no account at all, Android and iPhone. Install the ntfy app on your phone, tap + and subscribe to the same topic "
                     "as here. Anyone who knows the topic can read it, so use one that's hard to guess "
                     "(Make one up gives you one).", size=12, color=HINT),
             ft.Row([self.nt_on, _link("ntfy.sh", NTFY_HELP)], spacing=16,
@@ -62,20 +87,21 @@ class NotifyTab:
                                       on_click=lambda e: self.page.run_task(self._test, "ntfy"))],
                    spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             self.nt_note,
-            _section("WhatsApp"),
-            ft.Text("Free for personal use through CallMeBot (not part of WhatsApp). On your phone: add CallMeBot "
-                    "as a contact and send it the message \"I allow callmebot to send me messages\". It replies "
-                    "with your API key. If no key comes within a few minutes, try again the next day. "
-                    "CallMeBot is sometimes full and not taking new numbers (its page says so): use ntfy "
-                    "meanwhile and try again in a few days.",
-                    size=12, color=HINT),
-            ft.Row([self.wa_on, _link("CallMeBot's instructions (with its number)", CALLMEBOT_HELP)],
-                   spacing=16, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            ft.Row([self.wa_phone, self.wa_key,
-                    ft.OutlinedButton(content=ft.Text("Send test"), icon=ft.Icons.SEND,
-                                      on_click=lambda e: self.page.run_task(self._test, "whatsapp"))],
-                   spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            self.wa_note,
+            # WhatsApp (CallMeBot) is back when notify.WHATSAPP_OFFERED is
+            *([_section("WhatsApp"),
+                ft.Text("Free for personal use through CallMeBot (not part of WhatsApp). On your phone: add CallMeBot "
+                        "as a contact and send it the message \"I allow callmebot to send me messages\". It replies "
+                        "with your API key. If no key comes within a few minutes, try again the next day. "
+                        "CallMeBot is sometimes full and not taking new numbers (its page says so): use ntfy "
+                        "meanwhile and try again in a few days.",
+                        size=12, color=HINT),
+                ft.Row([self.wa_on, _link("CallMeBot's instructions (with its number)", CALLMEBOT_HELP)],
+                       spacing=16, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                ft.Row([self.wa_phone, self.wa_key,
+                        ft.OutlinedButton(content=ft.Text("Send test"), icon=ft.Icons.SEND,
+                                          on_click=lambda e: self.page.run_task(self._test, "whatsapp"))],
+                       spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                self.wa_note] if N.WHATSAPP_OFFERED else []),
             _section("What to send"),
             ft.Text("These built-in alerts, and any alarm with \"Send to phone\" ticked (Alarms tab).",
                     size=12, color=HINT),
@@ -95,9 +121,11 @@ class NotifyTab:
         if repeat < 0:
             return "Repeat minutes can't be negative"
         phone = (self.wa_phone.value or "").strip()
-        if self.wa_on.value and phone and not phone.startswith("+"):
+        if N.WHATSAPP_OFFERED and self.wa_on.value and phone and not phone.startswith("+"):
             return "Start the WhatsApp number with + and the country code, e.g. +15551234567"
         return N.NotifySettings(
+            telegram_on=bool(self.tg_on.value), telegram_token=(self.tg_token.value or "").strip(),
+            telegram_chat=(self.tg_chat.value or "").strip(),
             whatsapp_on=bool(self.wa_on.value), whatsapp_phone=phone, whatsapp_key=(self.wa_key.value or "").strip(),
             ntfy_on=bool(self.nt_on.value), ntfy_topic=(self.nt_topic.value or "").strip(),
             ntfy_server=(self.nt_server.value or "").strip() or N.NTFY_SERVER,
@@ -115,7 +143,7 @@ class NotifyTab:
             self.save(cfg)
             on = [N.NAMES[c] for c in cfg.channels()]
             self._say(self.note, "Saved. Sending to " + " and ".join(on) + "." if on
-                      else "Saved. Nothing is sent: turn on WhatsApp or ntfy and fill it in.", True)
+                      else "Saved. Nothing is sent: turn on Telegram or ntfy and fill it in.", True)
         self.page.update()
 
     def _make_topic(self, e) -> None:
@@ -123,18 +151,38 @@ class NotifyTab:
         self.nt_topic.value = f"lrspots-{base + '-' if base else ''}{secrets.token_hex(4)}"
         self.page.update()
 
+    async def _find_chat(self) -> None:
+        token = (self.tg_token.value or "").strip()
+        if not token:
+            self._say(self.tg_note, "Paste your bot's token first (BotFather sends it).", False)
+            self.page.update()
+            return
+        self._say(self.tg_note, "Looking...", True)
+        self.page.update()
+        try:
+            chat, who = await asyncio.to_thread(N.find_chat_id, token)
+        except Exception as e:  # noqa: BLE001 (shown to the user)
+            self._say(self.tg_note, f"Couldn't find it: {e}", False)
+        else:
+            self.tg_chat.value = chat
+            self.tg_on.value = True
+            self._say(self.tg_note, f"Found your chat{f' with {who}' if who else ''}: {chat}. "
+                                    "Press Send test, then Save.", True)
+        self.page.update()
+
     async def _test(self, channel: str) -> None:
-        note = self.wa_note if channel == "whatsapp" else self.nt_note
+        note = {"whatsapp": self.wa_note, "telegram": self.tg_note}.get(channel, self.nt_note)
         cfg = self.read()
         if isinstance(cfg, str):
             self._say(note, cfg, False)
             self.page.update()
             return
-        missing = (channel == "whatsapp" and not (cfg.whatsapp_phone and cfg.whatsapp_key)) or \
-                  (channel == "ntfy" and not cfg.ntfy_topic)
+        missing = {"whatsapp": "" if cfg.whatsapp_phone and cfg.whatsapp_key else "Fill in the number and key first.",
+                   "telegram": "" if cfg.telegram_token and cfg.telegram_chat else
+                               "Fill in the bot token and your chat ID first (Find my chat ID).",
+                   "ntfy": "" if cfg.ntfy_topic else "Fill in a topic first."}[channel]
         if missing:
-            self._say(note, "Fill in the number and key first." if channel == "whatsapp"
-                      else "Fill in a topic first.", False)
+            self._say(note, missing, False)
             self.page.update()
             return
         self._say(note, "Sending...", True)

@@ -16,7 +16,7 @@ A DX cluster spot client for Windows that knows what you still need. It's built 
   (calls, spotters, skimmers, nodes, comment words) and a spot **History** per call.
 - **New confirmations** after each LoTW sync (call, date, what it filled), and the LoTW downloads kept
   as ADIF in `userdata\lotw`.
-- **Phone alerts** by ntfy or WhatsApp (through CallMeBot), with a repeat limit per call and band.
+- **Phone alerts** by Telegram (your own bot) or ntfy, with a repeat limit per call and band.
 - **Your cluster node** made easy: tick the bands and hours it sends, send spots, read WWV and WCY,
   and type any command.
 - Backups, settings carried over on upgrade, and a portable `userdata` folder beside the app.
@@ -81,7 +81,7 @@ src/
     backup.py          backups, restore, and finding an earlier copy's settings
     cty_update.py      downloads (or loads from a file) and checks the current CTY.DAT
     speech.py          spoken alerts (Windows speech), mute
-    notify.py          phone alerts: WhatsApp (CallMeBot) and ntfy, repeat limit
+    notify.py          phone alerts: Telegram, ntfy (and WhatsApp via CallMeBot, off for now), repeat limit
     lotw_files.py      userdata\lotw: each LoTW download, all confirmations in one ADIF, new confirmations
     sun.py, solar.py   sunrise/sunset at your grid; SFI/SN/A/K from N0NBH
     wwv.py             WWV / WCY reports from the cluster

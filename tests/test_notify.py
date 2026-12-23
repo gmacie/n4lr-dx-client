@@ -1,3 +1,4 @@
+import json
 import urllib.parse
 
 import pytest
@@ -12,6 +13,11 @@ def spot(call="3Y0J", band="20m"):
     s = Spot(dx_call=call, freq_khz=14025.0, spotter="W3LPL", comment="UP 2")
     s.band, s.mode = band, "CW"
     return s
+
+
+@pytest.fixture(autouse=True)
+def whatsapp_offered(monkeypatch):
+    monkeypatch.setattr(N, "WHATSAPP_OFFERED", True)  # the code still works; only the page hides it
 
 
 def cfg(**kw):
@@ -114,3 +120,47 @@ def test_send_now_reports_each_channel(monkeypatch):
     monkeypatch.setitem(N.SENDERS, "ntfy", lambda c, t, b: (_ for _ in ()).throw(OSError("no route")))
     assert N.send_now(cfg(), "t", "b") == [("whatsapp", None), ("ntfy", "no route")]
     assert N.send_now(cfg(), "t", "b", only="whatsapp") == [("whatsapp", None)]
+
+
+
+TOKEN = "123456789:AAEhBOweik6ad9r_QXMENQjcrGbqCr4K-bs"
+
+
+def test_telegram_first_and_whatsapp_off_while_callmebot_is_full(monkeypatch):
+    c = cfg(telegram_on=True, telegram_token=TOKEN, telegram_chat="987654321")
+    assert c.channels() == ["telegram", "whatsapp", "ntfy"]
+    monkeypatch.setattr(N, "WHATSAPP_OFFERED", False)
+    assert c.channels() == ["telegram", "ntfy"]
+    assert cfg(telegram_on=True, telegram_token=TOKEN).channels()[0] != "telegram"  # no chat ID yet
+
+
+def test_telegram_send():
+    sent = {}
+
+    def call(url, data):
+        sent.update(url=url, body=json.loads(data))
+        return '{"ok":true,"result":{"message_id":5}}'
+    N.send_telegram(cfg(telegram_token=TOKEN, telegram_chat="987654321"), "ATNO CW: 3Y0J", "14025.0 20m CW", call=call)
+    assert sent["url"] == f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+    assert sent["body"]["chat_id"] == "987654321" and sent["body"]["text"] == "ATNO CW: 3Y0J\n14025.0 20m CW"
+
+
+def test_telegram_errors_say_what_to_do():
+    with pytest.raises(N.TelegramError, match="bot token"):
+        N.send_telegram(cfg(telegram_token="nonsense", telegram_chat="1"), "t", "b", call=lambda u, d: "")
+    with pytest.raises(N.TelegramError, match="doesn't know that bot token"):
+        N.send_telegram(cfg(telegram_token=TOKEN, telegram_chat="1"), "t", "b",
+                        call=lambda u, d: '{"ok":false,"error_code":401,"description":"Unauthorized"}')
+    with pytest.raises(N.TelegramError, match="press Start"):
+        N.send_telegram(cfg(telegram_token=TOKEN, telegram_chat="1"), "t", "b",
+                        call=lambda u, d: '{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}')
+
+
+def test_find_chat_id_uses_the_newest_message():
+    reply = {"ok": True, "result": [
+        {"update_id": 1, "message": {"chat": {"id": 111, "first_name": "Old"}, "text": "/start"}},
+        {"update_id": 2, "message": {"chat": {"id": 987654321, "first_name": "Gordy", "username": "n4lr"},
+                                     "text": "/start"}}]}
+    assert N.find_chat_id(TOKEN, call=lambda u, d: json.dumps(reply)) == ("987654321", "n4lr")
+    with pytest.raises(N.TelegramError, match="press Start"):
+        N.find_chat_id(TOKEN, call=lambda u, d: '{"ok":true,"result":[]}')

@@ -168,22 +168,20 @@ muted.
 
 ### Can alerts come to my phone?
 
-Yes, by ntfy or WhatsApp: **Settings > Notifications**. LRspots has to be
+Yes, by Telegram or ntfy: **Settings > Notifications**. LRspots has to be
 running and connected to the cluster for anything to be sent.
 
-- **ntfy** (the easy one): free, no account, Android and iPhone. Install the
-  ntfy app, then click **Make one up** for a topic and subscribe to the same
-  topic in the app. Anyone who knows the topic can read it, so keep it hard
-  to guess.
-- **WhatsApp:** through CallMeBot, a free service for personal use (not part of
-  WhatsApp itself). Follow CallMeBot's instructions (the link is on the
-  Notifications page): add its number to your contacts and send it
-  "I allow callmebot to send me messages". It replies with your API key. Enter
-  your number (starting with + and the country code, e.g. +15551234567) and
-  the key. If no key comes within a few minutes, try again the next day.
-  CallMeBot is sometimes full and not taking new numbers: its page then says
-  so and doesn't show its number. Use ntfy meanwhile and check back in a few
-  days.
+- **Telegram:** free, Android and iPhone, through your own Telegram bot (it
+  only talks to you). You need a Telegram account.
+  1. In Telegram, open **BotFather** (the Notifications page has a link), send
+     `/newbot`, and pick a name and a username ending in "bot". BotFather
+     replies with your bot's token, a long code like `123456789:AAE...`.
+     Paste it into LRspots. Keep it private: anyone with it can use your bot.
+  2. Open your new bot (BotFather sends its link) and press **Start**.
+  3. In LRspots, press **Find my chat ID**, then **Send test**, then **Save**.
+- **ntfy:** free, no account at all, Android and iPhone. Install the ntfy app,
+  then click **Make one up** for a topic and subscribe to the same topic in
+  the app. Anyone who knows the topic can read it, so keep it hard to guess.
 
 Use **Send test** to check each one, then **Save**.
 
@@ -194,10 +192,12 @@ ticked on the Alarms tab. A message says what it is and the spot, for example
 the same band goes at most once in the repeat time (30 minutes to start with),
 so a busy DXpedition doesn't flood your phone.
 
-Your number, key and topic are kept in `settings.json`, so they are in your
-backups too.
+Your bot token, chat ID and topic are kept in `settings.json`, so they are in
+your backups too.
 
-Email and text messages (SMS) aren't offered: the US carriers' free
+WhatsApp (through the free CallMeBot service) was in 0.9.25. It's off the page
+for now because CallMeBot isn't taking new numbers, and it comes back when it
+does. Email and text messages (SMS) aren't offered: the US carriers' free
 email-to-text gateways have shut down.
 
 ### Where are the files downloaded from LoTW?

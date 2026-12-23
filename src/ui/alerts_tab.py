@@ -124,7 +124,7 @@ class AlertsTab:
                                      tooltip="Every spot this alarm catches goes in data/history/alarm,\n"
                                              "one file per call (see the History tab)")
         self.f_notify = ft.Checkbox(label="Send to phone", value=False,
-                                    tooltip="WhatsApp or ntfy: set them up in Settings > Notifications.\n"
+                                    tooltip="Telegram or ntfy: set them up in Settings > Notifications.\n"
                                             "The same call on the same band goes at most once per the\n"
                                             "repeat time set there.")
         self.f_voice_text = ft.TextField(label="Say", value="{call} on {band}", width=260, dense=True,

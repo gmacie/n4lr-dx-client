@@ -5,6 +5,14 @@
      after an upgrade (Help > What's new shows them any time), and the
      GitHub release for that version starts with the same text. -->
 
+## 0.9.26
+
+- **Phone alerts by Telegram.** Free, on Android and iPhone, through your
+  own Telegram bot. Settings > Notifications walks you through it: make a bot
+  with BotFather, press Start, then Find my chat ID. ntfy is still there too.
+- WhatsApp is off the Notifications page for now: CallMeBot isn't taking new
+  numbers. It comes back when it does.
+
 ## 0.9.25
 
 - **Alerts on your phone.** New in Settings > Notifications: send ATNO and

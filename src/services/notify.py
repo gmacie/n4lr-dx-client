@@ -1,4 +1,5 @@
-"""Phone notifications: send an alert to WhatsApp (through CallMeBot) or ntfy.
+"""Phone notifications: send an alert to Telegram (your own bot), ntfy, or
+WhatsApp (through CallMeBot; not offered while CallMeBot is full).
 
 What goes out:
   - an alarm with "Send to phone" ticked (action {"type": "notify"})
@@ -8,6 +9,11 @@ What goes out:
 The same call on the same band goes out at most once per `repeat_min`
 minutes, so a busy DXpedition doesn't flood the phone. Messages are sent one
 at a time from a background thread; a failure is logged, never raised.
+
+Telegram: your own bot. In Telegram, message @BotFather, send /newbot and
+pick a name; it gives you the bot's token. Then open your bot and press
+Start (or send it anything): find_chat_id() reads your chat ID from that.
+  https://api.telegram.org/bot<token>/sendMessage  (chat_id, text)
 
 WhatsApp: the free CallMeBot service, personal use only. On the phone, add
 CallMeBot as a contact and send it "I allow callmebot to send me messages";
@@ -26,6 +32,7 @@ import queue
 import re
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
@@ -40,12 +47,19 @@ BUILTINS = ("atno", "atno_mode", "challenge", "watch", "ffma", "vucc")  # the on
 BUILTIN_NAMES = {"atno": "ATNO", "atno_mode": "ATNO MODE", "challenge": "Challenge", "watch": "Watch",
                  "ffma": "FFMA", "vucc": "VUCC"}
 CALLMEBOT_URL = "https://api.callmebot.com/whatsapp.php"
+TELEGRAM_API = "https://api.telegram.org"
+# CallMeBot isn't taking new numbers ("the bot is currently full"), so WhatsApp is
+# off the Notifications page and never sent until this is True again
+WHATSAPP_OFFERED = False
 NTFY_SERVER = "https://ntfy.sh"
 TIMEOUT_S = 20
 
 
 @dataclass
 class NotifySettings:
+    telegram_on: bool = False
+    telegram_token: str = ""  # from @BotFather: 123456789:AAE...
+    telegram_chat: str = ""  # your chat ID with the bot (Find my chat ID)
     whatsapp_on: bool = False
     whatsapp_phone: str = ""  # with country code: +15551234567
     whatsapp_key: str = ""  # CallMeBot's API key
@@ -67,7 +81,9 @@ class NotifySettings:
     def channels(self) -> list[str]:
         """The channels that are on and filled in."""
         out = []
-        if self.whatsapp_on and self.whatsapp_phone.strip() and self.whatsapp_key.strip():
+        if self.telegram_on and self.telegram_token.strip() and self.telegram_chat.strip():
+            out.append("telegram")
+        if WHATSAPP_OFFERED and self.whatsapp_on and self.whatsapp_phone.strip() and self.whatsapp_key.strip():
             out.append("whatsapp")
         if self.ntfy_on and self.ntfy_topic.strip():
             out.append("ntfy")
@@ -158,8 +174,64 @@ def send_ntfy(cfg: NotifySettings, title: str, body: str, post=_post) -> None:
     post(ntfy_url(cfg), body.encode("utf-8"), {"Title": _header(title), "Tags": "radio"})
 
 
-SENDERS = {"whatsapp": send_whatsapp, "ntfy": send_ntfy}
-NAMES = {"whatsapp": "WhatsApp", "ntfy": "ntfy"}
+class TelegramError(RuntimeError):
+    pass
+
+
+def _telegram(token: str, method: str, params: dict | None = None, call=None) -> dict:
+    """One Bot API call; returns its "result" or raises TelegramError with Telegram's reason."""
+    import json  # noqa: PLC0415
+
+    token = (token or "").strip()
+    if not token or ":" not in token:
+        raise TelegramError("that doesn't look like a bot token (it has a colon: 123456789:AAE...)")
+    url = f"{TELEGRAM_API}/bot{token}/{method}"
+    data = json.dumps(params or {}).encode("utf-8")
+    try:
+        if call is not None:
+            text = call(url, data)
+        else:
+            text = _post(url, data, {"Content-Type": "application/json"})
+    except urllib.error.HTTPError as e:  # Telegram answers errors with JSON too
+        try:
+            text = e.read().decode("utf-8", "replace")
+        except Exception:  # noqa: BLE001
+            raise TelegramError(f"HTTP {e.code}") from e
+    try:
+        reply = json.loads(text)
+    except ValueError as e:
+        raise TelegramError("Telegram sent something unexpected") from e
+    if not reply.get("ok"):
+        why = reply.get("description") or "refused"
+        if reply.get("error_code") == 401:
+            why = "Telegram doesn't know that bot token (check you copied all of it)"
+        elif "chat not found" in why.lower():
+            why = "chat not found: open your bot in Telegram, press Start, then Find my chat ID"
+        raise TelegramError(why)
+    return reply.get("result")
+
+
+def send_telegram(cfg: NotifySettings, title: str, body: str, call=None) -> None:
+    _telegram(cfg.telegram_token, "sendMessage",
+              {"chat_id": cfg.telegram_chat.strip(), "text": f"{title}\n{body}", "disable_web_page_preview": True},
+              call=call)
+
+
+def find_chat_id(token: str, call=None) -> tuple[str, str]:
+    """(chat ID, who) from the newest message to the bot: press Start on your bot first."""
+    updates = _telegram(token, "getUpdates", {"limit": 20}, call=call) or []
+    for u in reversed(updates):
+        msg = u.get("message") or u.get("edited_message") or u.get("my_chat_member") or {}
+        chat = msg.get("chat") or {}
+        if "id" in chat:
+            who = chat.get("username") or " ".join(x for x in (chat.get("first_name"), chat.get("last_name")) if x)
+            return str(chat["id"]), who or chat.get("title") or ""
+    raise TelegramError("no message to the bot yet: open your bot in Telegram, press Start (or send it "
+                        "anything), then try again")
+
+
+SENDERS = {"telegram": send_telegram, "whatsapp": send_whatsapp, "ntfy": send_ntfy}
+NAMES = {"telegram": "Telegram", "whatsapp": "WhatsApp", "ntfy": "ntfy"}
 
 
 def send_now(cfg: NotifySettings, title: str, body: str, only: str | None = None) -> list[tuple[str, str | None]]:

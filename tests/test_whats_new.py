@@ -46,6 +46,6 @@ def test_the_real_file_has_this_version():
 def test_release_notes(tmp_path):
     sys.path.insert(0, str(Path(W.__file__).resolve().parents[2] / "tools"))
     import release_notes
-    text = release_notes.notes("v0.9.25-beta.1")
-    assert text.startswith("## What's new in 0.9.25\n") and "**To install:**" in text
+    text = release_notes.notes("v0.9.26-beta.1")
+    assert text.startswith("## What's new in 0.9.26\n") and "**To install:**" in text
     assert release_notes.notes("v0.0.1").startswith("**To install:**")
