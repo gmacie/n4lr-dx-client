@@ -14,6 +14,7 @@ A DX cluster spot client for Windows that knows what you still need. It's built 
   with worked (W) and paper-card (✓\*) marks from your logger's ADIF.
 - **Alarms** in the style of HamAlert, spoken alerts (with a Mute button), a Watch list, a Block list
   (calls, spotters, skimmers, nodes, comment words) and a spot **History** per call.
+- **CQ DX Marathon** score on the DXCC tab (countries + CQ zones worked this year, DXCC entities only).
 - **New confirmations** after each LoTW sync (call, date, what it filled), and the LoTW downloads kept
   as ADIF in `userdata\lotw`.
 - **Phone alerts** by Telegram (your own bot) or ntfy, with a repeat limit per call and band.

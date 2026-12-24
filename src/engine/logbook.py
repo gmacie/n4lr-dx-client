@@ -25,6 +25,22 @@ from .dxcc import DxccList, default_list
 # ARRL DXCC Challenge bands (60m is not part of the Challenge).
 CHALLENGE_BANDS = ("160m", "80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
 
+# The CQ zone of a call from CTY.DAT, for DX Marathon zones when the QSO
+# record has none (LoTW only gives the other station's CQZ once it's
+# confirmed). The app sets it once CTY.DAT is loaded: call -> zone or None.
+ZONE_OF = None
+MARATHON_ZONES = 40
+
+
+def _zone_of(call: str | None) -> int | None:
+    if not call or ZONE_OF is None:
+        return None
+    try:
+        z = ZONE_OF(call)
+    except Exception:  # noqa: BLE001 (a bad call: no zone)
+        return None
+    return z if isinstance(z, int) and 1 <= z <= MARATHON_ZONES else None
+
 _GRID4 = re.compile(r"^[A-R]{2}[0-9]{2}$")
 _PHONE_MODES = {"SSB", "USB", "LSB", "AM", "FM", "PHONE", "DIGITALVOICE", "C4FM", "DSTAR"}
 
@@ -317,6 +333,8 @@ class Logbook:
                 cq = int(r.get("CQZ") or 0) or None
             except ValueError:
                 cq = None
+            if cq is None and dxcc:  # unconfirmed: LoTW has no CQZ for the other station
+                cq = _zone_of(r.get("CALL"))
             confirmed = r.get("QSL_RCVD", "").upper() == "Y"
             dxcc_ok = confirmed
             my_dxcc = r.get("MY_DXCC")
@@ -498,6 +516,7 @@ class Logbook:
                 self.worked_mode.add((dxcc, group))
             paper_card = (r.get("QSL_RCVD") or "").strip().upper() in ("Y", "V")
             self._adif_grids(r, call, band, paper_card)
+            self._adif_marathon(r, call, dxcc, cty)
             if paper_card:  # paper card received
                 self.paper_dxcc.add(dxcc)
                 if band:
@@ -531,6 +550,34 @@ class Logbook:
                 have = self.paper_grid_credit[loc][band].get(g)
                 if have is None or (when and (not have[1] or when < have[1])):
                     self.paper_grid_credit[loc][band][g] = [call, when]
+
+    def _adif_marathon(self, r: dict, call: str, dxcc: int, cty) -> None:
+        """DX Marathon: the entity and CQ zone worked in the QSO's year (the
+        record's CQZ, else CTY.DAT for the call)."""
+        qso_date = _parse_date(r.get("QSO_DATE"))
+        if qso_date is None:
+            return
+        self.marathon_dxcc[qso_date.year].add(dxcc)
+        try:
+            cq = int(r.get("CQZ") or 0) or None
+        except ValueError:
+            cq = None
+        if cq is None and cty is not None:
+            hit = cty.lookup(call)
+            cq = hit.cq if hit else None
+        if cq is None:
+            cq = _zone_of(call)
+        if cq and 1 <= cq <= MARATHON_ZONES:
+            self.marathon_zones[qso_date.year].add(cq)
+
+    def marathon(self, year: int) -> dict:
+        """CQ DX Marathon for a year: worked counts, DXCC entities only (the
+        CQ list's five WAE extras aren't counted). {"countries", "zones"
+        (sorted list), "score", "years" (every year with QSOs)}."""
+        countries = self._current(self.marathon_dxcc.get(year, set()))
+        zones = sorted(z for z in self.marathon_zones.get(year, set()) if 1 <= z <= MARATHON_ZONES)
+        years = sorted(set(self.marathon_dxcc) | set(self.marathon_zones))
+        return {"countries": len(countries), "zones": zones, "score": len(countries) + len(zones), "years": years}
 
     def paper_count(self, what: str) -> int:
         """How many the paper cards add, LoTW not counting them yet: "dxcc"

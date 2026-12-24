@@ -17,6 +17,7 @@ from app.history import History
 from app.controller import Controller
 from app.runtime import load_runtime
 from engine import CtyDat, NeedsProvider
+from engine import logbook as logbook_mod
 from engine.logbook import Logbook, skip_line
 from services import backup as backup_mod
 from services import userfiles as userfiles_mod
@@ -131,6 +132,11 @@ async def main(page: ft.Page):
 
     await offer_previous_copy(page)
     rt = await asyncio.to_thread(load_runtime)
+
+    def zone_of(call: str):  # DX Marathon zones for unconfirmed QSOs (LoTW has no CQZ for them)
+        hit = rt.cty.lookup(call) if rt.cty is not None else None
+        return hit.cq if hit else None
+    logbook_mod.ZONE_OF = zone_of
     page.theme_mode = ft.ThemeMode.LIGHT if rt.settings.theme == "light" else ft.ThemeMode.DARK
     rt.triggers = alerts.order(apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc,
                                               rt.settings.show_dxcc))

@@ -19,6 +19,7 @@ The app's website is <https://www.lrspots.com>.
   - [Can alerts come to my phone?](#can-alerts-come-to-my-phone)
   - [Where are the files downloaded from LoTW?](#where-are-the-files-downloaded-from-lotw)
   - [What did my last LoTW sync confirm?](#what-did-my-last-lotw-sync-confirm)
+  - [How is my CQ DX Marathon score counted?](#how-is-my-cq-dx-marathon-score-counted)
 - [Upgrading and your settings](#upgrading-and-your-settings)
   - [How do I install a new version without losing my settings?](#how-do-i-install-a-new-version-without-losing-my-settings)
   - [How do I back up my settings?](#how-do-i-back-up-my-settings)
@@ -225,6 +226,25 @@ worked 2025-11-03: Challenge 17m". **New confirmations** on the Challenge tab
 entity, band, mode, date worked, and what it filled (a new DXCC entity, a
 Challenge slot, a DXCC mode, a VUCC or FFMA grid). Your first sync in 0.9.25
 starts the list.
+
+### How is my CQ DX Marathon score counted?
+
+It's on the DXCC tab, on the right: countries, CQ zones (1 to 40, the ones
+worked in green) and the score, for this year. The arrows show earlier years.
+Like the Marathon rules, a country or zone counts once per calendar year (UTC),
+on any band or mode, and worked is enough: no QSL needed.
+
+It's counted from your LoTW QSOs and your ADIF imports. LoTW only sends your
+unconfirmed QSOs if **Also download all QSOs** is ticked in Sync LoTW, so tick
+that (or import your logger's ADIF in Settings > Data) to count them. LoTW has
+no CQ zone for an unconfirmed QSO, so LRspots takes it from CTY.DAT for the
+call. That can be wrong for a station in a multi-zone country (USA, Canada,
+Russia, Australia...) operating away from the zone its prefix suggests.
+
+Only DXCC entities count. The CQ countries list has five more (GM/Shetland,
+IT9 Sicily, TA1 European Turkey, 4U1VIC, JW/Bear Island) that aren't counted
+here, and neither is the 8-band DX Marathon Challenge. So your score here can
+be a few short of what you'd submit.
 
 ### My VUCC or FFMA number doesn't match LoTW
 
