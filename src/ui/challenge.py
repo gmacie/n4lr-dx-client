@@ -180,6 +180,10 @@ class ChallengeView:
     # ------------------------------------------------------------ table
 
 
+    def _special_mark(self, col: str, have: set) -> ft.Control | None:
+        """A column drawn its own way (the DXCC tab's Marathon), else None."""
+        return None
+
     def _build_table(self) -> None:
         bands = [b for b in self.COLS if b in self.bands]
 
@@ -213,6 +217,9 @@ class ChallengeView:
         rows = sorted(rows, key=lambda r: (r[idx].upper(), r[0]), reverse=self.sort_reverse)
 
         def mark(b, have, worked, paper):
+            special = self._special_mark(b, have)
+            if special is not None:
+                return special
             if b in paper:  # confirmed by a paper card (your logger's ADIF), not LoTW
                 return ft.Row([ft.Icon(ft.Icons.CHECK, color=GREEN, size=16),
                                ft.Text("*", color=GREEN, weight=ft.FontWeight.BOLD, size=15)],

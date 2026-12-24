@@ -30,6 +30,13 @@ CHALLENGE_BANDS = ("160m", "80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m
 # confirmed). The app sets it once CTY.DAT is loaded: call -> zone or None.
 ZONE_OF = None
 MARATHON_ZONES = 40
+# CQ DX Marathon: 160 through 6 meters, 60m and the WARC bands included; 2m and up don't count
+MARATHON_BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
+
+
+def marathon_band(band: str | None) -> bool:
+    """Does a QSO on this band count for the Marathon? (No band given: yes.)"""
+    return band is None or band in MARATHON_BANDS
 
 
 def _zone_of(call: str | None) -> int | None:
@@ -296,10 +303,10 @@ class Logbook:
                     self.confirmed_band.add((dxcc, band))
                 if mode_group:
                     self.confirmed_mode.add((dxcc, mode_group))
-            if qso_date:
+            if qso_date and marathon_band(band):
                 self.marathon_dxcc[qso_date.year].add(dxcc)
 
-        if qso_date and cq_zone:
+        if qso_date and cq_zone and marathon_band(band):
             self.marathon_zones[qso_date.year].add(cq_zone)
 
         if band and grids:
@@ -555,7 +562,7 @@ class Logbook:
         """DX Marathon: the entity and CQ zone worked in the QSO's year (the
         record's CQZ, else CTY.DAT for the call)."""
         qso_date = _parse_date(r.get("QSO_DATE"))
-        if qso_date is None:
+        if qso_date is None or not marathon_band(norm_band(r.get("BAND"))):
             return
         self.marathon_dxcc[qso_date.year].add(dxcc)
         try:

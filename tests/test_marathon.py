@@ -78,3 +78,14 @@ def test_round_trip(zones):
     lb.add_lotw_adif(adif(q("K1ABC", 291, "20270105")))
     back = Logbook.from_dict(lb.to_dict())
     assert back.marathon(2027) == lb.marathon(2027)
+
+
+def test_only_160_through_6_meters(zones):
+    lb = Logbook()
+    lb.add_lotw_adif(adif(q("K1ABC", 291, "20270105", band="2m"), q("3Y0J", 24, "20270106", cqz="38", band="6m"),
+                          q("VP8PJ", 238, "20270107", band="160m")))
+    m = lb.marathon(2027)
+    assert m["countries"] == 2 and m["zones"] == [13, 38]  # the 2m QSO doesn't count
+    lb2 = Logbook()
+    lb2.add_worked_adif(adif(q("K1ABC", 291, "20270105", band="70cm")), None)
+    assert lb2.marathon(2027)["countries"] == 0

@@ -16,7 +16,8 @@ from .challenge import CARD, GREEN, ChallengeView, legend, pct
 
 ZONE_BOX = 17
 MARATHON_TIP = ("CQ DX Marathon: one point for each DXCC entity and each CQ zone worked this\n"
-                "calendar year (UTC), once each, any band or mode. Worked is enough, no QSL.\n"
+                "calendar year (UTC), once each, any mode, 160 through 6 m (2 m and up don't\n"
+                "count). Worked is enough, no QSL.\n"
                 "Counted from your LoTW QSOs and your ADIF imports. For QSOs that aren't\n"
                 "confirmed yet, tick \"Also download all QSOs\" in Sync LoTW (or import your\n"
                 "logger's ADIF), and the zone comes from CTY.DAT.\n"
@@ -34,6 +35,15 @@ class DxccView(ChallengeView):
     COLS = MODES + (MARATHON,)
     LABELS = {**LABELS, MARATHON: "Marathon"}
     marathon_year: int | None = None  # None: this year (UTC)
+
+    def _special_mark(self, col: str, have: set) -> ft.Control | None:
+        """Marathon counts worked, not confirmed: a plain check (white in dark
+        mode, black in light), nothing when not worked yet."""
+        if col != MARATHON:
+            return None
+        if col in have:
+            return ft.Icon(ft.Icons.CHECK, color=ft.Colors.ON_SURFACE, size=16)
+        return ft.Container(width=16, height=16)
 
     def _year(self) -> int:
         return self.marathon_year or _dt.datetime.now(_dt.timezone.utc).year

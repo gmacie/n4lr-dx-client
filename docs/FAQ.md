@@ -229,13 +229,15 @@ starts the list.
 
 ### How is my CQ DX Marathon score counted?
 
-It's on the DXCC tab. The **Marathon** column (after CW) has a ✓ for each
-country worked this year and a ✗ for each one still to work. To list only
-those you still need, tick just Marathon and turn on **Needed only**. On the
+It's on the DXCC tab. The **Marathon** column (after CW) has a plain ✓ for
+each country worked this year (the Marathon doesn't need confirmations) and is
+blank for the ones still to work. To list only those you still need, tick just
+Marathon and turn on **Needed only**. On the
 right are the countries, CQ zones (1 to 40, the ones worked in green) and the
 score. Its arrows show earlier years, and the Marathon column follows them.
 Like the Marathon rules, a country or zone counts once per calendar year (UTC),
-on any band or mode, and worked is enough: no QSL needed.
+on any mode, on 160 through 6 meters (60m and the WARC bands included; 2m and
+up don't count), and worked is enough: no QSL needed.
 
 It's counted from your LoTW QSOs and your ADIF imports. LoTW only sends your
 unconfirmed QSOs if **Also download all QSOs** is ticked in Sync LoTW, so tick
@@ -248,6 +250,11 @@ Only DXCC entities count. The CQ countries list has five more (GM/Shetland,
 IT9 Sicily, TA1 European Turkey, 4U1VIC, JW/Bear Island) that aren't counted
 here, and neither is the 8-band DX Marathon Challenge. So your score here can
 be a few short of what you'd submit.
+
+If your count is lower than Club Log's, the missing QSOs are usually ones that
+aren't confirmed: LRspots only has them with **Also download all QSOs** ticked
+(with **Full download** once, to fetch the older ones), or from an ADIF import
+of your log.
 
 ### My VUCC or FFMA number doesn't match LoTW
 
