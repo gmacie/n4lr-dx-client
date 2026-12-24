@@ -318,7 +318,7 @@ async def main(page: ft.Page):
             speaker.close()
 
     page.window.on_event = on_window
-    watch_tab = WatchTab(ctl, watch_changed, speaker)
+    watch_tab = WatchTab(ctl, watch_changed, speaker, node_off=dxbm.bands_off(set(rt.settings.node_rejected or [])))
     history_tab = HistoryTab(page, history, cluster_log_mod.show_in_folder)
 
     def call_dxcc(call: str):
@@ -1091,6 +1091,7 @@ async def main(page: ft.Page):
         if rejected is not None:  # the node's band settings (Ask / Tell): tick the boxes
             node_settings.set_rejected(rejected)
             live.set_node_off(dxbm.bands_off(rejected))  # Live Spots shows only bands the node sends
+            watch_tab.set_node_off(dxbm.bands_off(rejected))  # and so does the Watch list
             if sorted(rejected) != sorted(rt.settings.node_rejected or []) or rt.settings.node_rejected is None:
                 rt.settings.node_rejected = sorted(rejected)
                 rt.settings.save()

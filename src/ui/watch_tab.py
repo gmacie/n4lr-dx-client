@@ -24,8 +24,10 @@ PHONE_TIP = "Send spots of this call to your phone (Settings > Notifications)"
 
 
 class WatchTab:
-    def __init__(self, ctl: Controller, on_changed: Callable[[], None], speaker=None):
+    def __init__(self, ctl: Controller, on_changed: Callable[[], None], speaker=None,
+                 node_off: set[str] | None = None):
         self.ctl, self.on_changed, self.speaker = ctl, on_changed, speaker
+        self.node_off: set[str] = set(node_off or ())  # bands the cluster node doesn't send: no column
         self._lock = threading.Lock()  # clicks can arrive on several threads at once
         # the Add row's choices, kept from their own change events
         self._add_voice = False
@@ -48,18 +50,9 @@ class WatchTab:
         self.count = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
         self.rows = ft.Column(spacing=0)
 
-        header = ft.Row(
-            [ft.Container(ft.Text("Call", weight=ft.FontWeight.BOLD), width=CALL_W)]
-            + [ft.Container(ft.Text(b, weight=ft.FontWeight.BOLD, size=12), width=BAND_W,
-                            alignment=ft.Alignment.CENTER) for b in W.BANDS]
-            + [ft.Container(ft.Text("Voice", weight=ft.FontWeight.BOLD, size=12), width=VOICE_W,
-                            alignment=ft.Alignment.CENTER),
-               ft.Container(ft.Text("History", weight=ft.FontWeight.BOLD, size=12), width=HIST_W,
-                            alignment=ft.Alignment.CENTER,
-                            tooltip="Save every spot of the call in data/history/watch (History tab)"),
-               ft.Container(ft.Text("Phone", weight=ft.FontWeight.BOLD, size=12), width=PHONE_W,
-                            alignment=ft.Alignment.CENTER, tooltip=PHONE_TIP),
-               ft.Container(width=DEL_W)], spacing=0)
+        self.header = ft.Row(spacing=0)
+        for b, cb in self.f_bands.items():
+            cb.visible = b not in self.node_off
 
         self.control = ft.Column([ft.Container(ft.Column([
             ft.Row([ft.Text("Watch list", size=18, weight=ft.FontWeight.BOLD), self.count],
@@ -77,7 +70,7 @@ class WatchTab:
             ft.Row([self.f_all] + list(self.f_bands.values()), spacing=0, scroll=ft.ScrollMode.AUTO),
             self.err,
             ft.Container(ft.Column([
-                ft.Container(header, padding=ft.Padding(10, 6, 10, 6),
+                ft.Container(self.header, padding=ft.Padding(10, 6, 10, 6),
                              bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.ON_SURFACE)),
                 self.rows], spacing=0), border=ft.Border.all(1, DIVIDER), border_radius=6),
         ], spacing=8), bgcolor=CARD, border_radius=10, padding=16)], scroll=ft.ScrollMode.AUTO, expand=True)
@@ -120,7 +113,31 @@ class WatchTab:
         self.count.value = (f"{len(entries)} call{'s' if len(entries) != 1 else ''}, {n_voice} with voice, "
                             f"{n_hist} with history, {n_phone} to phone")
 
+    def _shown(self) -> list[str]:
+        return [b for b in W.BANDS if b not in self.node_off]
+
+    def set_node_off(self, bands: set[str]) -> None:
+        """Bands the cluster node doesn't send (Settings > Cluster node): no
+        column for them. A call keeps its setting for them, in case they're
+        turned back on."""
+        self.node_off = set(bands)
+        for b, cb in self.f_bands.items():
+            cb.visible = b not in self.node_off
+        self.rebuild()
+
     def rebuild(self) -> None:
+        self.header.controls = (
+            [ft.Container(ft.Text("Call", weight=ft.FontWeight.BOLD), width=CALL_W)]
+            + [ft.Container(ft.Text(b, weight=ft.FontWeight.BOLD, size=12), width=BAND_W,
+                            alignment=ft.Alignment.CENTER) for b in self._shown()]
+            + [ft.Container(ft.Text("Voice", weight=ft.FontWeight.BOLD, size=12), width=VOICE_W,
+                            alignment=ft.Alignment.CENTER),
+               ft.Container(ft.Text("History", weight=ft.FontWeight.BOLD, size=12), width=HIST_W,
+                            alignment=ft.Alignment.CENTER,
+                            tooltip="Save every spot of the call in data/history/watch (History tab)"),
+               ft.Container(ft.Text("Phone", weight=ft.FontWeight.BOLD, size=12), width=PHONE_W,
+                            alignment=ft.Alignment.CENTER, tooltip=PHONE_TIP),
+               ft.Container(width=DEL_W)])
         entries = self._entries()
         self._update_count(entries)
         if not entries:
@@ -131,7 +148,7 @@ class WatchTab:
         for e in entries:
             on = set(e["bands"]) if e["bands"] else set(W.BANDS)
             cells = [ft.Container(ft.Text(e["call"], weight=ft.FontWeight.BOLD), width=CALL_W)]
-            for b in W.BANDS:
+            for b in self._shown():
                 cells.append(ft.Container(
                     ft.Checkbox(value=b in on, on_change=lambda ev, c=e["call"], band=b: self._toggle(c, band, ev)),
                     width=BAND_W, alignment=ft.Alignment.CENTER))
