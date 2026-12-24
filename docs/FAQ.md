@@ -229,8 +229,11 @@ starts the list.
 
 ### How is my CQ DX Marathon score counted?
 
-It's on the DXCC tab, on the right: countries, CQ zones (1 to 40, the ones
-worked in green) and the score, for this year. The arrows show earlier years.
+It's on the DXCC tab. The **Marathon** column (after CW) has a ✓ for each
+country worked this year and a ✗ for each one still to work. To list only
+those you still need, tick just Marathon and turn on **Needed only**. On the
+right are the countries, CQ zones (1 to 40, the ones worked in green) and the
+score. Its arrows show earlier years, and the Marathon column follows them.
 Like the Marathon rules, a country or zone counts once per calendar year (UTC),
 on any band or mode, and worked is enough: no QSL needed.
 

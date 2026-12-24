@@ -27,14 +27,20 @@ MODES = ("MIXED", "DIGI", "PHONE", "CW")
 LABELS = {"MIXED": "Mixed", "DIGI": "Digital", "PHONE": "SSB", "CW": "CW"}
 
 
+MARATHON = "MARATHON"  # the column: worked this Marathon year (✓) or not (✗)
+
+
 class DxccView(ChallengeView):
-    COLS = MODES
-    LABELS = LABELS
+    COLS = MODES + (MARATHON,)
+    LABELS = {**LABELS, MARATHON: "Marathon"}
     marathon_year: int | None = None  # None: this year (UTC)
+
+    def _year(self) -> int:
+        return self.marathon_year or _dt.datetime.now(_dt.timezone.utc).year
 
     def _marathon_block(self) -> ft.Control:
         this_year = _dt.datetime.now(_dt.timezone.utc).year
-        year = self.marathon_year or this_year
+        year = self._year()
         m = self.logbook.marathon(year)
         years = sorted(set(m["years"]) | {this_year})
         dim = ft.TextStyle(size=12, color=ft.Colors.ON_SURFACE_VARIANT)
@@ -44,7 +50,7 @@ class DxccView(ChallengeView):
             def click(e):
                 i = years.index(year) + step if year in years else len(years) - 1
                 self.marathon_year = years[max(0, min(len(years) - 1, i))]
-                self._build_summary()
+                self.reload()  # the Marathon column follows the year
                 if e.page is not None:
                     e.page.update()
             return click
@@ -83,7 +89,10 @@ class DxccView(ChallengeView):
             border=ft.Border(left=ft.BorderSide(1, ft.Colors.with_opacity(0.2, ft.Colors.ON_SURFACE))))
 
     def _matrix(self) -> dict[int, set[str]]:
-        return self.logbook.mode_matrix()
+        m = {code: set(cols) for code, cols in self.logbook.mode_matrix().items()}
+        for code in self.logbook.marathon_dxcc.get(self._year(), ()):  # worked this Marathon year
+            m.setdefault(code, set()).add(MARATHON)
+        return m
 
     def _worked_matrix(self) -> dict[int, set[str]]:
         return self.logbook.worked_mode_matrix()

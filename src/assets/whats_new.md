@@ -10,8 +10,9 @@
 - **Phone alerts by Telegram.** Free, on Android and iPhone, through your
   own Telegram bot. Settings > Notifications walks you through it: make a bot
   with BotFather, press Start, then Find my chat ID. ntfy is still there too.
-- **CQ DX Marathon** on the DXCC tab: your countries, CQ zones and score for
-  the year, with the zones you still need. Ready for 2027 on January 1.
+- **CQ DX Marathon** on the DXCC tab: a Marathon column with a ✓ for each
+  country worked this year, plus your zones and score. Ready for 2027 on
+  January 1.
 - **Phone box on the Watch list**: tick it for the calls you want sent to
   your phone, alongside Voice and History.
 - WhatsApp is off the Notifications page for now: CallMeBot isn't taking new
