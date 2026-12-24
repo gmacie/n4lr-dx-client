@@ -90,11 +90,18 @@ class NotifySettings:
         return out
 
 
-def wants(trigger: Trigger, builtins) -> bool:
-    """Does this trigger send to the phone? Alarms: their own tick; built-ins: Settings."""
+def wants(trigger: Trigger, builtins, spot: Spot | None = None) -> bool:
+    """Does this trigger send to the phone? Alarms: their own tick; built-ins:
+    Settings; the Watch list also per call (its Phone box)."""
     if trigger.id.startswith("user-"):
         return any(isinstance(a, dict) and a.get("type") == NOTIFY_ACTION for a in trigger.actions)
-    return trigger.id in set(builtins)
+    if trigger.id in set(builtins):
+        return True
+    if trigger.id == "watch" and spot is not None:
+        from app.history import watch_wants  # noqa: PLC0415 (the same call/band match as History)
+
+        return watch_wants(trigger, spot, "phone")
+    return False
 
 
 def message(spot: Spot, labels: list[str], country: str | None = None) -> tuple[str, str]:
@@ -265,7 +272,7 @@ class Notifier:
         cfg = self.settings()
         if not cfg.channels():
             return False
-        chosen = [t for t in triggers if wants(t, cfg.builtins)]
+        chosen = [t for t in triggers if wants(t, cfg.builtins, spot)]
         if not chosen or not self.throttle.allow(spot.dx_call, spot.band, cfg.repeat_min):
             return False
         labels = list(dict.fromkeys(label(t) for t in chosen))

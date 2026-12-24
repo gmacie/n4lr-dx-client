@@ -19,10 +19,10 @@ def entries_of(trigger: Trigger) -> list[dict]:
     cond = trigger.conditions
     if "watch_list" in cond:
         return [{"call": e["call"].upper(), "bands": list(e.get("bands") or []),
-                 "history": bool(e.get("history"))}
+                 "history": bool(e.get("history")), "phone": bool(e.get("phone"))}
                 for e in cond["watch_list"].get("any") or []]
     calls = (cond.get("dx_call") or {}).get("any") or []
-    return [{"call": c.upper(), "bands": [], "history": False} for c in calls]
+    return [{"call": c.upper(), "bands": [], "history": False, "phone": False} for c in calls]
 
 
 def with_entries(trigger: Trigger, entries: list[dict]) -> Trigger:
@@ -37,6 +37,8 @@ def with_entries(trigger: Trigger, entries: list[dict]) -> Trigger:
             ent["bands"] = bands
         if e.get("history"):
             ent["history"] = True
+        if e.get("phone"):
+            ent["phone"] = True
         clean.append(ent)
     cond["watch_list"] = {"any": clean}
     return Trigger(id=trigger.id, name=trigger.name, enabled=True, conditions=cond,
@@ -104,22 +106,22 @@ def unified(watch: Trigger, voice: Trigger) -> list[dict]:
         if e["call"] in out:
             out[e["call"]]["voice"] = True
         else:
-            out[e["call"]] = {**e, "voice": True, "history": False}
+            out[e["call"]] = {**e, "voice": True, "history": False, "phone": False}
     return [out[c] for c in sorted(out)]
 
 
 def split(entries: list[dict]) -> tuple[list[dict], list[dict]]:
     """Back into (watch entries = every call, voice entries = the spoken ones)."""
     strip = lambda e: {"call": e["call"], "bands": e.get("bands") or []}  # noqa: E731
-    return ([{**strip(e), "history": bool(e.get("history"))} for e in entries],
+    return ([{**strip(e), "history": bool(e.get("history")), "phone": bool(e.get("phone"))} for e in entries],
             [strip(e) for e in entries if e.get("voice")])
 
 
 def add_entry(entries: list[dict], call: str, bands: list[str], voice: bool,
-              history: bool = False) -> list[dict]:
+              history: bool = False, phone: bool = False) -> list[dict]:
     out = [e for e in entries if e["call"] != call]
     out.append({"call": call, "bands": [b for b in BANDS if b in set(bands)], "voice": voice,
-                "history": history})
+                "history": history, "phone": phone})
     return sorted(out, key=lambda e: e["call"])
 
 
@@ -129,3 +131,7 @@ def set_voice(entries: list[dict], call: str, on: bool) -> list[dict]:
 
 def set_history(entries: list[dict], call: str, on: bool) -> list[dict]:
     return [{**e, "history": on} if e["call"] == call else e for e in entries]
+
+
+def set_phone(entries: list[dict], call: str, on: bool) -> list[dict]:
+    return [{**e, "phone": on} if e["call"] == call else e for e in entries]

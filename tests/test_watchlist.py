@@ -14,8 +14,8 @@ def sp(call, freq):
 
 def test_reads_old_style_trigger():
     old = Trigger(id="watch", name="Watch", conditions={"dx_call": {"any": ["3w9a", "KZ5DX"]}})
-    assert W.entries_of(old) == [{"call": "3W9A", "bands": [], "history": False},
-                                 {"call": "KZ5DX", "bands": [], "history": False}]
+    assert W.entries_of(old) == [{"call": "3W9A", "bands": [], "history": False, "phone": False},
+                                 {"call": "KZ5DX", "bands": [], "history": False, "phone": False}]
     new = W.with_entries(old, W.entries_of(old))
     assert "dx_call" not in new.conditions and new.conditions["watch_list"]["any"][0] == {"call": "3W9A"}
 
@@ -96,9 +96,9 @@ def voice(ts):
 def test_unified_list_and_split():
     ts = starter_triggers(watch=["3W9A", "W5UE"], voice=["RI1FJL"])
     u = W.unified(watch(ts), voice(ts))
-    assert u == [{"call": "3W9A", "bands": [], "history": False, "voice": False},
-                 {"call": "RI1FJL", "bands": [], "history": False, "voice": True},
-                 {"call": "W5UE", "bands": [], "history": False, "voice": False}]
+    assert u == [{"call": "3W9A", "bands": [], "history": False, "phone": False, "voice": False},
+                 {"call": "RI1FJL", "bands": [], "history": False, "phone": False, "voice": True},
+                 {"call": "W5UE", "bands": [], "history": False, "phone": False, "voice": False}]
     u = W.set_voice(u, "W5UE", True)
     u = W.set_band(u, "W5UE", "6m", False)
     assert u[2]["voice"] is True  # band change keeps the voice tick
@@ -110,7 +110,8 @@ def test_unified_list_and_split():
 
 def test_call_in_both_old_lists_counts_as_voice():
     ts = starter_triggers(watch=["RI1FJL"], voice=["RI1FJL"])
-    assert W.unified(watch(ts), voice(ts)) == [{"call": "RI1FJL", "bands": [], "voice": True, "history": False}]
+    assert W.unified(watch(ts), voice(ts)) == [{"call": "RI1FJL", "bands": [], "voice": True, "history": False,
+                                                "phone": False}]
 
 
 def test_voice_tick_adds_speech_but_keeps_the_red_highlight():
@@ -164,3 +165,21 @@ def test_several_calls_in_one_go():
     good, bad = W.split_calls(" vp8pj, 3y0j  k1abc;VP8PJ  bad!call ")
     assert good == ["VP8PJ", "3Y0J", "K1ABC"] and bad == ["bad!call"]
     assert W.split_calls("") == ([], [])
+
+
+
+def test_phone_tick_is_kept_and_matched():
+    from services import notify as N
+    ts = starter_triggers(watch=["3Y0J", "VP8*"])
+    u = W.set_phone(W.unified(watch(ts), voice(ts)), "VP8*", True)
+    u = W.set_band(u, "VP8*", "6m", False)
+    w, _ = W.split(u)
+    t = W.with_entries(watch(ts), w)
+    Controller(triggers=[t])  # still a valid trigger (phone isn't a match rule)
+    assert W.entries_of(t)[1]["phone"] is True and W.entries_of(t)[0]["phone"] is False
+    s20, s6, other = sp("VP8PJ", 14025.0), sp("VP8PJ", 50313.0), sp("3Y0J", 14025.0)
+    for s in (s20, s6, other):
+        s.band = "6m" if s.freq_khz > 50000 else "20m"
+    assert N.wants(t, [], s20) and not N.wants(t, [], s6) and not N.wants(t, [], other)
+    assert N.wants(t, ["watch"], other)  # Watch ticked in Settings: every call
+    assert W.add_entry([], "K1ABC", [], False, phone=True)[0]["phone"] is True

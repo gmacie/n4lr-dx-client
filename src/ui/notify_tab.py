@@ -51,7 +51,10 @@ class NotifyTab:
         self.nt_note = ft.Text("", size=12)
         self.repeat = ft.TextField(label="Repeat after (minutes)", value=f"{c.repeat_min:g}", width=180, dense=True,
                                    keyboard_type=ft.KeyboardType.NUMBER)
-        self.boxes = {k: ft.Checkbox(label=N.BUILTIN_NAMES[k], value=k in c.builtins) for k in N.BUILTINS}
+        self.boxes = {k: ft.Checkbox(label=N.BUILTIN_NAMES[k], value=k in c.builtins,
+                                     tooltip="Every call on the Watch list. For just some calls, leave this off\n"
+                                             "and tick Phone on those lines on the Watch tab." if k == "watch"
+                                     else None) for k in N.BUILTINS}
         self.note = ft.Text("", size=12)
 
         self.control = ft.Column([
@@ -103,7 +106,8 @@ class NotifyTab:
                        spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                 self.wa_note] if N.WHATSAPP_OFFERED else []),
             _section("What to send"),
-            ft.Text("These built-in alerts, and any alarm with \"Send to phone\" ticked (Alarms tab).",
+            ft.Text("These built-in alerts, any alarm with \"Send to phone\" ticked (Alarms tab), and Watch list "
+                    "calls with Phone ticked (Watch tab). Ticking Watch here sends every Watch list call.",
                     size=12, color=HINT),
             ft.Row(list(self.boxes.values()), spacing=16),
             ft.Row([self.repeat,

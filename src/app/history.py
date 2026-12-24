@@ -34,12 +34,13 @@ def file_name(call: str) -> str:
     return f"{safe or 'UNKNOWN'}.csv"
 
 
-def watch_wants(trigger: Trigger, spot: Spot) -> bool:
-    """Is the spot's call (and band) on the watch list with History ticked?"""
+def watch_wants(trigger: Trigger, spot: Spot, flag: str = "history") -> bool:
+    """Is the spot's call (and band) on the watch list with this box ticked
+    (History, or Phone for notify)?"""
     entries = ((trigger.conditions.get("watch_list") or {}).get("any")) or []
     call, band = (spot.dx_call or "").upper(), (spot.band or "").lower()
     for e in entries:
-        if not e.get("history"):
+        if not e.get(flag):
             continue
         bands = {str(b).lower() for b in e.get("bands") or []}
         if fnmatch.fnmatchcase(call, str(e.get("call", "")).upper()) and (not bands or band in bands):

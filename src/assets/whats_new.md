@@ -10,6 +10,8 @@
 - **Phone alerts by Telegram.** Free, on Android and iPhone, through your
   own Telegram bot. Settings > Notifications walks you through it: make a bot
   with BotFather, press Start, then Find my chat ID. ntfy is still there too.
+- **Phone box on the Watch list**: tick it for the calls you want sent to
+  your phone, alongside Voice and History.
 - WhatsApp is off the Notifications page for now: CallMeBot isn't taking new
   numbers. It comes back when it does.
 

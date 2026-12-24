@@ -186,8 +186,10 @@ running and connected to the cluster for anything to be sent.
 Use **Send test** to check each one, then **Save**.
 
 What goes out: the built-in alerts you tick there (ATNO and ATNO MODE to start
-with; also Challenge, Watch, FFMA, VUCC), and any alarm with **Send to phone**
-ticked on the Alarms tab. A message says what it is and the spot, for example
+with; also Challenge, Watch, FFMA, VUCC), any alarm with **Send to phone**
+ticked on the Alarms tab, and Watch list calls with **Phone** ticked on the
+Watch tab. (Ticking Watch in Settings sends every Watch list call; to send only
+some, leave it off and tick Phone on those calls.) A message says what it is and the spot, for example
 "ATNO CW: 3Y0J" and "14025.0 20m CW Bouvet I. de W3LPL UP 2". The same call on
 the same band goes at most once in the repeat time (30 minutes to start with),
 so a busy DXpedition doesn't flood your phone.
