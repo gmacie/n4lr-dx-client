@@ -362,9 +362,11 @@ class LiveSpots:
                 # only this cell is filled with the alert's colour
                 on = r.text_color
                 if c.key == "dx_call":
-                    mark = ft.Text("+", color=on, weight=ft.FontWeight.BOLD) if r.lotw else None
-                    inner = ft.Row([ft.Container(mark, width=12), t(s.dx_call, ft.FontWeight.BOLD, color=on)],
-                                   spacing=2, tight=True)
+                    # in the coloured box the call starts at the box's edge unless it has
+                    # the LoTW "+" (an empty slot there looked like spaces before the call)
+                    call = t(s.dx_call, ft.FontWeight.BOLD, color=on)
+                    inner = (ft.Row([ft.Container(ft.Text("+", color=on, weight=ft.FontWeight.BOLD), width=12), call],
+                                    spacing=2, tight=True) if r.lotw else call)
                 else:  # all of it on hover, when it's too long for the cell
                     text = self._value(c.key, r)
                     inner = t(text, ft.FontWeight.BOLD, color=on, tooltip=text if "," in text else None)
