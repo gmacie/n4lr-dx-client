@@ -6,7 +6,7 @@ from typing import Callable
 
 import flet as ft
 
-from engine.fills import Fill
+from engine.fills import AWARD_NAMES, Fill, for_award
 
 HINT = ft.Colors.ON_SURFACE_VARIANT
 COLS = (("Synced", 150), ("Call", 100), ("Entity", 190), ("Band", 60), ("Mode", 60), ("Worked", 96), ("New", 260))
@@ -24,26 +24,45 @@ def _row(f: Fill) -> ft.Row:
     return ft.Row(cells, spacing=6, vertical_alignment=ft.CrossAxisAlignment.START)
 
 
-def fills_dialog(page: ft.Page, fills: list[Fill], open_folder: Callable[[], None]) -> ft.AlertDialog:
+def fills_dialog(page: ft.Page, fills: list[Fill], open_folder: Callable[[], None],
+                 award: str | None = None, band: str = "6m") -> ft.AlertDialog:
+    """fills: every new confirmation, newest first. award: show only those for
+    one award (a tab's button: "challenge", "dxcc", "vucc", "ffma"), with a
+    Show all button; None: all of them."""
+    name = AWARD_NAMES.get(award or "", "")
+    shown = [f for f in fills if for_award(f, award, band)]
     head = ft.Row([ft.Container(ft.Text(n, weight=ft.FontWeight.BOLD, size=13), width=w) for n, w in COLS],
                   spacing=6)
-    if fills:
-        body = ft.ListView([_row(f) for f in fills[:SHOW_MAX]], spacing=6, height=380)
-        last = fills[0].synced
-        fresh = sum(1 for f in fills if f.synced == last)
-        intro = (f"Your last sync with something new ({last}) found {fresh}. "
+    if shown:
+        body = ft.ListView([_row(f) for f in shown[:SHOW_MAX]], spacing=6, height=380)
+        last = shown[0].synced
+        fresh = sum(1 for f in shown if f.synced == last)
+        intro = (f"Your last sync with something new{' for ' + name if name else ''} ({last}) found {fresh}. "
                  "Each line is one QSO and what it filled, newest first.")
     else:
-        body = ft.Container(ft.Text("Nothing yet. After your next LoTW sync, any new DXCC entity, Challenge slot, "
-                                    "mode slot or VUCC/FFMA grid shows here, with the call and date."),
-                            height=80)
+        what = {"challenge": "Challenge slot", "dxcc": "DXCC entity or mode",
+                "vucc": f"VUCC grid on {band}", "ffma": "FFMA grid"}.get(award or "",
+                                                                       "DXCC entity, Challenge slot, mode slot or "
+                                                                       "VUCC/FFMA grid")
+        more = f" ({len(fills)} for other awards: Show all.)" if fills and award else ""
+        body = ft.Container(ft.Text(f"Nothing yet. After a LoTW sync, any new {what} shows here, with the call "
+                                    f"and date.{more}"), height=80)
         intro = ""
+
+    def show_all(e) -> None:
+        page.pop_dialog()
+        page.show_dialog(fills_dialog(page, fills, open_folder))
+
+    left = [ft.TextButton(content=ft.Text("Open LoTW files folder"), icon=ft.Icons.FOLDER_OPEN,
+                          on_click=lambda e: open_folder())]
+    if award:
+        left.insert(0, ft.TextButton(content=ft.Text("Show all"), icon=ft.Icons.LIST, on_click=show_all,
+                                     tooltip="Every new confirmation, for every award"))
     return ft.AlertDialog(
-        title=ft.Text("New confirmations from LoTW"),
+        title=ft.Text(f"New {name} confirmations from LoTW" if name else "New confirmations from LoTW"),
         content=ft.Column([ft.Text(intro, size=13, color=HINT), head, ft.Divider(height=1), body],
                           tight=True, spacing=8, width=sum(w for _, w in COLS) + 6 * len(COLS)),
-        actions=[ft.TextButton(content=ft.Text("Open LoTW files folder"), icon=ft.Icons.FOLDER_OPEN,
-                               on_click=lambda e: open_folder()),
+        actions=[ft.Row(left, spacing=4, tight=True),
                  ft.Button(content=ft.Text("Close"), on_click=lambda e: page.pop_dialog())],
         actions_alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
     )

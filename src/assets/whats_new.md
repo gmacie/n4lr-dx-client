@@ -5,6 +5,12 @@
      after an upgrade (Help > What's new shows them any time), and the
      GitHub release for that version starts with the same text. -->
 
+## 0.9.27
+
+- **New confirmations on every award tab.** DXCC, FFMA and VUCC now have the
+  button Challenge has: what your LoTW syncs newly confirmed for that award,
+  with the call and date. **Show all** lists them for every award.
+
 ## 0.9.26
 
 - **Phone alerts by Telegram.** Free, on Android and iPhone, through your

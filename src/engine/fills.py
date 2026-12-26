@@ -64,6 +64,32 @@ class Fill:
         return f"{who} {bits}{when}: {', '.join(self.filled)}".replace("  ", " ")
 
 
+def _ffma() -> frozenset[str]:
+    from .status import ffma_grids  # noqa: PLC0415 (status imports logbook)
+
+    return ffma_grids()
+
+
+AWARDS = ("challenge", "dxcc", "vucc", "ffma")
+AWARD_NAMES = {"challenge": "Challenge", "dxcc": "DXCC", "vucc": "VUCC", "ffma": "FFMA"}
+
+
+def for_award(f: "Fill", award: str | None, band: str = "6m") -> bool:
+    """Did this confirmation fill something for the award (a tab's New
+    confirmations)? None or "all": yes. Works on lists saved by 0.9.25 too."""
+    if award in (None, "all"):
+        return True
+    if award == "challenge":
+        return any(x.startswith("Challenge") for x in f.filled)
+    if award == "dxcc":
+        return any(x == "New DXCC" or x.startswith("DXCC ") for x in f.filled)
+    if award == "vucc":
+        return bool(f.grid) and f.band == band
+    if award == "ffma":
+        return bool(f.grid) and f.band == "6m" and f.grid in _ffma()
+    return False
+
+
 def _date(s: str | None) -> str:
     s = (s or "").strip()
     return f"{s[:4]}-{s[4:6]}-{s[6:8]}" if len(s) >= 8 and s[:8].isdigit() else ""
@@ -125,7 +151,9 @@ def new_fills(before: dict[str, set], lb: Logbook, downloads: list[tuple[str, st
             return f"Challenge {key[1]}"
         if kind == "mode":
             return f"DXCC {MODE_WORD.get(key[1], key[1])}"
-        return ("FFMA " if key[0] == "6m" else "VUCC ") + f"{key[0]} {key[1]}"
+        if key[0] == "6m" and key[1] in _ffma():
+            return f"VUCC 6m {key[1]}, FFMA {key[1]}"
+        return f"VUCC {key[0]} {key[1]}"
 
     for kind in ("dxcc", "challenge", "mode", "grid"):
         for key in sorted(after[kind] - before.get(kind, set()), key=str):

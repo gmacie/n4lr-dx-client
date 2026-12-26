@@ -62,7 +62,7 @@ def test_vhf_grid_and_ffma():
     down = adif(qsl("W5XYZ", 291, "6m", mode="FT8", grid="EM12"), qsl("K5ZZ", 291, "2m", mode="FT8", grid="EM13"))
     lb.add_lotw_adif(down)
     got = {f.call: f for f in F.new_fills(before, lb, [("confirmations", down)])}
-    assert "FFMA 6m EM12" in got["W5XYZ"].filled and "Challenge 6m" in got["W5XYZ"].filled
+    assert "VUCC 6m EM12, FFMA EM12" in got["W5XYZ"].filled and "Challenge 6m" in got["W5XYZ"].filled
     assert got["W5XYZ"].grid == "EM12"
     assert got["K5ZZ"].filled == ["VUCC 2m EM13"]
 
@@ -115,3 +115,32 @@ def test_fills_file_newest_first(tmp_path):
     L.add_fills(tmp_path, [F.Fill(filled=["New DXCC"], call="NEW1"), F.Fill(filled=["CW"], call="NEW2")])
     assert [f.call for f in L.load_fills(tmp_path)] == ["NEW1", "NEW2", "OLD"]
     assert L.load_fills(tmp_path / "nothing") == []
+
+
+def test_which_award_a_confirmation_counts_for():
+    ch = F.Fill(filled=["Challenge 40m"], band="40m")
+    new = F.Fill(filled=["New DXCC", "Challenge 20m", "DXCC Digital"], band="20m")
+    mode = F.Fill(filled=["DXCC CW"], band="20m")
+    g6 = F.Fill(filled=["VUCC 6m EM12, FFMA EM12"], band="6m", grid="EM12")
+    g6dx = F.Fill(filled=["VUCC 6m JN58"], band="6m", grid="JN58")  # not one of the 488
+    g2 = F.Fill(filled=["VUCC 2m EM13"], band="2m", grid="EM13")
+    old = F.Fill(filled=["FFMA 6m EM15"], band="6m", grid="EM15")  # saved by 0.9.25
+    allf = [ch, new, mode, g6, g6dx, g2, old]
+
+    def pick(award, band="6m"):
+        return [f for f in allf if F.for_award(f, award, band)]
+    assert pick("challenge") == [ch, new]
+    assert pick("dxcc") == [new, mode]
+    assert pick("vucc") == [g6, g6dx, old] and pick("vucc", "2m") == [g2]
+    assert pick("ffma") == [g6, old]
+    assert pick(None) == allf
+
+
+def test_6m_grid_label_says_vucc_and_ffma():
+    lb = base()
+    before = F.snapshot(lb)
+    down = adif(qsl("W5XYZ", 291, "6m", mode="FT8", grid="EM12"), qsl("DL1X", 230, "6m", mode="FT8", grid="JO62"))
+    lb.add_lotw_adif(down)
+    got = {f.call: f for f in F.new_fills(before, lb, [("confirmations", down)])}
+    assert "VUCC 6m EM12, FFMA EM12" in got["W5XYZ"].filled
+    assert "VUCC 6m JO62" in got["DL1X"].filled

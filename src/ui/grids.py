@@ -30,6 +30,7 @@ def short_date(iso: str) -> str:
 
 
 class GridAwardView:
+    on_new_confirmations = None  # set by the app: opens New confirmations (award, band)
     def __init__(self, logbook: Logbook | None, *, title: str, subtitle: str, band: str = "6m",
                  universe: frozenset[str] | None = None, search: bool = False):
         self.logbook = logbook
@@ -98,7 +99,8 @@ class GridAwardView:
             ft.Text(self.subtitle, size=13, color=ft.Colors.ON_SURFACE_VARIANT),
             ft.Container(height=4),
             ft.Row([count, ft.Container(width=40)] + ([needed_box] if self.universe is not None else [])
-                   + [compare_btn], vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True),
+                   + [compare_btn] + self._new_confirmations_button(),
+                   vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True),
             ft.Text("   ".join(info), size=12, color=ft.Colors.ON_SURFACE_VARIANT),
         ]
 
@@ -108,6 +110,14 @@ class GridAwardView:
         self.list.controls = [self._row(g, g in have, details.get(g)) for g in rows]
         self.count_text.value = f"Showing {len(rows)} grids" + (f" ({total - len(have)} needed)"
                                                                  if self.universe is not None else "")
+
+    def _new_confirmations_button(self) -> list[ft.Control]:
+        if not self.on_new_confirmations:
+            return []
+        award = "ffma" if self.universe is not None else "vucc"
+        return [ft.TextButton(content=ft.Text("New confirmations"), icon=ft.Icons.FIBER_NEW_OUTLINED,
+                              tooltip="The grids your LoTW syncs newly confirmed: the call and the date",
+                              on_click=lambda e: self.on_new_confirmations(award, self.band))]
 
     def _row(self, grid: str, have: bool, detail) -> ft.Control:
         if have:

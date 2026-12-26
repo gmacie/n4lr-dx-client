@@ -44,7 +44,7 @@ from .help_tab import HelpTab
 from .history_tab import HistoryTab
 from .challenge import ChallengeView
 from .dxcc_tab import DxccView
-from .grids import ffma_view, vucc_view
+from .grids import GridAwardView, ffma_view, vucc_view
 from .command_bar import CommandBar
 from .node_tab import NodeSettings
 from .notify_tab import NotifyTab
@@ -57,7 +57,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.26"
+APP_VERSION = "0.9.27"
 IS_BETA = True  # shows BETA beside your callsign on Live Spots; False for the first full release
 REFRESH_S = 0.5
 
@@ -587,15 +587,17 @@ async def main(page: ft.Page):
     ], spacing=8)
 
     # ---- data: CTY.DAT and LoTW
-    def show_fills() -> None:
-        page.show_dialog(fills_dialog(page, lotw_files.load_fills(rt.folder), open_lotw_folder))
+    def show_fills(award: str | None = None, band: str = "6m") -> None:
+        """New confirmations: one award's (a tab's button) or all of them (Settings > Data)."""
+        page.show_dialog(fills_dialog(page, lotw_files.load_fills(rt.folder), open_lotw_folder, award, band))
 
     def open_lotw_folder(e=None) -> None:
         d = lotw_files.folder(rt.folder)
         d.mkdir(parents=True, exist_ok=True)
         cluster_log_mod.show_in_folder(d / lotw_files.MERGED)
 
-    ChallengeView.on_new_confirmations = staticmethod(show_fills)
+    ChallengeView.on_new_confirmations = staticmethod(show_fills)  # DXCC too (DxccView)
+    GridAwardView.on_new_confirmations = staticmethod(show_fills)  # FFMA, VUCC
     challenge = ChallengeView(rt.logbook, rt.cty)
     dxcc_view = DxccView(rt.logbook, rt.cty)
     ffma = ffma_view(rt.logbook)

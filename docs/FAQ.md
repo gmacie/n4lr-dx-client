@@ -221,10 +221,11 @@ Your DXCC award record is `userdata\dxcc_credits.adi`, as before.
 
 The sync window's Done line lists them. They're also in the Cluster Log and
 `app.log`, one line each, for example "LoTW new: YA0A (Afghanistan) 17m CW,
-worked 2025-11-03: Challenge 17m". **New confirmations** on the Challenge tab
-(or in Settings > Data) shows the list from every sync, newest first: the call,
-entity, band, mode, date worked, and what it filled (a new DXCC entity, a
-Challenge slot, a DXCC mode, a VUCC or FFMA grid). Your first sync in 0.9.25
+worked 2025-11-03: Challenge 17m". **New confirmations** on the Challenge, DXCC,
+FFMA and VUCC tabs shows that award's list from every sync, newest first: the
+call, entity, band, mode, date worked, and what it filled (a new DXCC entity, a
+Challenge slot, a DXCC mode, a VUCC or FFMA grid). **Show all** there, or
+**New confirmations** in Settings > Data, lists them for every award. Your first sync in 0.9.25
 starts the list.
 
 ### How is my CQ DX Marathon score counted?

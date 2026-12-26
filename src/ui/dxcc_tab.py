@@ -33,6 +33,7 @@ MARATHON = "MARATHON"  # the column: worked this Marathon year (✓) or not (✗
 
 class DxccView(ChallengeView):
     COLS = MODES + (MARATHON,)
+    AWARD = "dxcc"
     LABELS = {**LABELS, MARATHON: "Marathon"}
     marathon_year: int | None = None  # None: this year (UTC)
 
@@ -142,6 +143,7 @@ class DxccView(ChallengeView):
                                  if worked_only else []),
                                ft.TextSpan("  Mixed, current entities", style=dim)]),
                 legend(self.logbook.paper_count("dxcc")),
+                *self._new_confirmations_button(),
                 ft.Text(self._import_text(), size=12, color=ft.Colors.ON_SURFACE_VARIANT),
             ], wrap=True, spacing=24),
             ft.Row([cell(m) for m in MODES], spacing=10, scroll=ft.ScrollMode.AUTO),
