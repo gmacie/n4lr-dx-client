@@ -5,6 +5,11 @@
      after an upgrade (Help > What's new shows them any time), and the
      GitHub release for that version starts with the same text. -->
 
+## 0.9.28
+
+- Behind the scenes: the Windows build now uses the current versions of
+  GitHub's build tools.
+
 ## 0.9.27
 
 - **New confirmations on every award tab.** DXCC, FFMA and VUCC now have the
