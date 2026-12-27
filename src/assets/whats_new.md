@@ -8,8 +8,10 @@
 ## 0.9.28
 
 - **DXSpider and AR-Cluster servers in the list**, beside CC Cluster, with a
-  **Server type** pick in Settings to show just one kind. LRspots notes which
-  kind your server is. Its Cluster node settings are still for CC Cluster only.
+  **Server type** pick in Settings to show just one kind. Spots, alarms and
+  everything else in LRspots work on them. Cluster node settings are still for
+  CC Cluster: on the others you get a note with that software's own commands
+  and manual, and LRspots no longer sends them CC Cluster's commands.
 - **Show Paper Only** on the VUCC and FFMA tabs: just the grids confirmed by a
   paper card, instead of scrolling the whole list.
 - Behind the scenes: the Windows build now uses the current versions of

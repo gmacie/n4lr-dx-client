@@ -46,11 +46,25 @@ HELP: list[tuple[str, list[tuple[str, str]]]] = [
 ]
 
 
-def show(page: ft.Page, put: Callable[[str], None]) -> None:
-    """Open the help. Clicking a command calls put(command) and closes it."""
+def show(page: ft.Page, put: Callable[[str], None], software: str = "") -> None:
+    """Open the help. Clicking a command calls put(command) and closes it.
+    On DXSpider or AR-Cluster: a note with that software's own commands."""
     def pick(cmd: str):
         page.pop_dialog()
         put(cmd)
+
+    from app.node_types import other  # noqa: PLC0415
+
+    from .node_note import note_card  # noqa: PLC0415
+
+    t = other(software)
+    if t is not None:
+        page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Cluster commands"),
+            content=ft.Container(ft.Column([note_card(t, "The commands listed here", pick)], tight=True,
+                                           scroll=ft.ScrollMode.AUTO), width=940),
+            actions=[ft.TextButton(content=ft.Text("Close"), on_click=lambda e: page.pop_dialog())]))
+        return
 
     rows: list[ft.Control] = []
     for title, cmds in HELP:

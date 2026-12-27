@@ -37,6 +37,7 @@ The app's website is <https://www.lrspots.com>.
   - [The cluster sysop wants to see what my app sent and received](#the-cluster-sysop-wants-to-see-what-my-app-sent-and-received)
   - [Windows says "Windows protected your PC"](#windows-says-windows-protected-your-pc)
   - [Where does the cluster server list come from?](#where-does-the-cluster-server-list-come-from)
+  - [Can I use a DXSpider or AR-Cluster server?](#can-i-use-a-dxspider-or-ar-cluster-server)
   - [CTY.DAT won't update when I'm on a VPN](#ctydat-wont-update-when-im-on-a-vpn)
 
 ---
@@ -588,7 +589,26 @@ file is refused and your current copy stays.
 ### Where does the cluster server list come from?
 
 From [dxcluster.info](https://dxcluster.info/telnet/DXCLUSTER.htm): the CC
-Cluster nodes that passed their last check. That site now asks browsers to wait
+Cluster, DXSpider and AR-Cluster nodes that passed their last check, each
+marked with its software. **Server type** in Settings shows just one kind. That site now asks browsers to wait
 a moment before showing the list, which the app can't do, so the app downloads
 a copy of the list kept on the app's GitHub page instead, once a week. Settings
 shows the date of the list.
+
+### Can I use a DXSpider or AR-Cluster server?
+
+Yes. Pick one in Settings (or type its host and port) and press **Save and
+reconnect**. Spots, alarms, the Watch and Block lists, history, LoTW, the award
+tabs and phone alerts all work the same, and the status line shows which kind
+of server you're on, e.g. "Connected to ws7i.ewarg.org as N4LR-22 (AR-Cluster)".
+
+What's still CC Cluster only, for now: **Settings > Cluster node** (band/mode,
+band times, skimmer), the quick buttons on the Cluster Log, and the command list
+behind the **?** next to Send. On DXSpider and AR-Cluster those show a note
+instead, with links to that software's manual and a few of its commands. Its
+filters and settings are set with its own commands in the Command box. LRspots
+doesn't send CC Cluster's own commands (set/ve7cc, SH/FILTER DXBM) to them.
+
+Spots from a CC Cluster node carry the DX station's grid and the node they came
+through; on other servers the Grid column fills only when the spot's comment has
+a grid, and the Block list's node entries have nothing to match.

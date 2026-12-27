@@ -14,6 +14,8 @@ _BARS: list["CommandBar"] = []  # every bar, to keep their histories in step
 
 
 class CommandBar:
+    software = ""  # the server's software (set by the app): the ? help follows it
+
     def __init__(self, send_command: Callable[[str], None], history: list[str] | None = None,
                  on_command: Callable[[str], list[str]] | None = None, width: int = 400):
         self.send_command = send_command
@@ -46,7 +48,7 @@ class CommandBar:
 
     def _help(self, e) -> None:
         from . import command_help
-        command_help.show(e.page, lambda c: e.page.run_task(self._pick_async, c))
+        command_help.show(e.page, lambda c: e.page.run_task(self._pick_async, c), CommandBar.software)
 
     def _pick(self, cmd: str):
         self.field.page.run_task(self._pick_async, cmd)

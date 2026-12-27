@@ -12,6 +12,9 @@ from typing import Callable
 import flet as ft
 
 from app import bandtime, dxbm
+from app.node_types import other
+
+from .node_note import note_card
 
 HINT = ft.Colors.ON_SURFACE_VARIANT
 CARD = ft.Colors.with_opacity(0.05, ft.Colors.ON_SURFACE)
@@ -78,10 +81,19 @@ class NodeSettings:
             ft.Container(self.note, width=440),
             ft.Container(ft.Column(rows, spacing=0), bgcolor=CARD, border_radius=10, padding=14),
         ], spacing=10)
-        self.control = ft.Column([
-            ft.Row([bands_block, ft.Container(width=30), self._time_block()],
-                   vertical_alignment=ft.CrossAxisAlignment.START),
-        ], spacing=10, scroll=ft.ScrollMode.AUTO, expand=True)
+        self.cc_view = ft.Row([bands_block, ft.Container(width=30), self._time_block()],
+                              vertical_alignment=ft.CrossAxisAlignment.START)
+        self.other_view = ft.Container(visible=False)  # DXSpider, AR-Cluster: a note instead
+        self.control = ft.Column([self.other_view, self.cc_view], spacing=10, scroll=ft.ScrollMode.AUTO,
+                                 expand=True)
+
+    def set_software(self, software: str, put: Callable[[str], None] | None = None) -> None:
+        """The server's software: CC Cluster (or not known) shows the settings;
+        DXSpider or AR-Cluster shows a note with their commands instead."""
+        t = other(software)
+        self.cc_view.visible = t is None
+        self.other_view.visible = t is not None
+        self.other_view.content = note_card(t, "The Cluster node settings here", put) if t else None
 
     # ------------------------------------------------------------ time filter
     def _time_block(self) -> ft.Control:

@@ -1,0 +1,62 @@
+"""What LRspots knows about each kind of cluster node software.
+
+LRspots's Cluster node settings, its Cluster Log buttons and its command
+help are built for CC Cluster. On DXSpider and AR-Cluster those pages show
+a note instead (NOTE), with that software's own manual, until they're built
+out for it. Commands typed in the Command box go to any node as they are.
+
+Only what's been seen on real nodes or in their documentation is here:
+  AR-Cluster: WS7I-1's welcome text names arcluster.org and its sample
+    filters page, and gives "Set Dx Filter Not Skimmer and SpotterCont=NA
+    or Call=<you>" as an example.
+  DXSpider: dxcluster.org's manual; "sh/filter" shows your filters.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from services.clusters import SOFTWARE
+
+
+@dataclass(frozen=True)
+class NodeType:
+    key: str
+    name: str
+    links: tuple[tuple[str, str], ...]  # (text, url): the software's manual and filter help
+    examples: tuple[tuple[str, str], ...]  # (command, what it does): from the node or its manual
+
+
+TYPES = {
+    "arcluster": NodeType(
+        "arcluster", "AR-Cluster",
+        (("AR-Cluster documentation", "https://arcluster.org"),
+         ("AR-Cluster sample filters", "https://arcluster.org/user-guide/sample-filters.html")),
+        (("Set Dx Filter Not Skimmer and SpotterCont=NA or Call=<your call>",
+          "Human spots from North America, plus spots of you (the node's own example)"),
+         ("Show/Dx", "Recent spots"),
+         ("Help", "The node's own list of commands"))),
+    "dxspider": NodeType(
+        "dxspider", "DXSpider",
+        (("DXSpider command reference", "https://wiki.dxcluster.org/index.php/DXSpider_Command_Reference"),
+         ("DXSpider filtering", "http://www.dxcluster.org/main/filtering_en.html")),
+        (("sh/filter", "Show your filters"),
+         ("sh/dx", "Recent spots"),
+         ("help", "The node's own list of commands"))),
+}
+
+COMMON = (("DX <freq> <call> <comment>", "Send a spot, e.g. DX 14025 VP8PJ TNX QSO (the same on every node)"),)
+
+
+def other(software: str) -> NodeType | None:
+    """The NodeType for a node that isn't CC Cluster (DXSpider, AR-Cluster),
+    else None: CC Cluster, or not known yet, gets LRspots's CC pages."""
+    return TYPES.get(software)
+
+
+def note(software: str, what: str = "These settings") -> str:
+    """"These settings are for CC Cluster nodes. Your server runs AR-Cluster..."."""
+    t = other(software)
+    name = t.name if t else SOFTWARE.get(software, software)
+    return (f"{what} are for CC Cluster nodes. Your server runs {name}, which LRspots doesn't have its own "
+            f"settings for yet: use {name}'s commands in the Command box instead. Its manual explains them.")

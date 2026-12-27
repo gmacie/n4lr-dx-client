@@ -207,6 +207,8 @@ async def main(page: ft.Page):
         if ok and client is not None and client.software and client.software != s.cluster_software:
             s.cluster_software = client.software  # the node's welcome text named its software
             s.save(rt.folder / "settings.json")
+        if ok and client is not None:
+            apply_software(client.software)
         if ok and client is not None and is_cc(client.software):
             # CC Cluster: read the node's band settings once logged in, so the band lists match it
             # (other software has no DXBM or BANDTIME filter: AR-Cluster reads them as a callsign)
@@ -315,6 +317,21 @@ async def main(page: ft.Page):
                           "filters (kept by the node, separately from your settings).\n"
                           "The node's answer appears below."),
     ], spacing=12)
+    log_note = ft.Container(visible=False)  # DXSpider, AR-Cluster: their commands instead of these buttons
+
+    def apply_software(software: str) -> None:
+        """The server's software decides which CC Cluster pages show and which notes."""
+        from app.node_types import other  # noqa: PLC0415
+
+        from .node_note import note_card  # noqa: PLC0415
+
+        t = other(software)
+        CommandBar.software = software
+        log_buttons.visible = t is None
+        log_note.visible = t is not None
+        log_note.content = note_card(t, "LRspots's quick buttons on this page", log_command._pick) if t else None
+        node_settings.set_software(software)  # examples to read there (the Command box is on Cluster Log)
+
     log_bar = ft.Row([
         ft.Icon(ft.Icons.DESCRIPTION_OUTLINED, size=16, color=ft.Colors.ON_SURFACE_VARIANT),
         ft.Text("Saved to", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
@@ -1045,6 +1062,7 @@ async def main(page: ft.Page):
 
     # Settings has three inner tabs: this app (local), phone notifications and the cluster node (server)
     node_settings = NodeSettings(send_command, lambda: client is not None)
+    apply_software(s.cluster_software)  # until the node says otherwise when connecting
 
     def save_notify(cfg) -> None:
         s.notify = cfg.to_dict()
@@ -1081,7 +1099,7 @@ async def main(page: ft.Page):
         ("Block", ft.Icons.BLOCK, ft.Container(block_tab.control, padding=pad)),
         ("History", ft.Icons.HISTORY, ft.Container(history_tab.control, padding=pad)),
         ("WWV", ft.Icons.WAVES, ft.Container(wwv_tab.control, padding=pad)),
-        ("Cluster Log", ft.Icons.TERMINAL, ft.Container(ft.Column([log_buttons, log_bar, log_view.list, log_cmd_row], spacing=6,
+        ("Cluster Log", ft.Icons.TERMINAL, ft.Container(ft.Column([log_buttons, log_note, log_bar, log_view.list, log_cmd_row], spacing=6,
                                                                   expand=True), padding=10)),
         ("Settings", ft.Icons.SETTINGS, settings_tab),
         ("Help", ft.Icons.HELP_OUTLINE, ft.Container(help_tab.control, padding=pad)),
