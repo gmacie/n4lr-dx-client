@@ -204,6 +204,9 @@ async def main(page: ft.Page):
         conn.value = conn.tooltip = f"Cluster: {msg}"
         if ok and settings_note.value == "Saved. Reconnecting...":
             settings_note.value = "Saved. Connected."
+        if ok and client is not None and client.software and client.software != s.cluster_software:
+            s.cluster_software = client.software  # the node's welcome text named its software
+            s.save(rt.folder / "settings.json")
         if ok:  # read the node's band settings once logged in, so the band lists match it
             asyncio.get_running_loop().call_later(3, lambda: client is not None and send_command("SH/FILTER DXBM"))
             asyncio.get_running_loop().call_later(4, lambda: client is not None and node_settings.ask_times())
@@ -384,27 +387,63 @@ async def main(page: ft.Page):
         srv = clusters.find(f_host.value or "", int(f_port.value) if (f_port.value or "").isdigit() else -1)
         f_server.value = srv.node if srv else CUSTOM
 
-    def server_options():
-        return ([ft.DropdownOption(key=x.node, text=x.label) for x in clusters.servers()]
-                + [ft.DropdownOption(key=CUSTOM, text="Other server... (type host and port below)")])
-
-    f_server = ft.Dropdown(
-        label="Cluster server (CC Cluster nodes)", width=520, menu_height=420, enable_filter=True, editable=True,
-        value=current.node if current else CUSTOM, on_select=pick_server, options=server_options())
-    server_note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
     f_host = ft.TextField(label="Cluster host", value=s.cluster_host, width=300, on_change=typed_server)
     f_port = ft.TextField(label="Port", value=str(s.cluster_port), width=120, on_change=typed_server)
+
+    def server_options():
+        shown = list(clusters.servers(s.cluster_list_type or None))
+        port = int(f_port.value) if (f_port.value or "").isdigit() else s.cluster_port
+        cur = clusters.find(f_host.value or "", port)  # what's typed or picked now
+        here = clusters.find(s.cluster_host, s.cluster_port)  # what's saved
+        for x in (cur, here):  # the server you're on stays in the list whatever type is picked
+            if x is not None and x not in shown:
+                shown.insert(0, x)
+        return ([ft.DropdownOption(key=x.node, text=x.label) for x in shown]
+                + [ft.DropdownOption(key=CUSTOM, text="Other server... (type host and port below)")])
+
+    def pick_type(e):
+        s.cluster_list_type = "" if e.control.value == "all" else e.control.value
+        keep = f_server.value
+        f_server.options = server_options()
+        f_server.value = keep if keep == CUSTOM or clusters.by_node(keep) else CUSTOM
+        count_note.value = type_count()
+        s.save(rt.folder / "settings.json")
+        page.update()
+
+    def type_count() -> str:
+        n = len(clusters.servers(s.cluster_list_type or None))
+        what = clusters.SOFTWARE.get(s.cluster_list_type, "")
+        return f"{n} {what + ' ' if what else ''}server{'s' if n != 1 else ''} in the list"
+
+    f_type = ft.Dropdown(
+        label="Server type", width=200, value=s.cluster_list_type or "all", on_select=pick_type,
+        options=[ft.DropdownOption(key="all", text="All types")]
+        + [ft.DropdownOption(key=k, text=v) for k, v in clusters.SOFTWARE.items()],
+        tooltip="Show only servers running this software in the list. LRspots's Cluster node\n"
+                "settings are for CC Cluster; on other servers use the Command box.")
+    count_note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
+    f_server = ft.Dropdown(
+        label="Cluster server", width=520, menu_height=420, enable_filter=True, editable=True,
+        value=current.node if current else CUSTOM, on_select=pick_server, options=server_options())
+    count_note.value = type_count()
+    server_note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
 
     async def save_settings(e):
         s.callsign = (f_call.value or "").strip().upper()
         live.set_callsign(s.callsign)
         pw_ok = credentials.save_cluster_password(f_cluster_pw.value or "")
-        s.cluster_host = (f_host.value or "").strip()
+        new_host = (f_host.value or "").strip()
         try:
-            s.cluster_port = int(f_port.value)
+            new_port = int(f_port.value)
         except (TypeError, ValueError):
             settings_note.value = "Port must be a number"
             return
+        listed = clusters.find(new_host, new_port)
+        if listed is not None:
+            s.cluster_software = listed.software
+        elif (new_host.lower(), new_port) != (s.cluster_host.lower(), s.cluster_port):
+            s.cluster_software = ""  # a server not in the list: learned from its welcome text
+        s.cluster_host, s.cluster_port = new_host, new_port
         s.save(rt.folder / "settings.json")
         settings_note.value = "Saved. Reconnecting..." if pw_ok else \
             "Saved, but the cluster password couldn't be stored (Windows Credential Manager unavailable)."
@@ -987,6 +1026,7 @@ async def main(page: ft.Page):
     problems = ft.Column([ft.Text(p, color=ft.Colors.TERTIARY) for p in rt.problems])
     app_settings = ft.Container(ft.Column(
         [ft.Row([f_call, f_cluster_pw], spacing=16),
+         ft.Row([f_type, count_note], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
          f_server, ft.Row([f_host, f_port]),
          server_note,
          ft.Button(content=ft.Text("Save and reconnect"), on_click=save_settings), settings_note,
@@ -1185,6 +1225,7 @@ async def main(page: ft.Page):
             keep = f_server.value
             f_server.options = server_options()
             f_server.value = keep if keep == CUSTOM or clusters.by_node(keep) else CUSTOM
+            count_note.value = type_count()
             await asyncio.sleep(6 * 3600)  # look again every 6 h; it only downloads when a week old
 
     page.run_task(lotw_users_loop)

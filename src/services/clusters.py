@@ -1,10 +1,13 @@
-"""CC Cluster server list for the Settings drop-down.
+"""Cluster server list for the Settings drop-down: CC Cluster, DXSpider and
+AR-Cluster nodes, each with its software.
 
 Source: https://dxcluster.info/telnet/DXCLUSTER.htm, a list that is checked
 automatically and shows, per node, the software and whether the last
-connection attempt failed. We keep only nodes that:
-  * run CC Cluster (the app asks for CC11 spots, which carry the DX grid), and
+connection attempt failed. We keep the nodes that:
+  * run CC Cluster, DXSpider or AR-Cluster (the software is kept with each
+    node: Settings can pick by type, and the app knows what the node is), and
   * have no error in the status column.
+Lists saved before 0.9.28 have no software: they were all CC Cluster.
 A node shown without a port uses telnet port 23 (the page's own checker
 does the same).
 
@@ -49,10 +52,27 @@ class ClusterServer:
     node: str
     host: str
     port: int
+    software: str = "cc"  # "cc", "dxspider" or "arcluster" (see SOFTWARE)
 
     @property
     def label(self) -> str:
-        return f"{self.node}   {self.host}:{self.port}"
+        return f"{self.node}   {self.host}:{self.port}   ({SOFTWARE.get(self.software, self.software)})"
+
+
+# the node software we know, and how the list and the nodes' welcome text spell it
+SOFTWARE = {"cc": "CC Cluster", "dxspider": "DXSpider", "arcluster": "AR-Cluster"}
+_SOFTWARE_RE = (
+    ("cc", re.compile(r"\bcc[\s-]?cluster\b|\bcc-?user\b", re.IGNORECASE)),
+    ("dxspider", re.compile(r"\bdx[\s-]?spider\b", re.IGNORECASE)),
+    ("arcluster", re.compile(r"\bar[\s-]?cluster\b", re.IGNORECASE)),
+)
+
+
+def detect_software(text: str) -> str:
+    """"cc", "dxspider", "arcluster", or "" if the text names none of them
+    (a list row, or a node's welcome text: "running AR-Cluster 6.6.269")."""
+    hits = [(m.start(), key) for key, rx in _SOFTWARE_RE if (m := rx.search(text or ""))]
+    return min(hits)[1] if hits else ""
 
 
 # ---------------------------------------------------------------- parsing
@@ -78,7 +98,8 @@ def parse_page(page: str) -> list[ClusterServer]:
     for chunk in _chunks(page):
         text = htmllib.unescape(_TAG.sub(" ", chunk))
         words = text.split()
-        if len(words) < 3 or "cc cluster" not in " ".join(words).lower().replace("-", " "):
+        software = detect_software(text)
+        if len(words) < 3 or not software:
             continue
         low = text.lower()
         if any(w in low for w in _ERROR_WORDS):
@@ -94,7 +115,7 @@ def parse_page(page: str) -> list[ClusterServer]:
             if not hp:
                 continue
             host, port = hp.group(1), hp.group(2)
-        out[node] = ClusterServer(node=node, host=host.lower(), port=int(port) if port else 23)
+        out[node] = ClusterServer(node=node, host=host.lower(), port=int(port) if port else 23, software=software)
     return sorted(out.values(), key=lambda s: s.node)
 
 
@@ -106,7 +127,8 @@ _fetched: str = ""
 
 def _read(path: Path) -> tuple[tuple[ClusterServer, ...], str]:
     d = json.loads(path.read_text(encoding="utf-8"))
-    return tuple(ClusterServer(r["node"], r["host"], int(r["port"])) for r in d["clusters"]), d.get("fetched", "")
+    return tuple(ClusterServer(r["node"], r["host"], int(r["port"]), r.get("software") or "cc")
+                 for r in d["clusters"]), d.get("fetched", "")
 
 
 def load(cache: Path | None = None) -> str:
@@ -118,15 +140,25 @@ def load(cache: Path | None = None) -> str:
                 s, f = _read(path)
                 if len(s) >= MIN_SERVERS:
                     _servers, _fetched = s, f
-                    return f"{len(s)} CC Cluster servers (list from {f})"
+                    return f"{len(s)} cluster servers{_by_type(s)} (list from {f})"
         except (OSError, ValueError, KeyError) as e:
             log.warning("cluster list %s unreadable: %s", path, e)
     return "no cluster list"
 
 
-def servers() -> tuple[ClusterServer, ...]:
+def _by_type(found) -> str:
+    n = {k: sum(1 for x in found if x.software == k) for k in SOFTWARE}
+    if n["cc"] == len(found):
+        return ", all CC Cluster"
+    return ": " + ", ".join(f"{c} {SOFTWARE[k]}" for k, c in n.items() if c)
+
+
+def servers(software: str | None = None) -> tuple[ClusterServer, ...]:
+    """Every listed server, or only those running one software ("cc", ...)."""
     if not _servers:
         load()
+    if software:
+        return tuple(x for x in _servers if x.software == software)
     return _servers
 
 
@@ -146,7 +178,8 @@ def refresh_if_old(cache: Path, opener: Callable = urllib.request.urlopen, force
             text = resp.read().decode("utf-8", errors="replace")
         try:
             d = json.loads(text)
-            found = [ClusterServer(r["node"], r["host"].lower(), int(r["port"])) for r in d["clusters"]]
+            found = [ClusterServer(r["node"], r["host"].lower(), int(r["port"]), r.get("software") or "cc")
+                     for r in d["clusters"]]
             listed = d.get("fetched") or date.today().isoformat()
         except (ValueError, KeyError, TypeError, AttributeError):
             found, listed = [], ""

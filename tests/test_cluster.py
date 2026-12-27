@@ -235,3 +235,13 @@ def test_session_log_file_gets_everything_but_the_password(tmp_path):
     assert "== Connected to" in text
     first = text.splitlines()[0]
     assert first[4] == "-" and first[19] == "Z"  # "2026-12-06 14:20:00Z ..."
+
+
+def test_welcome_text_names_the_software():
+    server = FakeServer([["Welcome to WS7I-1, running AR-Cluster 6.6.269.", "Enter your callsign", "login:",
+                          "DX de K1TTT-2:   7005.5  VP8PJ    up 2   2210Z"]])
+    _, _, status = run_client(server)
+    assert any(s.endswith("as N4LR-22 (AR-Cluster)") for s in status)
+    server = FakeServer([["Please enter your call:", CC11]])  # nothing named: no type shown
+    _, _, status = run_client(server)
+    assert any(s.endswith("as N4LR-22") for s in status)

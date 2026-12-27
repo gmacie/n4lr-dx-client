@@ -21,7 +21,9 @@ ROWS = [
     ("7N4TWL-7", "7n4twl.homeip.net:7300", "DX Spider", "2026-12-01", ""),
     ("6L0NJ", "dxc.dx.or.kr", "AR-Cluster", "2026-12-01", ""),
 ]
-EXPECT = [ClusterServer("AE5E", "dxspots.com", 7300), ClusterServer("N4ZKF-1", "dxc.n4zkf.com", 7373),
+EXPECT = [ClusterServer("6L0NJ", "dxc.dx.or.kr", 23, "arcluster"), ClusterServer("7N4TWL-7", "7n4twl.homeip.net", 7300,
+                                                                                 "dxspider"),
+          ClusterServer("AE5E", "dxspots.com", 7300), ClusterServer("N4ZKF-1", "dxc.n4zkf.com", 7373),
           ClusterServer("VE7CC-1", "ve7cc.net", 23)]
 
 
@@ -93,7 +95,7 @@ def test_downloads_from_the_repo_not_the_page():
 def test_weekly_refresh_writes_cache(tmp_path):
     cache = tmp_path / "clusters.json"
     msg = clusters.refresh_if_old(cache, opener=lambda r, timeout: Resp(big_json()))
-    assert cache.exists() and "15 CC Cluster servers (list from 2026-12-10)" in msg
+    assert cache.exists() and "17 cluster servers: 15 CC Cluster, 1 DXSpider, 1 AR-Cluster (list from 2026-12-10)" in msg
     assert clusters.by_node("W3ABC").host == "dxc3.example.net"
 
     def boom(*a, **k):
@@ -114,7 +116,7 @@ def test_broken_download_keeps_old_list(tmp_path):
     def down(*a, **k):
         raise OSError("no network")
 
-    assert "CC Cluster servers" in clusters.refresh_if_old(cache, opener=down)
+    assert "cluster servers" in clusters.refresh_if_old(cache, opener=down)
 
 
 def test_no_cache_and_no_network_uses_bundled(tmp_path):
@@ -153,7 +155,7 @@ def test_update_tool_builds_the_repo_list_from_a_saved_page(tmp_path):
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     d = json.loads(out.read_text())
-    assert d["fetched"] == "2026-12-10" and len(d["clusters"]) == 15 and "15" in r.stdout
+    assert d["fetched"] == "2026-12-10" and len(d["clusters"]) == 17 and "15 CC Cluster" in r.stdout
 
 
 def test_update_tool_refuses_the_browser_check_page(tmp_path):
@@ -166,3 +168,25 @@ def test_update_tool_refuses_the_browser_check_page(tmp_path):
     tool = Path(__file__).resolve().parents[1] / "tools" / "update_clusters.py"
     r = subprocess.run([sys.executable, str(tool), str(page), "--out", str(out)], capture_output=True, text=True)
     assert r.returncode != 0 and not out.exists() and "One moment" in (r.stdout + r.stderr)
+
+
+def test_software_is_kept_and_detected():
+    from services.clusters import detect_software
+    found = parse_page(as_table(ROWS))
+    assert {x.node: x.software for x in found}["7N4TWL-7"] == "dxspider"
+    assert "(AR-Cluster)" in next(x for x in found if x.node == "6L0NJ").label
+    assert detect_software("Welcome to WS7I-1, running AR-Cluster 6.6.269.") == "arcluster"
+    assert detect_software("DX Spider") == "dxspider" and detect_software("CC-Cluster") == "cc"
+    assert detect_software("Please enter your call") == ""
+
+
+def test_old_lists_are_all_cc_and_servers_filter_by_type(tmp_path):
+    old = tmp_path / "clusters.json"
+    rows = [{"node": f"W{i}ABC", "host": f"dxc{i}.example.net", "port": 7373} for i in range(12)]
+    old.write_text(json.dumps({"fetched": "2026-12-01", "clusters": rows}))
+    assert "all CC Cluster" in clusters.load(old)
+    assert len(clusters.servers("cc")) == 12 and clusters.servers("dxspider") == ()
+    clusters.write_list(old, parse_page(as_table(ROWS)) + [ClusterServer(f"K{i}X", f"n{i}.example", 23)
+                                                          for i in range(10)], "2026-12-02")
+    clusters.load(old)
+    assert [x.node for x in clusters.servers("arcluster")] == ["6L0NJ"]

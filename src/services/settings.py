@@ -159,6 +159,10 @@ def data_dir() -> Path:
 class Settings:
     callsign: str = ""  # cluster login, may include SSID: "N4LR-22"
     cluster_host: str = "dxc.n4zkf.com"
+    # the server's software: "cc", "dxspider", "arcluster" (services.clusters.SOFTWARE),
+    # from the server list or the node's welcome text; "" = not known yet
+    cluster_software: str = "cc"
+    cluster_list_type: str = ""  # Settings' server-type pick for the drop-down ("" = all types)
     cluster_port: int = 7373
     cluster_init: list[str] = field(default_factory=lambda: ["set/ve7cc"])
     # bearings / distances: your grid (6 chars is more precise); blank = default account's grid

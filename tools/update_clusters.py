@@ -1,4 +1,4 @@
-"""Refresh the CC Cluster server list that the app downloads each week.
+"""Refresh the cluster server list that the app downloads each week.
 
 dxcluster.info shows automated downloads a "One moment, please..." browser
 check, so the list is refreshed by hand from a browser:
@@ -11,8 +11,8 @@ check, so the list is refreshed by hand from a browser:
   4. Commit and push src/services/data/clusters.json. Every copy of the app
      picks it up within a week (no new release needed).
 
-Keeps the CC Cluster nodes whose last check had no error, the same rules the
-app has always used.
+Keeps the CC Cluster, DXSpider and AR-Cluster nodes whose last check had no
+error, each with its software.
 """
 
 from __future__ import annotations
@@ -40,12 +40,12 @@ def main() -> int:
     text = Path(a.page).read_text(encoding="utf-8", errors="replace")
     found = clusters.parse_page(text)
     if len(found) < clusters.MIN_SERVERS:
-        print(f"Only {len(found)} CC Cluster servers found, so nothing was changed. "
+        print(f"Only {len(found)} servers found, so nothing was changed. "
               f"The page began: {clusters._page_start(text)!r}", file=sys.stderr)
         print("Wait until the list shows in the browser before saving it.", file=sys.stderr)
         return 1
     clusters.write_list(Path(a.out), found, a.date)
-    print(f"Wrote {len(found)} CC Cluster servers (list from {a.date}) to {a.out}")
+    print(f"Wrote {len(found)} servers{clusters._by_type(found)} (list from {a.date}) to {a.out}")
     return 0
 
 

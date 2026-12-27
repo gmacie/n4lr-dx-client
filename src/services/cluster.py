@@ -167,6 +167,7 @@ class ClusterClient:
         self._commands: asyncio.Queue[str] = asyncio.Queue()
         self._stop = asyncio.Event()
         self.connected = False
+        self.software = ""  # from the welcome text: "cc", "dxspider", "arcluster" or "" (services.clusters)
 
     def send(self, command: str) -> None:
         """Queue a command typed by the user (sent when connected)."""
@@ -202,7 +203,10 @@ class ClusterClient:
         self.connected = True
         try:
             await self._login(reader, writer)
-            await _call(self.on_status, f"Connected to {c.host} as {c.callsign.upper()}")
+            from services.clusters import SOFTWARE  # noqa: PLC0415
+
+            kind = f" ({SOFTWARE[self.software]})" if self.software in SOFTWARE else ""
+            await _call(self.on_status, f"Connected to {c.host} as {c.callsign.upper()}{kind}")
             for cmd in c.init_commands:
                 await self._write(writer, cmd)
 
@@ -251,6 +255,9 @@ class ClusterClient:
                     break
         except asyncio.TimeoutError:
             pass  # no prompt seen: send the call anyway
+        from services.clusters import detect_software  # noqa: PLC0415
+
+        self.software = detect_software(buf)  # "running AR-Cluster 6.6.269" and so on
         await self._write(writer, self.cfg.callsign.upper())
         if self.cfg.password:
             buf += await self._send_password(reader, writer, already=buf)
