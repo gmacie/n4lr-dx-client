@@ -129,3 +129,10 @@ def test_data_dir_reports_an_unfinished_move(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "move_old_files", boom)
     S.data_dir()
     assert S.MOVE_FAILED == "history: in use"
+
+
+def test_built_linux_app_uses_folder_beside_it(monkeypatch, tmp_path):
+    monkeypatch.setattr(S.sys, "platform", "linux")
+    monkeypatch.setattr(S.os, "readlink", lambda p: str(tmp_path / "LRspots" / "lrspots") if p == "/proc/self/exe" else p)
+    assert S._exe_path() == tmp_path / "LRspots" / "lrspots"
+    assert S.portable_dir() == tmp_path / "LRspots" / S.USER_DIR
