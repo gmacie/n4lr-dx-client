@@ -5,6 +5,10 @@
      after an upgrade (Help > What's new shows them any time), and the
      GitHub release for that version starts with the same text. -->
 
+## 0.9.31
+
+- Small fixes and improvements.
+
 ## 0.9.30
 
 - **A Linux version** (a test version for now): each release has a

@@ -135,19 +135,19 @@ class ClusterConfig:
 
 def is_cc(software: str) -> bool:
     """Send CC Cluster's own commands (set/ve7cc, SH/FILTER DXBM...)? On CC
-    Cluster, and when we don't know (the list has been CC Cluster only, and
-    one error line is harmless); never on DXSpider or AR-Cluster."""
-    return software in ("cc", "")
+    Cluster, and when we don't know (one error line is harmless); never on
+    DXSpider, AR-Cluster or GoCluster. (app.dialects decides.)"""
+    from app.dialects import dialect_for  # noqa: PLC0415
+
+    return dialect_for(software).key == "cc"
 
 
 def startup_commands(cfg: ClusterConfig, software: str) -> list[str]:
     """What to send once logged in: CC Cluster's set/ve7cc on CC (or not known),
     else the user's commands for that software (AR-Cluster's announce/beacon off)."""
-    if is_cc(software):
-        return list(cfg.init_commands)
-    from app.node_types import with_call  # noqa: PLC0415
+    from app.dialects import dialect_for  # noqa: PLC0415
 
-    return [with_call(c.strip(), cfg.callsign) for c in cfg.other_init.get(software, []) if c.strip()]
+    return dialect_for(software).startup(cfg.init_commands, cfg.other_init, cfg.callsign)
 
 
 SpotHandler = Callable[[Spot], Awaitable[None] | None]

@@ -24,13 +24,13 @@ from services import backup as backup_mod
 from services import userfiles as userfiles_mod
 from services import cluster_log as cluster_log_mod
 from services import clusters, credentials, cty_update, lotw_files, notify, solar, speech, updates, wwv
-from services.cluster import ClusterClient, ClusterConfig, is_cc
+from app.dialects import dialect_for
+from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
 from app import alerts, entity_search
 from app import whats_new
 from app import band_colors as band_colors_mod
-from app import bandtime as bandtime_mod
 from app import dxbm
 from app import columns as columns_mod
 from app.controller import ALL_BANDS, alert_label
@@ -58,7 +58,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.30"
+APP_VERSION = "0.9.31"
 IS_BETA = True  # shows BETA beside your callsign on Live Spots; False for the first full release
 REFRESH_S = 0.5
 
@@ -211,12 +211,15 @@ async def main(page: ft.Page):
             s.save(rt.folder / "settings.json")
         if ok and client is not None:
             apply_software(client.software)
-        if ok and client is not None and is_cc(client.software):
+        d = dialect_for(client.software) if ok and client is not None else None
+        if d is not None and d.band_filter:
             # CC Cluster: read the node's band settings once logged in, so the band lists match it
             # (other software has no DXBM or BANDTIME filter: AR-Cluster reads them as a callsign)
-            asyncio.get_running_loop().call_later(3, lambda: client is not None and send_command("SH/FILTER DXBM"))
-            asyncio.get_running_loop().call_later(4, lambda: client is not None and node_settings.ask_times())
-        elif ok and client is not None:
+            ask = d.ask_bands()
+            asyncio.get_running_loop().call_later(3, lambda: client is not None and send_command(ask))
+            if d.time_filter:
+                asyncio.get_running_loop().call_later(4, lambda: client is not None and node_settings.ask_times())
+        elif d is not None:
             # not CC Cluster: a CC node's saved band settings don't apply here, so show every band
             live.set_node_off(set())
             watch_tab.set_node_off(set())
@@ -308,17 +311,15 @@ async def main(page: ft.Page):
     def log_cmd(cmd: str):
         return lambda e: send_command(cmd)
 
-    # Quick ways to see what the node has stored for you; the answer shows below.
-    log_buttons = ft.Row([
-        ft.Button(content=ft.Text("Show my settings"), icon=ft.Icons.PERSON_OUTLINE, on_click=log_cmd("SH/SETTINGS"),
-                  tooltip="Sends SH/SETTINGS: shows your stored profile (name, QTH, grid square, home node)\n"
-                          "and your display options (skimmer spots, states/zones, line width,\n"
-                          "frequency resolution). The node's answer appears below."),
-        ft.Button(content=ft.Text("Show my filters"), icon=ft.Icons.FILTER_ALT_OUTLINED, on_click=log_cmd("SH/FILTER"),
-                  tooltip="Sends SH/FILTER: lists all your active band, mode, country and state spot\n"
-                          "filters (kept by the node, separately from your settings).\n"
-                          "The node's answer appears below."),
-    ], spacing=12)
+    # Quick ways to see what the node has stored for you (the dialect's buttons); the answer shows below.
+    dialect = [dialect_for(rt.settings.cluster_software)]  # the connected node's (apply_software keeps it current)
+    BUTTON_ICONS = {"SH/SETTINGS": ft.Icons.PERSON_OUTLINE, "SH/FILTER": ft.Icons.FILTER_ALT_OUTLINED}
+    log_buttons = ft.Row([], spacing=12)
+
+    def set_log_buttons(d) -> None:
+        log_buttons.controls = [
+            ft.Button(content=ft.Text(b.label), icon=BUTTON_ICONS.get(b.command, ft.Icons.TERMINAL),
+                      on_click=log_cmd(b.command), tooltip=b.tooltip) for b in d.quick_buttons()]
     log_note = ft.Container(visible=False)  # DXSpider, AR-Cluster: their commands instead of these buttons
 
     def apply_software(software: str) -> None:
@@ -328,6 +329,8 @@ async def main(page: ft.Page):
         from .node_note import note_card  # noqa: PLC0415
 
         t = other(software)
+        dialect[0] = dialect_for(software)
+        set_log_buttons(dialect[0])
         CommandBar.software = software
         log_buttons.visible = t is None
         log_note.visible = t is not None
@@ -1159,15 +1162,15 @@ async def main(page: ft.Page):
     def on_text(line: str):
         cluster_log.append(line)
         log_view.dirty = True
-        bt = bandtime_mod.parse_line(line)
-        if bt is not None:  # the node's time filter, one band per line (Ask / Tell)
-            node_settings.set_time(*bt)
+        reply = dialect[0].read(line)  # what the node said about its filters, in its own words
+        if reply is not None and reply.kind == "time":  # the node's time filter, one band per line (Ask / Tell)
+            node_settings.set_time(reply.band, reply.start, reply.stop)
             return
-        bad = dxbm.parse_invalid_line(line)
-        if bad is not None:
-            node_settings.refused(bad)
-        rejected = dxbm.parse_reject_line(line)
-        if rejected is not None:  # the node's band settings (Ask / Tell): tick the boxes
+        if reply is not None and reply.kind == "refused":
+            node_settings.refused(reply.slot)
+            return
+        if reply is not None and reply.kind == "rejected":  # the node's band settings (Ask / Tell): tick the boxes
+            rejected = set(reply.slots)
             node_settings.set_rejected(rejected)
             live.set_node_off(dxbm.bands_off(rejected))  # Live Spots shows only bands the node sends
             watch_tab.set_node_off(dxbm.bands_off(rejected))  # and so does the Watch list

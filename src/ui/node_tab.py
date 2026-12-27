@@ -12,6 +12,7 @@ from typing import Callable
 import flet as ft
 
 from app import bandtime, dxbm
+from app.dialects import CC, Dialect, dialect_for
 from app.node_types import other
 
 from .node_note import note_card
@@ -28,6 +29,7 @@ class NodeSettings:
         self.send_command = send_command
         self.connected = connected
         self.startup = startup if startup is not None else {}  # Settings.cluster_startup, edited here
+        self.dialect: Dialect = CC  # the connected node's: its commands for Ask / Tell
         self.save = save
         self.boxes: dict[str, ft.Checkbox] = {}
         self.unknown: set[str] = set()  # rejected slots the grid doesn't show: kept as they are
@@ -94,6 +96,7 @@ class NodeSettings:
         """The server's software: CC Cluster (or not known) shows the settings;
         DXSpider or AR-Cluster shows a note with their commands instead."""
         t = other(software)
+        self.dialect = dialect_for(software)
         self.cc_view.visible = t is None
         self.other_view.visible = t is not None
         self.other_view.content = ft.Column([self._startup_block(t), note_card(
@@ -216,7 +219,9 @@ class NodeSettings:
         self.clear_times()
         self.time_note.value = "Your node has no time filter (no band listed)."
         self.time_note.color = HINT
-        self.send_command("SH/FILTER BANDTIME")
+        cmd = self.dialect.ask_times()
+        if cmd:
+            self.send_command(cmd)
 
     def _ask_times(self, e) -> None:
         if self._not_connected(e):
@@ -232,7 +237,7 @@ class NodeSettings:
             self.time_note.value, self.time_note.color = problem, ft.Colors.ERROR
             e.page.update()
             return
-        cmds = bandtime.tell_commands(times)
+        cmds = self.dialect.tell_times(times)
         self.clear_times()  # the SH/FILTER at the end fills them back from the node's answer
         self.time_note.value = "Sent to the node; waiting for its answer..."
         self.time_note.color = HINT
@@ -280,7 +285,9 @@ class NodeSettings:
             return
         self.note.value = "Asking the node..."
         self.note.color = HINT
-        self.send_command("SH/FILTER DXBM")
+        cmd = self.dialect.ask_bands()
+        if cmd:
+            self.send_command(cmd)
         e.page.update()
 
     def _tell(self, e) -> None:
@@ -288,7 +295,7 @@ class NodeSettings:
             return
         rejected = ({s for s, cb in self.boxes.items() if not cb.value} | self.unknown) - self.refused_slots
         self.refused_slots = set()
-        for cmd in dxbm.tell_commands(rejected):
+        for cmd in self.dialect.tell_bands(rejected):
             self.send_command(cmd)
         self.note.value = "Sent to the node; waiting for its answer..."
         self.note.color = HINT
