@@ -6,6 +6,7 @@ import asyncio
 from pathlib import Path
 import logging
 import os
+import sys
 from collections import deque
 from datetime import datetime, timezone
 
@@ -57,7 +58,7 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.29"
+APP_VERSION = "0.9.30"
 IS_BETA = True  # shows BETA beside your callsign on Live Spots; False for the first full release
 REFRESH_S = 0.5
 
@@ -126,8 +127,9 @@ async def main(page: ft.Page):
     page.theme_mode = ft.ThemeMode.DARK
     page.window.width = 1400
     page.window.height = 900
-    ico = Path(__file__).resolve().parent.parent / "assets" / "icon_windows.ico"
-    if ico.exists():  # running from source; a built app has the icon in its .exe
+    assets = Path(__file__).resolve().parent.parent / "assets"
+    ico = assets / ("icon_windows.ico" if sys.platform == "win32" else "icon.png")
+    if ico.exists():  # the window's icon (a built Windows app also has it in its .exe)
         page.window.icon = str(ico)
 
     await offer_previous_copy(page)

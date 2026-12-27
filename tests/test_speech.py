@@ -60,3 +60,16 @@ def test_close_stops_a_running_speech_process(tmp_path):
                                 text=True)
     sp.close()
     assert sp._proc.poll() is not None  # gone, not left running
+
+
+def test_linux_voices(monkeypatch):
+    import services.speech as sp
+
+    monkeypatch.setattr(sp.sys, "platform", "linux")
+    have = set()
+    monkeypatch.setattr(sp.shutil, "which", lambda n: f"/usr/bin/{n}" if n in have else None)
+    assert sp.Speaker._find_backend() is None  # nothing to speak with: voice alerts are off
+    have.add("spd-say")
+    assert sp.Speaker._find_backend() == ("each", ["spd-say", "--wait"])
+    have.add("espeak-ng")
+    assert sp.Speaker._find_backend() == ("each", ["espeak-ng"])  # first choice

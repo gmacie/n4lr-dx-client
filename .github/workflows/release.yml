@@ -1,11 +1,12 @@
-name: Windows release
+name: Release (Windows and Linux)
 
 # Push a tag like v0.1.0 or v0.2.0-beta.1 and this builds the Windows app
-# and attaches a zip to a GitHub Release. Tags with a "-" (beta, rc...)
+# and attaches a zip to a GitHub Release, then builds the Linux app and adds
+# a .tar.gz to the same release (a Linux failure doesn't stop the Windows one). Tags with a "-" (beta, rc...)
 # are marked as pre-releases.
 #
-# "Run workflow" on the Actions tab builds without releasing: the zip
-# shows up as a downloadable artifact on that run instead.
+# "Run workflow" on the Actions tab builds without releasing: the zip and
+# the .tar.gz show up as downloadable artifacts on that run instead.
 
 on:
   push:
@@ -88,3 +89,60 @@ jobs:
           generate_release_notes: true
           # above the generated notes: What's new (src/assets/whats_new.md) and how to install
           body_path: notes.md
+
+  build-linux:
+    # after the Windows job, so the release exists to add the Linux file to
+    needs: build-windows
+    runs-on: ubuntu-22.04  # older glibc, so the build runs on more distros
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Flet's Linux build packages
+        # the list from Flet's Linux publishing guide (lld or the link fails)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            binutils clang cmake lld llvm ninja-build pkg-config \
+            libgtk-3-dev libasound2-dev libunwind-dev libsecret-1-0 libsecret-1-dev libmpv-dev mpv \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+            gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-tools gstreamer1.0-x \
+            gstreamer1.0-alsa gstreamer1.0-gl gstreamer1.0-gtk3 gstreamer1.0-pulseaudio
+
+      - name: Work out version
+        id: ver
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then tag="${{ github.ref_name }}"; else tag="v0.0.0-dev.${{ github.run_number }}"; fi
+          num="${tag#v}"; num="${num%%-*}"   # flet needs plain 1.2.3
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "num=$num" >> "$GITHUB_OUTPUT"
+
+      - name: Build Linux app
+        run: >
+          uv run flet build linux --yes --verbose
+          --build-version ${{ steps.ver.outputs.num }}
+          --build-number ${{ github.run_number }}
+
+      - name: Pack it
+        # one LRspots folder: the lrspots program with its lib/ and data/ beside it
+        run: |
+          mv build/linux LRspots
+          ls -la LRspots
+          name="LRspots-${{ steps.ver.outputs.tag }}-linux-x64.tar.gz"
+          tar -czf "$name" LRspots
+          echo "TGZ=$name" >> "$GITHUB_ENV"
+
+      - name: Upload build (manual runs)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v6
+        with:
+          name: linux-build
+          path: ${{ env.TGZ }}
+          if-no-files-found: error
+
+      - name: Add to the GitHub Release (tags)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" "$TGZ" --clobber

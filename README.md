@@ -37,6 +37,9 @@ VPN blocks the download), **Sync LoTW...** and **Import ADIF...**.
 Windows may show a blue "Windows protected your PC" box because the app isn't code-signed.
 Click **More info**, then **Run anyway**.
 
+Linux (a test version, from 0.9.30): download `LRspots-...-linux-x64.tar.gz`, unpack it and
+run `LRspots/lrspots`; see [Is there a Linux version?](docs/FAQ.md#is-there-a-linux-version).
+
 Questions about LoTW sync, upgrading, backups or where your files are: see the
 [FAQ](docs/FAQ.md). Bugs and ideas: [Issues](../../issues).
 
@@ -130,12 +133,13 @@ Releases are built by GitHub, not on your PC.
    git tag v0.9.23-beta.1
    git push origin v0.9.23-beta.1
    ```
-5. Wait about 7 minutes. The **Releases** page will have `LRspots-v0.9.23-beta.1-windows.zip`,
-   with What's new and the install notes on top. You don't need to create the release yourself.
+5. Wait about 15 minutes. The **Releases** page will have `LRspots-v0.9.23-beta.1-windows.zip`,
+   with What's new and the install notes on top, and then `LRspots-v0.9.23-beta.1-linux-x64.tar.gz`
+   (the Linux build runs after the Windows one; if it fails, the Windows release is still there). You don't need to create the release yourself.
    Tags with a `-` (like `-beta.1`) are marked as pre-releases.
 
-To test a build without publishing it, go to **Actions**, open **Windows release**, and click
-**Run workflow**. The zip appears under that run's artifacts.
+To test a build without publishing it, go to **Actions**, open **Release (Windows and Linux)**, and
+click **Run workflow**. The zip and the .tar.gz appear under that run's artifacts.
 
 ### Refreshing the cluster server list
 
@@ -248,7 +252,7 @@ in Windows Credential Manager, not in a file, so they aren't in backups.
 ## Ideas and open work
 
 - Chat with other stations through the cluster's TALK command, in a proper window.
-- [Linux build](../../issues/3); [user files in their own folder](../../issues/6).
+- Linux build: done as a test version in 0.9.30 ([issue 3](../../issues/3)); [user files in their own folder](../../issues/6).
 
 ## Data credits
 

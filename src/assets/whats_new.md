@@ -5,6 +5,12 @@
      after an upgrade (Help > What's new shows them any time), and the
      GitHub release for that version starts with the same text. -->
 
+## 0.9.30
+
+- **A Linux version** (a test version for now): each release has a
+  `-linux-x64.tar.gz` beside the Windows zip. Voice alerts use espeak-ng; see
+  "Is there a Linux version?" in the FAQ.
+
 ## 0.9.29
 
 - **Your own startup commands for DXSpider and AR-Cluster**, on Settings >

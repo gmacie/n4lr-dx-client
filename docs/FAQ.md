@@ -86,6 +86,27 @@ your antivirus may have quarantined them: check its quarantine list.
   your LoTW and cluster passwords) and Windows' own speech voices (for spoken
   alerts; any voice installed in Windows' speech settings works).
 
+### Is there a Linux version?
+
+Yes, from 0.9.30, as a test version: it's built the same way as the Windows
+one but hasn't had much use yet. Each release has a
+`LRspots-...-linux-x64.tar.gz` beside the Windows zip. It's for 64-bit Intel or
+AMD PCs running Ubuntu 22.04, Linux Mint 21, Debian 12 or newer.
+
+1. Unpack it in a folder of your own, for example
+   `tar -xzf LRspots-v0.9.30-beta.1-linux-x64.tar.gz -C ~/Ham`.
+2. Run `~/Ham/LRspots/lrspots`. Keep the `lib`, `data` and `app` folders
+   beside it. Your settings go in `userdata` in the same folder, as on Windows.
+3. **Voice alerts** need a speech program:
+   `sudo apt install espeak-ng` (or speech-dispatcher, which many desktops
+   already have).
+4. **Passwords** are kept in your desktop's keyring (GNOME Keyring or KWallet).
+   Without one, the app asks for them each time.
+
+If it won't start, run it from a terminal and send the error to
+[Issues](https://github.com/gmacie/n4lr-dx-client/issues). On a very minimal
+system you may need `sudo apt install libgtk-3-0`.
+
 ---
 
 ## LoTW sync

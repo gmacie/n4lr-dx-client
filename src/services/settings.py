@@ -49,7 +49,12 @@ def legacy_dir() -> Path:
 
 def _exe_path() -> Path | None:
     """The running program. In a built app Python runs inside the app's own
-    .exe, so this is n4lr_dx_client.exe; from source it is python.exe."""
+    program (lrspots.exe; lrspots on Linux); from source it is python."""
+    if sys.platform.startswith("linux"):
+        try:
+            return Path(os.readlink("/proc/self/exe"))  # sys.executable isn't the app there
+        except OSError:
+            pass
     if sys.platform == "win32":
         try:
             import ctypes

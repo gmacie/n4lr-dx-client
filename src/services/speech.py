@@ -85,10 +85,13 @@ class Speaker:
                 enc = base64.b64encode(_PS_LOOP.encode("utf-16-le")).decode()
                 return ("loop", [ps, "-NoProfile", "-NonInteractive", "-EncodedCommand", enc])
             return None
-        if shutil.which("say"):
+        if shutil.which("say"):  # macOS
             return ("each", ["say"])
-        if shutil.which("espeak"):
-            return ("each", ["espeak"])
+        # Linux: espeak-ng is what current distros ship (often also as "espeak");
+        # spd-say goes through speech-dispatcher, which desktops often have
+        for name, args in (("espeak-ng", []), ("espeak", []), ("spd-say", ["--wait"])):
+            if shutil.which(name):
+                return ("each", [name, *args])
         return None
 
     def alert(self, text: str) -> None:
