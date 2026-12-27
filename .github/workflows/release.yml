@@ -11,6 +11,7 @@ name: Release (Windows and Linux)
 on:
   push:
     tags: ["v*"]
+    branches: [linux-build]  # TRIAL ONLY: remove before merging to main
   workflow_dispatch:
 
 permissions:
