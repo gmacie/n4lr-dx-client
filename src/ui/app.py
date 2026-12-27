@@ -23,7 +23,7 @@ from services import backup as backup_mod
 from services import userfiles as userfiles_mod
 from services import cluster_log as cluster_log_mod
 from services import clusters, credentials, cty_update, lotw_files, notify, solar, speech, updates, wwv
-from services.cluster import ClusterClient, ClusterConfig
+from services.cluster import ClusterClient, ClusterConfig, is_cc
 from services.sun import countdown
 
 from app import alerts, entity_search
@@ -207,9 +207,15 @@ async def main(page: ft.Page):
         if ok and client is not None and client.software and client.software != s.cluster_software:
             s.cluster_software = client.software  # the node's welcome text named its software
             s.save(rt.folder / "settings.json")
-        if ok:  # read the node's band settings once logged in, so the band lists match it
+        if ok and client is not None and is_cc(client.software):
+            # CC Cluster: read the node's band settings once logged in, so the band lists match it
+            # (other software has no DXBM or BANDTIME filter: AR-Cluster reads them as a callsign)
             asyncio.get_running_loop().call_later(3, lambda: client is not None and send_command("SH/FILTER DXBM"))
             asyncio.get_running_loop().call_later(4, lambda: client is not None and node_settings.ask_times())
+        elif ok and client is not None:
+            # not CC Cluster: a CC node's saved band settings don't apply here, so show every band
+            live.set_node_off(set())
+            watch_tab.set_node_off(set())
         conn.color = ft.Colors.SECONDARY if ok else ft.Colors.TERTIARY if "ing" in msg else ft.Colors.ERROR
         cluster_log.append(f"== {msg}")
         session_file.note(msg)
@@ -1164,7 +1170,8 @@ async def main(page: ft.Page):
             tabs.selected_index = [n for n, _, _ in tab_defs].index("Settings")
             return
         cfg = ClusterConfig(host=s.cluster_host, port=s.cluster_port, callsign=s.callsign,
-                            password=credentials.load_cluster_password(), init_commands=list(s.cluster_init))
+                            password=credentials.load_cluster_password(), init_commands=list(s.cluster_init),
+                            software=s.cluster_software)
         new = ClusterClient(cfg, on_spot, on_text, None,
                             on_raw=lambda d, line: session_file.sent(line) if d == ">" else session_file.received(line))
 

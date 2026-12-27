@@ -126,8 +126,16 @@ class ClusterConfig:
     port: int = 7373
     callsign: str = ""  # e.g. "N4LR-22"
     password: str = ""  # sysops: sent only when the node asks for it after the call
-    init_commands: list[str] = field(default_factory=lambda: ["set/ve7cc"])
+    init_commands: list[str] = field(default_factory=lambda: ["set/ve7cc"])  # CC Cluster commands
     idle_timeout_s: float = 600  # reconnect if nothing arrives for this long
+    software: str = ""  # what we know the node runs ("cc", "dxspider", "arcluster"; "" = don't know)
+
+
+def is_cc(software: str) -> bool:
+    """Send CC Cluster's own commands (set/ve7cc, SH/FILTER DXBM...)? On CC
+    Cluster, and when we don't know (the list has been CC Cluster only, and
+    one error line is harmless); never on DXSpider or AR-Cluster."""
+    return software in ("cc", "")
 
 
 SpotHandler = Callable[[Spot], Awaitable[None] | None]
@@ -205,10 +213,12 @@ class ClusterClient:
             await self._login(reader, writer)
             from services.clusters import SOFTWARE  # noqa: PLC0415
 
+            self.software = self.software or c.software  # the welcome text first, else what we were told
             kind = f" ({SOFTWARE[self.software]})" if self.software in SOFTWARE else ""
             await _call(self.on_status, f"Connected to {c.host} as {c.callsign.upper()}{kind}")
-            for cmd in c.init_commands:
-                await self._write(writer, cmd)
+            if is_cc(self.software):  # set/ve7cc is CC Cluster's: "Unknown command" elsewhere
+                for cmd in c.init_commands:
+                    await self._write(writer, cmd)
 
             sender = asyncio.create_task(self._send_loop(writer))
             stopper = asyncio.create_task(self._stop.wait())

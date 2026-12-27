@@ -107,9 +107,9 @@ class FakeWriter:
         pass
 
 
-def run_client(server, *, stop_after_spots=None, commands=(), connects=1, password=""):
+def run_client(server, *, stop_after_spots=None, commands=(), connects=1, password="", software=""):
     spots, texts, status = [], [], []
-    cfg = ClusterConfig(callsign="n4lr-22", password=password)
+    cfg = ClusterConfig(callsign="n4lr-22", password=password, software=software)
     client = None
 
     def on_spot(s):
@@ -245,3 +245,20 @@ def test_welcome_text_names_the_software():
     server = FakeServer([["Please enter your call:", CC11]])  # nothing named: no type shown
     _, _, status = run_client(server)
     assert any(s.endswith("as N4LR-22") for s in status)
+
+
+
+def test_cc_commands_only_go_to_cc_cluster():
+    # the welcome text says AR-Cluster: no set/ve7cc ("Unknown command" there)
+    server = FakeServer([["Welcome to WS7I-1, running AR-Cluster 6.6.269.", "login:", "DX de K1TTT-2:   7005.5  VP8PJ    up 2   2210Z"]])
+    run_client(server)
+    assert "set/ve7cc" not in server.written[0]
+    # known from the server list, even if the welcome text says nothing
+    server = FakeServer([["login:", "DX de K1TTT-2:   7005.5  VP8PJ    up 2   2210Z"]])
+    run_client(server, software="dxspider")
+    assert "set/ve7cc" not in server.written[0]
+    # CC Cluster, or not known yet: sent as before
+    for sw in ("cc", ""):
+        server = FakeServer([["login:", CC11]])
+        run_client(server, software=sw)
+        assert "set/ve7cc" in server.written[0]
