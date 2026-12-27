@@ -318,7 +318,8 @@ DXKeeper and so on), then go to **Settings > Data > Import ADIF...**, pick the f
   which award account a card counts for; without it, it counts for all.
 - The headers say how many confirmations come from paper cards only: entities
   on DXCC, band slots on Challenge, grids on FFMA and VUCC. That's why your
-  totals can be a little higher than LoTW's.
+  totals can be a little higher than LoTW's. On FFMA and VUCC, **Show Paper
+  Only** lists just those grids.
 - The entity comes from the file's DXCC field. If a QSO has none, the app works it
   out from the call using CTY.DAT.
 - Importing again adds to what's there; nothing is removed. Re-import whenever

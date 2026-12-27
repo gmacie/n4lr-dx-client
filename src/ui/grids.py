@@ -37,6 +37,7 @@ class GridAwardView:
         self.title, self.subtitle, self.band = title, subtitle, band
         self.universe = universe  # None = list the confirmed grids only (VUCC)
         self.needed_only = False
+        self.paper_only = False  # just the grids confirmed by a paper card (✓*)
         self.query = ""
         self.search_box = ft.TextField(hint_text="Search Grid", width=300, dense=True, on_change=self._on_search,
                                        suffix=ft.IconButton(icon=ft.Icons.CLOSE, icon_size=16, tooltip="Clear",
@@ -68,6 +69,9 @@ class GridAwardView:
         total = len(grids)
 
         needed_box = ft.Checkbox(label="Show Needed Only", value=self.needed_only, on_change=self._on_needed)
+        paper_box = ft.Checkbox(label="Show Paper Only", value=self.paper_only, on_change=self._on_paper,
+                                disabled=not (self._paper & have) and not self.paper_only,
+                                tooltip="Only the grids confirmed by a paper card (marked *), not by LoTW")
         info = []
         if lb is not None:
             info.append(f"Last updated: {lb.last_sync or 'not since this version, run a LoTW sync'}")
@@ -98,18 +102,24 @@ class GridAwardView:
                    spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Text(self.subtitle, size=13, color=ft.Colors.ON_SURFACE_VARIANT),
             ft.Container(height=4),
-            ft.Row([count, ft.Container(width=40)] + ([needed_box] if self.universe is not None else [])
-                   + [compare_btn] + self._new_confirmations_button(),
+            # checkboxes in a wrapping Row take a whole line unless they have a width
+            ft.Row([count, ft.Container(width=40)]
+                   + ([ft.Container(needed_box, width=190)] if self.universe is not None else [])
+                   + [ft.Container(paper_box, width=180), compare_btn] + self._new_confirmations_button(),
                    vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True),
             ft.Text("   ".join(info), size=12, color=ft.Colors.ON_SURFACE_VARIANT),
         ]
 
         rows = [g for g in grids if not (self.needed_only and g in have)]
+        if self.paper_only:
+            rows = [g for g in rows if g in have and g in self._paper]
         if self.query:
             rows = [g for g in rows if g.startswith(self.query)]
         self.list.controls = [self._row(g, g in have, details.get(g)) for g in rows]
-        self.count_text.value = f"Showing {len(rows)} grids" + (f" ({total - len(have)} needed)"
-                                                                 if self.universe is not None else "")
+        self.count_text.value = (f"Showing {len(rows)} grid{'s' if len(rows) != 1 else ''} confirmed by paper card"
+                                 if self.paper_only else
+                                 f"Showing {len(rows)} grids" + (f" ({total - len(have)} needed)"
+                                                                 if self.universe is not None else ""))
 
     def _new_confirmations_button(self) -> list[ft.Control]:
         if not self.on_new_confirmations:
@@ -192,6 +202,14 @@ class GridAwardView:
 
     def _on_needed(self, e) -> None:
         self.needed_only = bool(e.control.value)
+        if self.needed_only:
+            self.paper_only = False  # a needed grid has no paper card: one or the other
+        self.reload()
+
+    def _on_paper(self, e) -> None:
+        self.paper_only = bool(e.control.value)
+        if self.paper_only:
+            self.needed_only = False
         self.reload()
 
 

@@ -7,6 +7,8 @@
 
 ## 0.9.28
 
+- **Show Paper Only** on the VUCC and FFMA tabs: just the grids confirmed by a
+  paper card, instead of scrolling the whole list.
 - Behind the scenes: the Windows build now uses the current versions of
   GitHub's build tools.
 
