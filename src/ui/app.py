@@ -397,7 +397,7 @@ async def main(page: ft.Page):
                                 tooltip="For sysops: only if your node asks for a password after the callsign. "
                                         "Kept in Windows Credential Manager, not in the settings file.")
     CUSTOM = "__custom__"
-    clusters_cache = rt.folder / "clusters.json"
+    clusters_cache = rt.folder / clusters.FILE  # every type (clusters.json there is 0.9.27's, CC only)
     clusters.load(clusters_cache)
     current = clusters.find(s.cluster_host, s.cluster_port)
 

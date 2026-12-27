@@ -89,7 +89,7 @@ def big_json(fetched="2026-12-10"):
 
 def test_downloads_from_the_repo_not_the_page():
     assert clusters.URL.startswith("https://raw.githubusercontent.com/gmacie/n4lr-dx-client/")
-    assert clusters.URL.endswith("/src/services/data/clusters.json")
+    assert clusters.URL.endswith("/src/services/data/clusters_all.json")  # clusters.json: CC only, for 0.9.27
 
 
 def test_weekly_refresh_writes_cache(tmp_path):
@@ -124,7 +124,7 @@ def test_no_cache_and_no_network_uses_bundled(tmp_path):
         raise OSError("no network")
 
     msg = clusters.refresh_if_old(tmp_path / "none.json", opener=down)
-    assert clusters.by_node("N4ZKF-1") is not None and "2026-12-01" in msg
+    assert clusters.by_node("N4ZKF-1") is not None and "(list from " in msg
 
 
 def test_a_page_that_cannot_be_read_is_described_in_the_log(tmp_path, caplog):
@@ -149,13 +149,15 @@ def test_update_tool_builds_the_repo_list_from_a_saved_page(tmp_path):
     from pathlib import Path
     page = tmp_path / "DXCLUSTER.htm"
     page.write_text(big_page(), encoding="utf-8")
-    out = tmp_path / "clusters.json"
+    out = tmp_path / "clusters_all.json"
     tool = Path(__file__).resolve().parents[1] / "tools" / "update_clusters.py"
     r = subprocess.run([sys.executable, str(tool), str(page), "--out", str(out), "--date", "2026-12-10"],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     d = json.loads(out.read_text())
     assert d["fetched"] == "2026-12-10" and len(d["clusters"]) == 17 and "15 CC Cluster" in r.stdout
+    cc = json.loads((tmp_path / "clusters.json").read_text())  # the list 0.9.27 and earlier download
+    assert len(cc["clusters"]) == 15 and {c["software"] for c in cc["clusters"]} == {"cc"}
 
 
 def test_update_tool_refuses_the_browser_check_page(tmp_path):
@@ -190,3 +192,25 @@ def test_old_lists_are_all_cc_and_servers_filter_by_type(tmp_path):
                                                           for i in range(10)], "2026-12-02")
     clusters.load(old)
     assert [x.node for x in clusters.servers("arcluster")] == ["6L0NJ"]
+
+
+def test_nodes_json():
+    from services.clusters import parse_nodes_json
+    text = json.dumps({"generated": "2026-12-27T17:21:30+00:00", "count": 5, "nodes": [
+        {"Node": "WS7I-1", "Address": "ws7i.ewarg.org", "Port": 7300, "Active": "Yes", "Software": "AR-Cluster"},
+        {"Node": "GB7DJK", "Address": "gb7djk.dxcluster.net", "Port": 7300, "Active": "Yes", "Software": "DX Spider"},
+        {"Node": "K9LC", "Address": "K9LC.DDNS.NET", "Port": 7300, "Active": "Yes", "Software": "CC Cluster"},
+        {"Node": "AI3I-15", "Address": "dx.ai3i.net", "Port": 7373, "Active": "Yes", "Software": "pyCluster"},
+        {"Node": "W1XX", "Address": "w1xx.example", "Port": 23, "Active": "No", "Software": "CC Cluster"},
+    ]})
+    found, generated = parse_nodes_json(text)
+    assert generated == "2026-12-27"
+    assert found == [ClusterServer("GB7DJK", "gb7djk.dxcluster.net", 7300, "dxspider"),
+                     ClusterServer("K9LC", "k9lc.ddns.net", 7300, "cc"),
+                     ClusterServer("WS7I-1", "ws7i.ewarg.org", 7300, "arcluster")]
+
+
+def test_bundled_list_has_every_type():
+    clusters.load(None)
+    kinds = {x.software for x in clusters.servers()}
+    assert kinds == {"cc", "dxspider", "arcluster"} and len(clusters.servers()) > 100

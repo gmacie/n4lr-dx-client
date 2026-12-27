@@ -11,7 +11,7 @@ Lists saved before 0.9.28 have no software: they were all CC Cluster.
 A node shown without a port uses telnet port 23 (the page's own checker
 does the same).
 
-The list ships with the app (data/clusters.json). Once a week the app
+The list ships with the app (data/clusters_all.json). Once a week the app
 downloads the current copy of that same file from the project's GitHub
 repo into the app data folder. (dxcluster.info now answers automated
 downloads with a "One moment, please..." browser check, so the app no longer
@@ -37,8 +37,12 @@ from typing import Callable
 log = logging.getLogger(__name__)
 
 PAGE_URL = "https://dxcluster.info/telnet/DXCLUSTER.htm"  # where the list comes from
-URL = "https://raw.githubusercontent.com/gmacie/n4lr-dx-client/main/src/services/data/clusters.json"
-BUNDLED = Path(__file__).with_name("data") / "clusters.json"
+# clusters_all.json has every type (0.9.28 on). clusters.json stays CC Cluster only, for the
+# copies of 0.9.27 and earlier that download it: they'd list other nodes with no type shown.
+FILE = "clusters_all.json"
+CC_ONLY_FILE = "clusters.json"
+URL = f"https://raw.githubusercontent.com/gmacie/n4lr-dx-client/main/src/services/data/{FILE}"
+BUNDLED = Path(__file__).with_name("data") / FILE
 DEFAULT_NODE = "N4ZKF-1"
 REFRESH_DAYS = 7
 MIN_SERVERS = 10  # a download that yields fewer is treated as broken
@@ -82,6 +86,27 @@ _TAG = re.compile(r"<[^>]+>")
 _TELNET = re.compile(r"""telnet://([A-Za-z0-9.\-]+)(?::(\d+))?""", re.IGNORECASE)
 _CALL = re.compile(r"^[A-Z0-9]{1,3}[0-9][A-Z0-9]*[A-Z](?:-\d{1,2})?$|^[A-Z0-9]+(?:-\d{1,2})?$")
 _HOSTPORT = re.compile(r"^([A-Za-z0-9.\-]+\.[A-Za-z0-9\-]+)(?::(\d+))?$")
+
+
+def parse_nodes_json(text: str) -> tuple[list[ClusterServer], str]:
+    """The node list as JSON (DXCLUSTER_NODES.json, from the same site):
+    {"generated": "...", "nodes": [{"Node", "Address", "Port", "Active",
+    "Software"}]}. Keeps the active CC Cluster, DXSpider and AR-Cluster
+    nodes. Returns (servers, the date it was generated)."""
+    d = json.loads(text)
+    out: dict[str, ClusterServer] = {}
+    for n in d.get("nodes") or []:
+        if str(n.get("Active", "")).strip().lower() not in ("yes", "true", "1"):
+            continue
+        software = detect_software(str(n.get("Software") or ""))
+        node, host = str(n.get("Node") or "").strip().upper(), str(n.get("Address") or "").strip().lower()
+        try:
+            port = int(n.get("Port") or 23)
+        except (TypeError, ValueError):
+            continue
+        if software and node and host and _CALL.match(node):
+            out[node] = ClusterServer(node=node, host=host, port=port, software=software)
+    return sorted(out.values(), key=lambda s: s.node), str(d.get("generated") or "")[:10]
 
 
 def _chunks(page: str) -> list[str]:
