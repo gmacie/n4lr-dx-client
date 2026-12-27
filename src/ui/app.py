@@ -1061,7 +1061,12 @@ async def main(page: ft.Page):
         spacing=12, scroll=ft.ScrollMode.AUTO), padding=ft.Padding(20, 20, 20, 20))
 
     # Settings has three inner tabs: this app (local), phone notifications and the cluster node (server)
-    node_settings = NodeSettings(send_command, lambda: client is not None)
+    from . import node_note  # noqa: PLC0415
+
+    node_note.callsign = lambda: s.callsign  # the examples show your call, SSID and all
+    if s.cluster_startup is None:
+        s.cluster_startup = {}
+    node_settings = NodeSettings(send_command, lambda: client is not None, s.cluster_startup, s.save)
     apply_software(s.cluster_software)  # until the node says otherwise when connecting
 
     def save_notify(cfg) -> None:
@@ -1189,7 +1194,8 @@ async def main(page: ft.Page):
             return
         cfg = ClusterConfig(host=s.cluster_host, port=s.cluster_port, callsign=s.callsign,
                             password=credentials.load_cluster_password(), init_commands=list(s.cluster_init),
-                            software=s.cluster_software)
+                            software=s.cluster_software,
+                            other_init={k: list(v) for k, v in (s.cluster_startup or {}).items()})
         new = ClusterClient(cfg, on_spot, on_text, None,
                             on_raw=lambda d, line: session_file.sent(line) if d == ">" else session_file.received(line))
 

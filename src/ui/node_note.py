@@ -8,9 +8,10 @@ from typing import Callable
 
 import flet as ft
 
-from app.node_types import COMMON, NodeType, note
+from app.node_types import COMMON, NodeType, note, with_call
 
 HINT = ft.Colors.ON_SURFACE_VARIANT
+callsign: Callable[[], str] = lambda: ""  # the login call with SSID (Settings), set by the app
 
 
 def note_card(t: NodeType, what: str = "These settings",
@@ -18,6 +19,7 @@ def note_card(t: NodeType, what: str = "These settings",
     """A card: the note, the manual links, and example commands."""
     examples = []
     for cmd, does in t.examples + COMMON:
+        cmd = with_call(cmd, callsign())
         text = ft.Row([ft.Container(ft.Text(cmd, font_family="Consolas", weight=ft.FontWeight.BOLD, size=13,
                                             selectable=put is None), width=470),
                        ft.Text(does, size=12, color=HINT, expand=True)], spacing=10)

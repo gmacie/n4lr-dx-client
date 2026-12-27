@@ -165,6 +165,10 @@ class Settings:
     cluster_list_type: str = ""  # Settings' server-type pick for the drop-down ("" = all types)
     cluster_port: int = 7373
     cluster_init: list[str] = field(default_factory=lambda: ["set/ve7cc"])
+    # commands sent after logging in to a node that isn't CC Cluster, per software
+    # (Settings > Cluster node shows the box for the node you're on)
+    cluster_startup: dict = field(default_factory=lambda: {
+        "arcluster": ["set announce output off", "set beacon output off"]})
     # bearings / distances: your grid (6 chars is more precise); blank = default account's grid
     my_grid: str = ""
     distance_unit: str = "mi"  # "mi" | "km"

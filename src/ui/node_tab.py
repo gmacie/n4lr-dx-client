@@ -23,9 +23,12 @@ LABEL_W = 70
 
 
 class NodeSettings:
-    def __init__(self, send_command: Callable[[str], None], connected: Callable[[], bool]):
+    def __init__(self, send_command: Callable[[str], None], connected: Callable[[], bool],
+                 startup: dict | None = None, save: Callable[[], None] | None = None):
         self.send_command = send_command
         self.connected = connected
+        self.startup = startup if startup is not None else {}  # Settings.cluster_startup, edited here
+        self.save = save
         self.boxes: dict[str, ft.Checkbox] = {}
         self.unknown: set[str] = set()  # rejected slots the grid doesn't show: kept as they are
         self.refused_slots: set[str] = set()  # slots the node answered "Invalid Filter" to
@@ -93,7 +96,51 @@ class NodeSettings:
         t = other(software)
         self.cc_view.visible = t is None
         self.other_view.visible = t is not None
-        self.other_view.content = note_card(t, "The Cluster node settings here", put) if t else None
+        self.other_view.content = ft.Column([self._startup_block(t), note_card(
+            t, "The Cluster node settings here", put)], spacing=14, tight=True) if t else None
+
+    def _startup_block(self, t) -> ft.Control:
+        """The commands LRspots sends each time it logs in to this kind of node."""
+        box = ft.TextField(label=f"Commands sent after logging in to {t.name}", multiline=True,
+                           min_lines=2, max_lines=8, width=520, text_style=ft.TextStyle(font_family="Consolas"),
+                           value="\n".join(self.startup.get(t.key, [])),
+                           helper="One per line. Sent each time LRspots connects; blank = none. "
+                                  "{call} = your login call and SSID from Settings.")
+        saved = ft.Text("", size=12, color=HINT)
+
+        def lines() -> list[str]:
+            return [x.strip() for x in (box.value or "").splitlines() if x.strip()]
+
+        def keep(e=None) -> None:
+            if lines() != self.startup.get(t.key, []):
+                self.startup[t.key] = lines()
+                if self.save:
+                    self.save()
+                saved.value = "Saved: used from the next connection."
+                saved.update()
+
+        def send_now(e) -> None:
+            keep()
+            if not self.connected():
+                saved.value = "Not connected: they'll be sent when you connect."
+            else:
+                from app.node_types import with_call  # noqa: PLC0415
+                from . import node_note  # noqa: PLC0415
+
+                for cmd in lines():
+                    self.send_command(with_call(cmd, node_note.callsign()))
+                saved.value = f"Sent {len(lines())} command(s); the replies are on Cluster Log."
+            saved.update()
+
+        box.on_blur = keep
+        return ft.Container(ft.Column([
+            ft.Text("Your startup commands", size=16, weight=ft.FontWeight.BOLD),
+            box,
+            ft.Row([ft.Button(content=ft.Text("Save"), icon=ft.Icons.SAVE, on_click=keep),
+                    ft.Button(content=ft.Text("Send now"), icon=ft.Icons.SEND, on_click=send_now,
+                              tooltip="Save, and send them to the node now"),
+                    saved], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        ], spacing=8, tight=True), bgcolor=CARD, border_radius=10, padding=16, width=900)
 
     # ------------------------------------------------------------ time filter
     def _time_block(self) -> ft.Control:

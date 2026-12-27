@@ -12,6 +12,10 @@
   everything else in LRspots work on them. Cluster node settings are still for
   CC Cluster: on the others you get a note with that software's own commands
   and manual, and LRspots no longer sends them CC Cluster's commands.
+- **Your own startup commands for DXSpider and AR-Cluster**, on Settings >
+  Cluster node, sent each time LRspots logs in. AR-Cluster starts with
+  `set announce output off` and `set beacon output off`. Write `{call}` for
+  your login call and SSID.
 - **Show Paper Only** on the VUCC and FFMA tabs: just the grids confirmed by a
   paper card, instead of scrolling the whole list.
 - Behind the scenes: the Windows build now uses the current versions of

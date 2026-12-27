@@ -262,3 +262,29 @@ def test_cc_commands_only_go_to_cc_cluster():
         server = FakeServer([["login:", CC11]])
         run_client(server, software=sw)
         assert "set/ve7cc" in server.written[0]
+
+
+def test_startup_commands_follow_the_node_software():
+    from services.cluster import ClusterConfig, startup_commands
+    from services.settings import Settings
+
+    s = Settings()
+    assert s.cluster_startup["arcluster"] == ["set announce output off", "set beacon output off"]
+    cfg = ClusterConfig(init_commands=["set/ve7cc"], other_init=s.cluster_startup)
+    assert startup_commands(cfg, "cc") == ["set/ve7cc"]
+    assert startup_commands(cfg, "") == ["set/ve7cc"]  # not known yet: as before
+    assert startup_commands(cfg, "arcluster") == ["set announce output off", "set beacon output off"]
+    assert startup_commands(cfg, "dxspider") == []  # nothing set for DXSpider: nothing sent
+    cfg.other_init["dxspider"] = ["  set/noannounce ", ""]
+    assert startup_commands(cfg, "dxspider") == ["set/noannounce"]
+
+
+def test_call_goes_into_other_node_commands():
+    from app.node_types import with_call
+    from services.cluster import ClusterConfig, startup_commands
+
+    assert with_call("Set Dx Filter Not Skimmer or Call={call}", "n4lr-22") == \
+        "Set Dx Filter Not Skimmer or Call=N4LR-22"
+    assert with_call("Call={call}", "") == "Call=<your call>"
+    cfg = ClusterConfig(callsign="k1abc-3", other_init={"arcluster": ["Set Dx Filter Call={call}"]})
+    assert startup_commands(cfg, "arcluster") == ["Set Dx Filter Call=K1ABC-3"]

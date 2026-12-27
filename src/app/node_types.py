@@ -32,7 +32,7 @@ TYPES = {
         "arcluster", "AR-Cluster",
         (("AR-Cluster documentation", "https://arcluster.org"),
          ("AR-Cluster sample filters", "https://arcluster.org/user-guide/sample-filters.html")),
-        (("Set Dx Filter Not Skimmer and SpotterCont=NA or Call=<your call>",
+        (("Set Dx Filter Not Skimmer and SpotterCont=NA or Call={call}",
           "Human spots from North America, plus spots of you (the node's own example)"),
          ("Show/Dx", "Recent spots"),
          ("Help", "The node's own list of commands"))),
@@ -60,3 +60,9 @@ def note(software: str, what: str = "These settings") -> str:
     name = t.name if t else SOFTWARE.get(software, software)
     return (f"{what} are for CC Cluster nodes. Your server runs {name}, which LRspots doesn't have its own "
             f"settings for yet: use {name}'s commands in the Command box instead. Its manual explains them.")
+
+
+def with_call(cmd: str, call: str) -> str:
+    """Put the user's login call, SSID and all ("N4LR-22"), where a command
+    says {call}; "<your call>" until Settings has one."""
+    return cmd.replace("{call}", call.strip().upper() or "<your call>")
