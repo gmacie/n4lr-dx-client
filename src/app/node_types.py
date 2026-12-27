@@ -43,6 +43,17 @@ TYPES = {
         (("sh/filter", "Show your filters"),
          ("sh/dx", "Recent spots"),
          ("help", "The node's own list of commands"))),
+    "gocluster": NodeType(
+        "gocluster", "GoCluster",
+        (("GoCluster commands", "https://www.n2wq.com/commands/"),
+         ("Filter recipes", "https://www.n2wq.com/filter-recipes/"),
+         ("Filter Lab", "https://www.n2wq.com/filter-lab/")),
+        (("SHOW FILTER", "Show your rules (new logins pass CW, SSB, RTTY and more, but not FT8/FT4)"),
+         ("REJECT RULE 9 SOURCE=SKIMMER AND MODE=CW,RTTY AND SNR<10",
+          "Drop weak skimmer spots: cuts the flood a lot (GoCluster's own example)"),
+         ("REJECT RULE 8 DXCONT=EU", "Drop spots of Europe (any continent: NA, SA, EU, AF, AS, OC, AN)"),
+         ("SHOW DEDUPE", "How long repeats of a spot are held back (SET DEDUPE SLOW holds them longest)"),
+         ("HELP", "The node's own list of commands"))),
 }
 
 COMMON = (("DX <freq> <call> <comment>", "Send a spot, e.g. DX 14025 VP8PJ TNX QSO (the same on every node)"),)

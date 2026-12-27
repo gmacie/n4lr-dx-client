@@ -1407,6 +1407,12 @@
    "software": "cc"
   },
   {
+   "node": "N2WQ-2",
+   "host": "cluster.n2wq.com",
+   "port": 8300,
+   "software": "gocluster"
+  },
+  {
    "node": "N2YO-2",
    "host": "dxc.n2yo.net",
    "port": 7300,

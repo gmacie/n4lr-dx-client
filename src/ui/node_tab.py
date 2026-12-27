@@ -104,8 +104,7 @@ class NodeSettings:
         box = ft.TextField(label=f"Commands sent after logging in to {t.name}", multiline=True,
                            min_lines=2, max_lines=8, width=520, text_style=ft.TextStyle(font_family="Consolas"),
                            value="\n".join(self.startup.get(t.key, [])),
-                           helper="One per line. Sent each time LRspots connects; blank = none. "
-                                  "{call} = your login call and SSID from Settings.")
+                           helper="One per line, sent at every login. {call} = your call and SSID.")
         saved = ft.Text("", size=12, color=HINT)
 
         def lines() -> list[str]:

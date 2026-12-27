@@ -288,3 +288,15 @@ def test_call_goes_into_other_node_commands():
     assert with_call("Call={call}", "") == "Call=<your call>"
     cfg = ClusterConfig(callsign="k1abc-3", other_init={"arcluster": ["Set Dx Filter Call={call}"]})
     assert startup_commands(cfg, "arcluster") == ["Set Dx Filter Call=K1ABC-3"]
+
+
+def test_startup_defaults_reach_old_settings(tmp_path):
+    import json
+    from services.cluster import ClusterConfig, startup_commands
+    from services.settings import Settings
+
+    f = tmp_path / "settings.json"
+    f.write_text(json.dumps({"cluster_startup": {"arcluster": []}}))  # saved by 0.9.28 before GoCluster
+    s = Settings.load(f)
+    assert s.cluster_startup["arcluster"] == []  # emptied on purpose: stays empty
+    assert startup_commands(ClusterConfig(other_init=s.cluster_startup), "gocluster") == ["SET/VE7CC"]

@@ -213,4 +213,10 @@ def test_nodes_json():
 def test_bundled_list_has_every_type():
     clusters.load(None)
     kinds = {x.software for x in clusters.servers()}
-    assert kinds == {"cc", "dxspider", "arcluster"} and len(clusters.servers()) > 100
+    assert kinds == {"cc", "dxspider", "arcluster", "gocluster"} and len(clusters.servers()) > 100
+    assert clusters.by_node("N2WQ-2").host == "cluster.n2wq.com"
+
+
+def test_gocluster_welcome():
+    text = "Your IP address is recorded...\r\n<CLUSTER> GoCluster DX Cluster\r\nlogin: "
+    assert clusters.detect_software(text) == "gocluster"

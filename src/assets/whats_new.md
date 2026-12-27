@@ -16,6 +16,10 @@
   Cluster node, sent each time LRspots logs in. AR-Cluster starts with
   `set announce output off` and `set beacon output off`. Write `{call}` for
   your login call and SSID.
+- **GoCluster (N2WQ-2, cluster.n2wq.com:8300)** in the server list. LRspots
+  sends it `SET/VE7CC` at login so spots arrive with grids, and Settings >
+  Cluster node shows GoCluster's own filter commands. It sends a lot of
+  skimmer spots: its filter recipes show how to cut them down.
 - **Show Paper Only** on the VUCC and FFMA tabs: just the grids confirmed by a
   paper card, instead of scrolling the whole list.
 - Behind the scenes: the Windows build now uses the current versions of

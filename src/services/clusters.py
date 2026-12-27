@@ -64,16 +64,17 @@ class ClusterServer:
 
 
 # the node software we know, and how the list and the nodes' welcome text spell it
-SOFTWARE = {"cc": "CC Cluster", "dxspider": "DXSpider", "arcluster": "AR-Cluster"}
+SOFTWARE = {"cc": "CC Cluster", "dxspider": "DXSpider", "arcluster": "AR-Cluster", "gocluster": "GoCluster"}
 _SOFTWARE_RE = (
     ("cc", re.compile(r"\bcc[\s-]?cluster\b|\bcc-?user\b", re.IGNORECASE)),
     ("dxspider", re.compile(r"\bdx[\s-]?spider\b", re.IGNORECASE)),
     ("arcluster", re.compile(r"\bar[\s-]?cluster\b", re.IGNORECASE)),
+    ("gocluster", re.compile(r"\bgo[\s-]?cluster\b", re.IGNORECASE)),  # "<CLUSTER> GoCluster DX Cluster"
 )
 
 
 def detect_software(text: str) -> str:
-    """"cc", "dxspider", "arcluster", or "" if the text names none of them
+    """"cc", "dxspider", "arcluster", "gocluster", or "" if the text names none of them
     (a list row, or a node's welcome text: "running AR-Cluster 6.6.269")."""
     hits = [(m.start(), key) for key, rx in _SOFTWARE_RE if (m := rx.search(text or ""))]
     return min(hits)[1] if hits else ""
@@ -92,7 +93,7 @@ def parse_nodes_json(text: str) -> tuple[list[ClusterServer], str]:
     """The node list as JSON (DXCLUSTER_NODES.json, from the same site):
     {"generated": "...", "nodes": [{"Node", "Address", "Port", "Active",
     "Software"}]}. Keeps the active CC Cluster, DXSpider and AR-Cluster
-    nodes. Returns (servers, the date it was generated)."""
+    nodes (and GoCluster). Returns (servers, the date it was generated)."""
     d = json.loads(text)
     out: dict[str, ClusterServer] = {}
     for n in d.get("nodes") or []:

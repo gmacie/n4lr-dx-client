@@ -155,6 +155,14 @@ def data_dir() -> Path:
     return _DATA_DIR
 
 
+# commands sent after logging in, for nodes that aren't CC Cluster (Settings.cluster_startup).
+# GoCluster speaks CC Cluster's spot format (CC11) after SET/VE7CC, which LRspots reads.
+STARTUP = {
+    "arcluster": ["set announce output off", "set beacon output off"],
+    "gocluster": ["SET/VE7CC"],
+}
+
+
 @dataclass
 class Settings:
     callsign: str = ""  # cluster login, may include SSID: "N4LR-22"
@@ -167,8 +175,7 @@ class Settings:
     cluster_init: list[str] = field(default_factory=lambda: ["set/ve7cc"])
     # commands sent after logging in to a node that isn't CC Cluster, per software
     # (Settings > Cluster node shows the box for the node you're on)
-    cluster_startup: dict = field(default_factory=lambda: {
-        "arcluster": ["set announce output off", "set beacon output off"]})
+    cluster_startup: dict = field(default_factory=lambda: {k: list(v) for k, v in STARTUP.items()})
     # bearings / distances: your grid (6 chars is more precise); blank = default account's grid
     my_grid: str = ""
     distance_unit: str = "mi"  # "mi" | "km"
@@ -240,7 +247,12 @@ class Settings:
             return cls()
         raw = json.loads(path.read_text(encoding="utf-8"))
         known = {k: v for k, v in raw.items() if k in cls.__dataclass_fields__}
-        return cls(**known)
+        s = cls(**known)
+        if not isinstance(s.cluster_startup, dict):
+            s.cluster_startup = {}
+        for k, v in STARTUP.items():  # a node type added since: its defaults (a box you emptied stays empty)
+            s.cluster_startup.setdefault(k, list(v))
+        return s
 
     def save(self, path: Path | None = None) -> None:
         path = path or data_dir() / "settings.json"
