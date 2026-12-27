@@ -1125,8 +1125,19 @@ async def main(page: ft.Page):
             return
         cfg = ClusterConfig(host=s.cluster_host, port=s.cluster_port, callsign=s.callsign,
                             password=credentials.load_cluster_password(), init_commands=list(s.cluster_init))
-        client = ClusterClient(cfg, on_spot, on_text, set_status,
-                               on_raw=lambda d, line: session_file.sent(line) if d == ">" else session_file.received(line))
+        new = ClusterClient(cfg, on_spot, on_text, None,
+                            on_raw=lambda d, line: session_file.sent(line) if d == ">" else session_file.received(line))
+
+        def status(msg: str, me=new) -> None:
+            # A replaced connection can still report on its way out (a failed lookup
+            # of the old address, then "Disconnected"): keep that off the status line,
+            # which belongs to the connection in use.
+            if me is client:
+                set_status(msg)
+            else:
+                log.info("old cluster connection: %s", msg)
+        new.on_status = status
+        client = new
         cluster_task.append(page.run_task(client.run))
 
     # ---------------------------------------------------------------- timers
