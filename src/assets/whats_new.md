@@ -7,7 +7,9 @@
 
 ## 0.9.30
 
-- Small fixes and improvements.
+- **A Linux version** (a test version for now): each release has a
+  `-linux-x64.tar.gz` beside the Windows zip. Voice alerts use espeak-ng; see
+  "Is there a Linux version?" in the FAQ.
 
 ## 0.9.29
 

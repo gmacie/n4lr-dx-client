@@ -18,6 +18,13 @@ a "battery_plus plugin is missing" error). More in the
 [FAQ](https://github.com/gmacie/n4lr-dx-client/blob/main/docs/FAQ.md#how-do-i-install-it); upgrading
 without losing your settings is
 [here](https://github.com/gmacie/n4lr-dx-client/blob/main/docs/FAQ.md#how-do-i-install-a-new-version-without-losing-my-settings).
+
+
+**Linux (test version):** download the `-linux-x64.tar.gz`, unpack it
+(`tar -xzf ...`) and run `LRspots/lrspots`. Install `espeak-ng` for voice
+alerts. More in the
+[FAQ](https://github.com/gmacie/n4lr-dx-client/blob/main/docs/FAQ.md#is-there-a-linux-version).
+
 Website: https://www.lrspots.com"""
 
 
