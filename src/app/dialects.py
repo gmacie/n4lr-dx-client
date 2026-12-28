@@ -37,6 +37,24 @@ class Reply:
 
 
 @dataclass(frozen=True)
+class Station:
+    """Your details, for the node's user database (all optional): Settings >
+    This app. latlon like "34 52 N 92 10 W" (degrees, minutes)."""
+    name: str = ""
+    qth: str = ""
+    grid: str = ""
+    latlon: str = ""
+
+
+def latlon_text(lat: float, lon: float) -> str:
+    """34.87, -92.17 -> "34 52 N 92 10 W": the form cluster nodes take."""
+    def part(v: float, pos: str, neg: str) -> str:
+        m = round(abs(v) * 60)
+        return f"{m // 60} {m % 60} {pos if v >= 0 else neg}"
+    return f"{part(lat, 'N', 'S')} {part(lon, 'E', 'W')}"
+
+
+@dataclass(frozen=True)
 class QuickButton:
     label: str
     command: str
@@ -51,6 +69,9 @@ class Dialect:
     band_filter = False  # Settings > Cluster node: Bands (Ask / Tell)
     time_filter = False  # and Time filter
     user_startup = True  # the "Your startup commands" box
+    # the commands that set your station details: name, qth, grid, latlon (None = not on this node)
+    station_set: tuple[str | None, str | None, str | None, str | None] = (None, None, None, None)
+    station_show: str | None = None  # the command that shows them back
 
     def __init__(self, note: NodeType | None = None):
         self.note = note  # links and example commands (node_types), shown instead of CC pages
@@ -61,6 +82,16 @@ class Dialect:
         """Sent once logged in: the user's commands for this kind of node,
         with {call} filled in."""
         return [with_call(c.strip(), call) for c in user.get(self.key, []) if c.strip()]
+
+    def station(self, st: Station) -> list[str]:
+        """Sent at login after the startup commands: the details you filled in,
+        each with this node's own command."""
+        out = []
+        for cmd, value in zip(self.station_set, (st.name, st.qth, st.grid, st.latlon)):
+            value = " ".join((value or "").split())  # one line, no doubled spaces
+            if cmd and value:
+                out.append(f"{cmd} {value.upper() if cmd.upper().endswith(('QRA', 'GRID')) else value}")
+        return out
 
     def ask_bands(self) -> str | None:
         return None
@@ -79,8 +110,12 @@ class Dialect:
         return None
 
     def quick_buttons(self) -> tuple[QuickButton, ...]:
-        """Cluster Log's buttons. None here: the note shows instead."""
-        return ()
+        """Cluster Log's buttons (on other nodes, just Show my station)."""
+        if not self.station_show:
+            return ()
+        return (QuickButton("Show my station", self.station_show,
+                            f"Sends {self.station_show}: the name, QTH, grid and location the node has\n"
+                            "for you (LRspots sends yours at login: Settings > This app)."),)
 
 
 class CCCluster(Dialect):
@@ -89,6 +124,7 @@ class CCCluster(Dialect):
     band_filter = True
     time_filter = True
     user_startup = False  # CC's own set/ve7cc (Settings.cluster_init)
+    station_set = ("SET/NAME", "SET/QTH", "SET/QRA", "SET/LOCATION")
 
     def startup(self, cc_init: list[str], user: dict, call: str) -> list[str]:
         return list(cc_init)
@@ -130,8 +166,23 @@ class CCCluster(Dialect):
         )
 
 
+class DXSpider(Dialect):
+    station_set = ("set/name", "set/qth", "set/qra", "set/location")  # wiki.dxcluster.org
+    station_show = "show/station"
+
+
+class ARCluster(Dialect):
+    station_set = ("SET STATION NAME", "SET STATION QTH", "SET STATION GRID", "SET STATION LATLON")  # V6
+    station_show = "SHOW STATION"
+
+
+class GoCluster(Dialect):
+    station_set = (None, None, "SET GRID", None)  # GoCluster keeps only your grid
+
+
 CC = CCCluster()
-_OTHERS = {key: Dialect(t) for key, t in TYPES.items()}
+_KINDS = {"dxspider": DXSpider, "arcluster": ARCluster, "gocluster": GoCluster}
+_OTHERS = {key: _KINDS.get(key, Dialect)(t) for key, t in TYPES.items()}
 
 
 def dialect_for(software: str) -> Dialect:

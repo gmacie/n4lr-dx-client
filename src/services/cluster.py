@@ -131,6 +131,7 @@ class ClusterConfig:
     software: str = ""  # what we know the node runs ("cc", "dxspider", "arcluster"; "" = don't know)
     # after logging in to DXSpider or AR-Cluster: {software: [commands]} (Settings.cluster_startup)
     other_init: dict = field(default_factory=dict)
+    station: object = None  # app.dialects.Station: your name, QTH, grid, lat/lon, sent after those
 
 
 def is_cc(software: str) -> bool:
@@ -147,7 +148,9 @@ def startup_commands(cfg: ClusterConfig, software: str) -> list[str]:
     else the user's commands for that software (AR-Cluster's announce/beacon off)."""
     from app.dialects import dialect_for  # noqa: PLC0415
 
-    return dialect_for(software).startup(cfg.init_commands, cfg.other_init, cfg.callsign)
+    d = dialect_for(software)
+    cmds = d.startup(cfg.init_commands, cfg.other_init, cfg.callsign)
+    return cmds + (d.station(cfg.station) if cfg.station is not None else [])
 
 
 SpotHandler = Callable[[Spot], Awaitable[None] | None]

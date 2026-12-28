@@ -24,7 +24,7 @@ from services import backup as backup_mod
 from services import userfiles as userfiles_mod
 from services import cluster_log as cluster_log_mod
 from services import clusters, credentials, cty_update, lotw_files, notify, solar, speech, updates, wwv
-from app.dialects import dialect_for
+from app.dialects import Station, dialect_for, latlon_text
 from services.cluster import ClusterClient, ClusterConfig
 from services.sun import countdown
 
@@ -332,9 +332,9 @@ async def main(page: ft.Page):
         dialect[0] = dialect_for(software)
         set_log_buttons(dialect[0])
         CommandBar.software = software
-        log_buttons.visible = t is None
+        log_buttons.visible = bool(log_buttons.controls)  # CC's two; Show my station elsewhere
         log_note.visible = t is not None
-        log_note.content = note_card(t, "LRspots's quick buttons on this page", log_command._pick) if t else None
+        log_note.content = note_card(t, "Show my settings and Show my filters", log_command._pick) if t else None
         node_settings.set_software(software)  # examples to read there (the Command box is on Cluster Log)
 
     log_bar = ft.Row([
@@ -456,8 +456,38 @@ async def main(page: ft.Page):
     count_note.value = type_count()
     server_note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
 
+    # your details for the node's user database: sent at every login, each only if filled in
+    f_name = ft.TextField(label="Name (optional)", value=s.station_name, width=220)
+    f_qth = ft.TextField(label="QTH (optional)", value=s.station_qth, width=300, hint_text="Town, State")
+    f_latlon = ft.TextField(label="Lat / lon (optional)", value=s.station_latlon, width=220,
+                            hint_text="34 52 N 92 10 W")
+
+    def latlon_from_grid(e):
+        g = s.home_grid()
+        if not g:
+            settings_note.value = "Set My grid first (Settings > This app > Spot table)"
+        else:
+            from engine.geo import grid_to_latlon  # noqa: PLC0415
+
+            f_latlon.value = latlon_text(*grid_to_latlon(g))
+            settings_note.value = f"Lat / lon of the middle of {g}: Save and reconnect to send it"
+        e.page.update()
+
+    station_row = ft.Column([
+        ft.Row([f_name, f_qth, f_latlon,
+                ft.TextButton(content=ft.Text("From my grid"), icon=ft.Icons.MY_LOCATION, on_click=latlon_from_grid)],
+               spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        ft.Text("Your station, for the node's user list: sent each time LRspots logs in, with that node's own "
+                "commands (with your grid from My grid). Leave a box blank to send nothing for it. "
+                "Show my station on Cluster Log shows what the node has.",
+                size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+    ], spacing=6)
+
     async def save_settings(e):
         s.callsign = (f_call.value or "").strip().upper()
+        s.station_name = " ".join((f_name.value or "").split())
+        s.station_qth = " ".join((f_qth.value or "").split())
+        s.station_latlon = " ".join((f_latlon.value or "").split()).upper()
         live.set_callsign(s.callsign)
         pw_ok = credentials.save_cluster_password(f_cluster_pw.value or "")
         new_host = (f_host.value or "").strip()
@@ -1054,6 +1084,7 @@ async def main(page: ft.Page):
     problems = ft.Column([ft.Text(p, color=ft.Colors.TERTIARY) for p in rt.problems])
     app_settings = ft.Container(ft.Column(
         [ft.Row([f_call, f_cluster_pw], spacing=16),
+         station_row,
          ft.Row([f_type, count_note], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
          f_server, ft.Row([f_host, f_port]),
          server_note,
@@ -1200,7 +1231,8 @@ async def main(page: ft.Page):
         cfg = ClusterConfig(host=s.cluster_host, port=s.cluster_port, callsign=s.callsign,
                             password=credentials.load_cluster_password(), init_commands=list(s.cluster_init),
                             software=s.cluster_software,
-                            other_init={k: list(v) for k, v in (s.cluster_startup or {}).items()})
+                            other_init={k: list(v) for k, v in (s.cluster_startup or {}).items()},
+                            station=Station(s.station_name, s.station_qth, s.home_grid() or "", s.station_latlon))
         new = ClusterClient(cfg, on_spot, on_text, None,
                             on_raw=lambda d, line: session_file.sent(line) if d == ">" else session_file.received(line))
 
@@ -1271,6 +1303,7 @@ async def main(page: ft.Page):
     async def after_first_run() -> None:
         s.save(rt.folder / "settings.json")
         f_call.value = s.callsign
+        f_name.value, f_qth.value, f_latlon.value = s.station_name, s.station_qth, s.station_latlon
         cur = clusters.find(s.cluster_host, s.cluster_port)
         f_server.value = cur.node if cur else CUSTOM
         f_host.value, f_port.value = s.cluster_host, str(s.cluster_port)
