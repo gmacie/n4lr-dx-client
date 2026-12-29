@@ -1,3 +1,4 @@
+import gzip
 import io
 import os
 import time
@@ -20,6 +21,10 @@ def test_status():
 
 
 class Resp(io.BytesIO):
+    def __init__(self, body: bytes, headers: dict | None = None):
+        super().__init__(body)
+        self.headers = headers or {}
+
     def __enter__(self):
         return self
 
@@ -57,3 +62,36 @@ def test_failed_download_keeps_old_cache(tmp_path):
     u = LotwUsers()
     assert "cached" in u.load_or_refresh(cache, opener=fail) and len(u) == 1500
     assert LotwUsers().load_or_refresh(tmp_path / "none.csv", opener=fail) == "LoTW users: not available"
+
+
+def test_asks_for_gzip_and_unpacks_it(tmp_path):
+    cache = tmp_path / "lotw.csv"
+    seen = {}
+
+    def opener(req, timeout):
+        seen["accept"] = req.get_header("Accept-encoding")
+        return Resp(gzip.compress(big_csv().encode()), {"Content-Encoding": "gzip"})
+
+    u = LotwUsers()
+    assert "downloaded" in u.load_or_refresh(cache, opener=opener) and len(u) == 1500
+    assert seen["accept"] == "gzip"
+    assert cache.read_text(encoding="utf-8") == big_csv()  # the cache holds the plain list
+
+
+def test_plain_answer_still_works(tmp_path):
+    # a server (or a proxy) may ignore Accept-Encoding and send the list as it is
+    u = LotwUsers()
+    assert "downloaded" in u.load_or_refresh(tmp_path / "lotw.csv", opener=lambda req, timeout: Resp(big_csv().encode()))
+    assert len(u) == 1500
+
+
+def test_broken_gzip_keeps_old_cache(tmp_path):
+    cache = tmp_path / "lotw.csv"
+    cache.write_text(big_csv(1200))
+    old = time.time() - 30 * 86400
+    os.utime(cache, (old, old))
+    whole = gzip.compress(big_csv().encode())
+    for body in (whole[: len(whole) // 2], b"not gzip at all"):  # cut short, and not gzip
+        u = LotwUsers()
+        msg = u.load_or_refresh(cache, opener=lambda req, timeout, b=body: Resp(b, {"Content-Encoding": "gzip"}))
+        assert "cached" in msg and len(u) == 1200
