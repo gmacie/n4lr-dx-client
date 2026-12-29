@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 import flet as ft
 
 from services import settings as settings_mod
+from version import APP_VERSION
 
 from app.history import History
 from app.controller import Controller
@@ -58,7 +59,6 @@ from .watch_tab import WatchTab
 from .wwv_tab import WwvTab
 
 log = logging.getLogger(__name__)
-APP_VERSION = "0.9.31"
 IS_BETA = True  # shows BETA beside your callsign on Live Spots; False for the first full release
 REFRESH_S = 0.5
 

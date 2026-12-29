@@ -34,6 +34,8 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
+from version import USER_AGENT
+
 log = logging.getLogger(__name__)
 
 PAGE_URL = "https://dxcluster.info/telnet/DXCLUSTER.htm"  # where the list comes from
@@ -199,7 +201,7 @@ def refresh_if_old(cache: Path, opener: Callable = urllib.request.urlopen, force
     if fresh and not force:
         return load(cache)
     try:
-        req = urllib.request.Request(URL, headers={"User-Agent": "N4LR-DX-Client"})
+        req = urllib.request.Request(URL, headers={"User-Agent": USER_AGENT})
         with opener(req, timeout=30) as resp:
             text = resp.read().decode("utf-8", errors="replace")
         try:

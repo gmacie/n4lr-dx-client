@@ -38,8 +38,8 @@ def test_what_to_show_after_an_upgrade():
 
 def test_the_real_file_has_this_version():
     src = Path(W.__file__).resolve().parents[1]
-    app_py = (src / "ui" / "app.py").read_text(encoding="utf-8")
-    version = app_py.split('APP_VERSION = "')[1].split('"')[0]
+    version_py = (src / "version.py").read_text(encoding="utf-8")
+    version = version_py.split('APP_VERSION = "')[1].split('"')[0]
     assert W.section(W.load(), version), f"add a ## {version} section to src/assets/whats_new.md"
 
 

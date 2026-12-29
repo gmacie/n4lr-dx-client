@@ -11,6 +11,8 @@ import re
 import urllib.request
 from dataclasses import dataclass
 
+from version import USER_AGENT
+
 REPO = "gmacie/n4lr-dx-client"
 REPO_URL = f"https://github.com/{REPO}"
 RELEASES_URL = f"{REPO_URL}/releases"
@@ -49,7 +51,7 @@ def newest(releases: list[dict]) -> Release | None:
 
 def fetch_newest(timeout: float = 10.0) -> Release | None:
     req = urllib.request.Request(API, headers={"Accept": "application/vnd.github+json",
-                                               "User-Agent": "N4LR-DX-Client"})
+                                               "User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return newest(json.load(resp))
 

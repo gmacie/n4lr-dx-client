@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Callable
 
 from engine.logbook import Logbook
+from version import USER_AGENT
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +36,6 @@ CREDITS_URL = "https://lotw.arrl.org/lotwuser/logbook/qslcards.php"
 # LoTW quirk: with no "since" date it does NOT send everything; it sends only
 # what's new since the last download *by any program*. So always send a date.
 BEGINNING = "1900-01-01"
-USER_AGENT = "N4LR-DX-Client"
 
 Progress = Callable[[str], None]
 

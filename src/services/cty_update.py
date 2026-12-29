@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable
 
 from engine import CtyDat
+from version import USER_AGENT
 
 log = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ def check(text: str, web_page_msg: str = WEB_PAGE) -> CtyDat:
 def download(dest: Path, opener: Callable = urllib.request.urlopen) -> str:
     """Fetch, check and install CTY.DAT at `dest`. Returns a message for the user."""
     try:
-        req = urllib.request.Request(URL, headers={"User-Agent": "N4LR-DX-Client"})
+        req = urllib.request.Request(URL, headers={"User-Agent": USER_AGENT})
         with opener(req, timeout=60) as resp:
             text = resp.read().decode("latin-1")
     except urllib.error.HTTPError as e:
