@@ -48,9 +48,11 @@ class FakeOpener:
     def __init__(self, *bodies):
         self.bodies = list(bodies)
         self.urls = []
+        self.agents = []
 
     def __call__(self, req, timeout=None):
         self.urls.append(req.full_url)
+        self.agents.append(req.get_header("User-agent"))
         body = self.bodies.pop(0)
         if isinstance(body, Exception):
             raise body
@@ -323,3 +325,14 @@ def test_sync_carries_on_if_keeping_a_download_fails():
         raise OSError("disk full")
     counts = sync_logbook(Logbook(), "n4lr", SECRET, opener=FakeOpener(CREDITS, QSLS), on_download=boom)
     assert counts["qsls"] == 1
+
+
+def test_user_agent_names_the_version():
+    # so LoTW's operators can tell releases apart in their logs
+    from version import APP_VERSION, USER_AGENT
+
+    assert USER_AGENT == f"N4LR-DX-Client/{APP_VERSION}"
+    op = FakeOpener(QSLS, CREDITS)
+    fetch_report("n4lr", SECRET, opener=op)
+    fetch_dxcc_credits("n4lr", SECRET, opener=op)
+    assert op.agents == [USER_AGENT, USER_AGENT]

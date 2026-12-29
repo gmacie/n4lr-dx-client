@@ -73,6 +73,7 @@ src/
     whats_new.py       What's new after an upgrade, from src/assets/whats_new.md
     dxbm.py, bandtime.py   cluster node band and time filters (Ask / Tell)
     spot_command.py, entity_search.py, columns.py, sorting.py, band_colors.py
+  version.py           the app's version, and the User-Agent its web requests send
   services/            the parts that talk to the outside world
     cluster.py         telnet cluster client: CC11 + "DX de" lines, auto-reconnect
     cluster_log.py     the Cluster Log file
@@ -123,7 +124,7 @@ uv run python tools/watch.py --call N4LR-22 --cty path\to\cty.dat
 
 Releases are built by GitHub, not on your PC.
 
-1. Bump `APP_VERSION` in `src/ui/app.py` (and `version` in `pyproject.toml`).
+1. Bump `APP_VERSION` in `src/version.py` (and `version` in `pyproject.toml`).
 2. Add a `## <version>` section at the top of `src/assets/whats_new.md`: a few lines on
    what's new. The app shows it once after the upgrade, and the release page starts with it.
    (A test fails if the current version has no section.)

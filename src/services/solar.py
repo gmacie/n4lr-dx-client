@@ -10,6 +10,8 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Callable
 
+from version import USER_AGENT
+
 log = logging.getLogger(__name__)
 
 URL = "https://www.hamqsl.com/solarxml.php"
@@ -44,7 +46,7 @@ def parse(xml_text: str) -> Solar:
 def fetch(opener: Callable = urllib.request.urlopen, timeout: float = 15) -> Solar | None:
     """None on any failure: the status bar just keeps the last values."""
     try:
-        req = urllib.request.Request(URL, headers={"User-Agent": "N4LR-DX-Client"})
+        req = urllib.request.Request(URL, headers={"User-Agent": USER_AGENT})
         with opener(req, timeout=timeout) as resp:
             return parse(resp.read().decode("utf-8", errors="replace"))
     except (urllib.error.URLError, OSError, TimeoutError, ET.ParseError, ValueError) as e:

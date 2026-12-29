@@ -15,6 +15,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from version import USER_AGENT
+
 log = logging.getLogger(__name__)
 
 URL = "https://lotw.arrl.org/lotw-user-activity.csv"
@@ -68,7 +70,7 @@ class LotwUsers:
         fresh = cache.exists() and (time.time() - cache.stat().st_mtime) < REFRESH_DAYS * 86400
         if force or not fresh:
             try:
-                req = urllib.request.Request(URL, headers={"User-Agent": "N4LR-DX-Client"})
+                req = urllib.request.Request(URL, headers={"User-Agent": USER_AGENT})
                 with opener(req, timeout=60) as resp:
                     text = resp.read().decode("utf-8", errors="replace")
                 if self.parse(text) > 1000:  # sanity: the real list has ~200k
