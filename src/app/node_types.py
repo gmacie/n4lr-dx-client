@@ -38,9 +38,11 @@ TYPES = {
          ("Help", "The node's own list of commands"))),
     "dxspider": NodeType(
         "dxspider", "DXSpider",
-        (("DXSpider command reference", "https://wiki.dxcluster.org/index.php/DXSpider_Command_Reference"),
-         ("DXSpider filtering", "http://www.dxcluster.org/main/filtering_en.html")),
+        # dxcluster.org's pages and its wiki are gone (Not Found / Access denied, Dec 2026); a copy of
+        # the user manual (filtering in chapter 10, commands in 12), and the node's own help
+        (("DXSpider user manual (PDF)", "https://www.yo2loj.ro/doc/The_DXSpider_User_Manual_v1.51.pdf"),),
         (("sh/filter", "Show your filters"),
+         ("help filtering", "The node explains its filters (help <command> for any other)"),
          ("sh/dx", "Recent spots"),
          ("help", "The node's own list of commands"))),
     "gocluster": NodeType(
