@@ -39,9 +39,10 @@ TYPES = {
     "dxspider": NodeType(
         "dxspider", "DXSpider",
         # the wiki lives at wiki.dxspider.net/wiki/... now (the old index.php/ and dxcluster.org
-        # addresses say Access denied / Not Found); filtering is a chapter of the manual
+        # addresses say Access denied / Not Found)
         (("DXSpider user manual", "https://wiki.dxspider.net/wiki/DXSpider_User_Manual"),
-         ("Command reference", "https://wiki.dxspider.net/wiki/DXSpider_User_Command_Reference")),
+         ("Command reference", "https://wiki.dxspider.net/wiki/DXSpider_User_Command_Reference"),
+         ("Filtering manual", "https://wiki.dxspider.net/wiki/DXSpider_Filtering_Manual")),
         (("sh/filter", "Show your filters"),
          ("help filtering", "The node explains its filters (help <command> for any other)"),
          ("sh/dx", "Recent spots"),
