@@ -17,6 +17,9 @@
   Reject, then Tell. Ask reads what the node has.
 - **Alarms have a US state field** (DX station's state or province), and
   "Needed state (WAS)" under Needed for me. They work with the States tab off.
+- **Cancel sync** in the LoTW window. When LoTW is busy it now counts down to
+  each retry ("Try 2 of 4 in 87 seconds") and Cancel stops it within a second;
+  what was already downloaded is kept.
 - A tribute on the Help tab to Lee Sawkins, VE7CC, author of CC User and CC
   Cluster, whose work inspired LRspots.
 

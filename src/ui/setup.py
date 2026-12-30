@@ -16,7 +16,7 @@ from engine import Account, Logbook
 from engine.geo import grid_to_latlon
 from engine import fills as fills_mod
 from services import clusters, credentials, lotw_files
-from services.lotw import DxccAccountChoice, LotwError, sync_logbook
+from services.lotw import DxccAccountChoice, LotwCancelled, LotwError, sync_logbook
 from services.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -96,6 +96,7 @@ class SyncJob:
 
     def __init__(self):
         self.running = False
+        self.cancel = False  # Cancel pressed: the worker's next progress line stops it
         self.message = ""
         self.listeners: list[Callable[[str, bool], None]] = []
 
@@ -133,6 +134,16 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
     ring = ft.ProgressRing(width=18, height=18, visible=False)
     start_btn = ft.Button(content=ft.Text("Sync now"))
 
+    def cancel(e=None):
+        if JOB.running and not JOB.cancel:
+            JOB.cancel = True
+            JOB.tell("Cancelling... (stops within a second while LoTW is busy; a download in progress "
+                     "stops when LoTW next sends something)")
+
+    cancel_btn = ft.TextButton(content=ft.Text("Cancel sync"), icon=ft.Icons.STOP_CIRCLE_OUTLINED,
+                               on_click=cancel, visible=JOB.running,
+                               tooltip="Stop the sync. What's already downloaded is kept; Sync now carries on from there.")
+
     def close(e=None):
         if show_progress in JOB.listeners:
             JOB.listeners.remove(show_progress)
@@ -148,6 +159,7 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
         status.value = msg
         ring.visible = running
         start_btn.disabled = running
+        cancel_btn.visible = running
         close_btn.content = ft.Text("Run in background" if running else "Close")
         page.update()
 
@@ -171,12 +183,14 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
         if bool(f_qsos.value) != bool(settings.lotw_all_qsos):
             settings.lotw_all_qsos = bool(f_qsos.value)
             settings.save(logbook_path.with_name("settings.json"))
-        JOB.running = True
+        JOB.running, JOB.cancel = True, False
         JOB.tell("Starting...")
 
         loop = asyncio.get_running_loop()
 
         def progress(msg: str):  # called from the worker thread
+            if JOB.cancel:
+                raise LotwCancelled("cancelled")
             loop.call_soon_threadsafe(JOB.tell, msg)
 
         if f_full.value or current is None:
@@ -275,6 +289,11 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
             f_acct.visible = True
             JOB.running = False
             JOB.tell("Your LoTW login has more than one DXCC award account. Pick one and sync again.")
+        except LotwCancelled:
+            log.info("LoTW sync cancelled")
+            report_fills()
+            JOB.running, JOB.cancel = False, False
+            JOB.tell("Sync cancelled. What was downloaded is saved; Sync now carries on from there.")
         except LotwError as err:
             log.warning("LoTW sync stopped: %s", err)
             report_fills()  # what it got before it stopped is saved, so say what that filled
@@ -295,5 +314,5 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
             ft.Row([ring, status], vertical_alignment=ft.CrossAxisAlignment.CENTER),
             note,
         ], tight=True, spacing=10, width=480),
-        actions=[close_btn, start_btn],
+        actions=[cancel_btn, close_btn, start_btn],
     )

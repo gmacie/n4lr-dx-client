@@ -186,6 +186,21 @@ RETRY_CODES = {502, 503, 504}
 RETRY_WAITS = (30, 60, 120)  # seconds between attempts
 
 
+class LotwCancelled(LotwError):
+    """The user pressed Cancel. Raised by the caller's progress callback, which
+    is called every second while waiting for a busy LoTW (and between steps)."""
+
+
+def _wait_busy(code: int, wait: int, attempt: int, progress) -> None:
+    """Wait out a busy LoTW a second at a time, saying how long is left, so the
+    window counts down and Cancel (raised from progress) stops it at once."""
+    tries = len(RETRY_WAITS) + 1
+    for left in range(wait, 0, -1):
+        if progress:
+            progress(f"LoTW is busy (HTTP {code}). Try {attempt + 2} of {tries} in {left} seconds...")
+        time.sleep(1)  # looked up at call time, so tests can stub it
+
+
 def _download(url, params, what, timeout, progress, opener) -> str:
     req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params), headers={"User-Agent": USER_AGENT})
     for attempt in range(len(RETRY_WAITS) + 1):
@@ -206,9 +221,7 @@ def _download(url, params, what, timeout, progress, opener) -> str:
             if e.code in RETRY_CODES and attempt < len(RETRY_WAITS):
                 wait = RETRY_WAITS[attempt]
                 log.warning("LoTW busy (HTTP %s), retrying in %ss", e.code, wait)
-                if progress:
-                    progress(f"LoTW is busy (HTTP {e.code}), trying again in {wait} seconds...")
-                time.sleep(wait)  # looked up at call time, so tests can stub it
+                _wait_busy(e.code, wait, attempt, progress)
                 continue
             if e.code in RETRY_CODES:
                 raise LotwError(f"LoTW is busy (HTTP {e.code}) and still busy after "

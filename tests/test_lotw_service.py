@@ -296,8 +296,9 @@ def test_busy_lotw_is_retried(monkeypatch):
     notes = []
     op = FakeOpener(busy(503), busy(504), QSLS)
     text = fetch_report("n4lr", SECRET, progress=notes.append, opener=op)
-    assert "<eoh>" in text and waits == [30, 60] and len(op.urls) == 3
-    assert any("busy" in n and "30 seconds" in n for n in notes)
+    assert "<eoh>" in text and sum(waits) == 90 and len(op.urls) == 3  # a second at a time
+    assert any("busy" in n and "Try 2 of 4 in 30 seconds" in n for n in notes)
+    assert any("Try 3 of 4 in 1 seconds" in n for n in notes)
     assert not any(SECRET in n for n in notes)
 
 
@@ -323,3 +324,18 @@ def test_sync_carries_on_if_keeping_a_download_fails():
         raise OSError("disk full")
     counts = sync_logbook(Logbook(), "n4lr", SECRET, opener=FakeOpener(CREDITS, QSLS), on_download=boom)
     assert counts["qsls"] == 1
+
+
+def test_cancel_stops_the_busy_wait(monkeypatch):
+    import services.lotw as L
+
+    slept = []
+    monkeypatch.setattr(L.time, "sleep", slept.append)
+
+    def progress(msg):
+        if len(slept) >= 3:  # Cancel pressed 3 seconds into the wait
+            raise L.LotwCancelled("cancelled")
+
+    with pytest.raises(L.LotwCancelled):
+        fetch_report("n4lr", SECRET, progress=progress, opener=FakeOpener(busy(), QSLS))
+    assert len(slept) == 3
