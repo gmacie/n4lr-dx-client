@@ -20,6 +20,7 @@ PURPLE_400 = "#AB47BC"
 AMBER_200 = "#FFE082"
 CYAN_200 = "#80DEEA"
 BLUE_700 = "#1976D2"
+LAVENDER_200 = "#B39DDB"  # WAS (0.9.32)
 
 
 def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = None) -> list[Trigger]:
@@ -45,6 +46,7 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
             conditions={"needs": {"any": ["new_band_dxcc"]}},
             actions=[{"type": "highlight", "color": ORANGE_400}, {"type": "bold"}],
         ),
+        was_trigger(),
         Trigger(
             id="ffma", name="FFMA",
             conditions={"needs": {"any": ["new_ffma_grid"]}},
@@ -76,25 +78,40 @@ def atno_triggers() -> list[Trigger]:
     ]
 
 
-OPTIONAL = {"ffma": "show_ffma", "vucc": "show_vucc", "atno": "show_dxcc", "atno_mode": "show_dxcc"}
+def was_trigger() -> Trigger:
+    """WAS: a spot of a US state you haven't confirmed (needs the spot's
+    state, which CC Cluster's spots carry). Follows the States tab switch."""
+    return Trigger(
+        id="was", name="WAS",
+        conditions={"needs": {"any": ["new_state"]}},
+        actions=[{"type": "highlight", "color": LAVENDER_200}, {"type": "bold"}],
+    )
+
+
+OPTIONAL = {"ffma": "show_ffma", "vucc": "show_vucc", "atno": "show_dxcc", "atno_mode": "show_dxcc",
+            "was": "show_states"}
 
 
 # built-in highlight colours, set again on every start so older files follow
 # 0.9.20: Watch yellow and Challenge orange (swapped)
-BUILTIN_COLORS = {"watch": AMBER_200, "challenge": ORANGE_400, "atno": RED_400, "atno_mode": RED_400}
+BUILTIN_COLORS = {"watch": AMBER_200, "challenge": ORANGE_400, "atno": RED_400, "atno_mode": RED_400,
+                  "was": LAVENDER_200}
 
 
 def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool,
-                   show_dxcc: bool = True) -> list[Trigger]:
+                   show_dxcc: bool = True, show_states: bool = True) -> list[Trigger]:
     """The colour labels on Live Spots are labels, not switches, so every
     trigger is on, except FFMA / VUCC when those are turned off in Settings.
     Also repairs older files: a Watch / Voice trigger left with no call list
     (it used to be switched off instead) gets an empty one, which matches no
     spots rather than every spot. And the Challenge trigger no longer
     leaves out 60m (it did until 0.9.13)."""
-    want = {"ffma": show_ffma, "vucc": show_vucc, "atno": show_dxcc, "atno_mode": show_dxcc}
+    want = {"ffma": show_ffma, "vucc": show_vucc, "atno": show_dxcc, "atno_mode": show_dxcc,
+            "was": show_states}
     if not any(t.id == "atno" for t in triggers):  # files from before 0.9.18
         triggers = list(triggers) + atno_triggers()
+    if not any(t.id == "was" for t in triggers):  # files from before 0.9.32
+        triggers = list(triggers) + [was_trigger()]
 
     def calls_list(t: Trigger) -> dict:
         """Watch / Voice conditions as a watch_list. 0.4-0.6 kept these lists as

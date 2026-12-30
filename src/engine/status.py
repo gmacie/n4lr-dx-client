@@ -9,6 +9,7 @@ from pathlib import Path
 from . import needs as N
 from .logbook import Logbook, norm_grid
 from .spot import Spot
+from .states import was_state
 
 FFMA_FILE = Path(__file__).with_name("data") / "ffma_grids.json"
 
@@ -45,6 +46,13 @@ class NeedsProvider:
 
         if spot.dx_cq and spot.dx_cq not in lb.marathon_zones.get(spot.time.year, ()):
             tags.add(N.NEW_MARATHON_ZONE)
+
+        st = was_state(spot.dx_state, dxcc)
+        if st:  # WAS: confirmed by LoTW or a paper card ("" = any band)
+            if lb.state_mark(st, "") not in ("conf", "paper"):
+                tags.add(N.NEW_STATE)
+            if band and lb.state_mark(st, band) not in ("conf", "paper"):
+                tags.add(N.NEW_BAND_STATE)
 
         g = norm_grid(spot.dx_grid)
         if g:

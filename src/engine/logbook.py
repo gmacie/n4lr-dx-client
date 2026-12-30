@@ -21,6 +21,7 @@ from pathlib import Path
 from .accounts import Account
 from .adif import parse_adif
 from .dxcc import DxccList, default_list
+from .states import was_state
 
 # ARRL DXCC Challenge bands (60m is not part of the Challenge).
 CHALLENGE_BANDS = ("160m", "80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
@@ -145,6 +146,12 @@ class Logbook:
         default_factory=lambda: defaultdict(lambda: defaultdict(dict)))
     marathon_dxcc: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     marathon_zones: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
+    # WAS (engine/states.py): the other station's state, US / KL7 / KH6 QSOs only, DC as MD.
+    # "" in a band or mode slot = the QSO didn't say, but the state still counts for Mixed.
+    state_worked: set[tuple[str, str]] = field(default_factory=set)  # (state, band or mode group)
+    state_confirmed: set[tuple[str, str]] = field(default_factory=set)  # LoTW
+    state_paper: set[tuple[str, str]] = field(default_factory=set)  # paper card in your ADIF
+    states_from_file: bool = False  # lotw-confirmations.adi read once for states (older syncs had none)
 
     # DXCC entity of your DXCC award record (291 for a US station). When set,
     # LoTW QSLs made from a station location in another entity don't count
@@ -284,12 +291,15 @@ class Logbook:
         cq_zone: int | None = None,
         dxcc_confirmed: bool | None = None,
         call: str | None = None,
+        state: str | None = None,
     ) -> None:
         """`confirmed` covers grids and DXCC; `dxcc_confirmed`, if given,
-        overrides it for DXCC only (QSL from a location outside your entity)."""
+        overrides it for DXCC only (QSL from a location outside your entity).
+        `state` is the other station's (STATE), for WAS."""
         band = norm_band(band)
         if dxcc_confirmed is None:
             dxcc_confirmed = confirmed
+        self.add_state(state, dxcc, band, mode_group, lotw=confirmed)
 
         if dxcc:  # 0 = /MM etc: no entity
             self.worked_dxcc.add(dxcc)
@@ -325,6 +335,56 @@ class Logbook:
                             self.grid_credit[loc][band][g4] = [call.upper(), when]
             self.touch()
 
+    def add_state(self, state: str | None, dxcc: int | None, band: str | None, mode_group: str | None,
+                  *, lotw: bool = False, paper: bool = False) -> None:
+        """One QSO for WAS: worked, and confirmed by LoTW or a paper card."""
+        st = was_state(state, dxcc)
+        if not st:
+            return
+        slots = [(st, "")] + [(st, x) for x in (norm_band(band), mode_group) if x]
+        self.state_worked.update(slots)
+        if lotw:
+            self.state_confirmed.update(slots)
+        if paper:
+            self.state_paper.update(slots)
+
+    def add_lotw_states(self, text: str) -> int:
+        """Only the states from a LoTW confirmations file (lotw-confirmations.adi),
+        for logbooks synced before LRspots kept them. Returns QSOs with a state."""
+        _header, records = parse_adif(text)
+        n = 0
+        for r in records:
+            if (r.get("QSL_RCVD") or "").upper() != "Y" or not r.get("STATE"):
+                continue
+            try:
+                dxcc = int(r.get("DXCC") or 0)
+            except ValueError:
+                continue
+            if was_state(r.get("STATE"), dxcc):
+                self.add_state(r.get("STATE"), dxcc, r.get("BAND"),
+                               mode_group_of(r.get("MODE"), r.get("APP_LOTW_MODEGROUP")), lotw=True)
+                n += 1
+        self.states_from_file = True
+        self.touch()
+        return n
+
+    def was(self) -> dict:
+        """WAS totals: {"confirmed", "paper", "worked"} counts of states (Mixed)."""
+        conf = {s for s, x in self.state_confirmed if x == ""}
+        paper = {s for s, x in self.state_paper if x == ""} - conf
+        worked = {s for s, x in self.state_worked if x == ""}
+        return {"confirmed": len(conf | paper), "paper": len(paper), "worked": len(worked)}
+
+    def state_mark(self, state: str, slot: str = "") -> str:
+        """"conf" (LoTW), "paper" (card), "worked", or "" for one state and
+        column ("" = Mixed, a band like "20m", or CW / PHONE / DIGI)."""
+        key = (state, slot)
+        if key in self.state_confirmed:
+            return "conf"
+        if key in self.state_paper:
+            return "paper"
+        return "worked" if key in self.state_worked else ""
+
     def add_lotw_adif(self, text: str) -> int:
         """Add a LoTW report (lotwreport.adi). Returns records added."""
         header, records = parse_adif(text)
@@ -358,6 +418,7 @@ class Logbook:
                 grids=grids,
                 my_grid=r.get("MY_GRIDSQUARE"),
                 cq_zone=cq,
+                state=r.get("STATE"),
             )
         last_qsl = header.get("APP_LOTW_LASTQSL")
         if last_qsl and (self.lotw_last_qsl is None or last_qsl > self.lotw_last_qsl):
@@ -522,6 +583,7 @@ class Logbook:
             if group:
                 self.worked_mode.add((dxcc, group))
             paper_card = (r.get("QSL_RCVD") or "").strip().upper() in ("Y", "V")
+            self.add_state(r.get("STATE"), dxcc, band, group, paper=paper_card)
             self._adif_grids(r, call, band, paper_card)
             self._adif_marathon(r, call, dxcc, cty)
             if paper_card:  # paper card received
@@ -686,6 +748,10 @@ class Logbook:
                                   for k, bands in self.paper_grid_credit.items()},
             "marathon_dxcc": {str(y): sorted(s) for y, s in self.marathon_dxcc.items()},
             "marathon_zones": {str(y): sorted(s) for y, s in self.marathon_zones.items()},
+            "state_worked": sorted(map(list, self.state_worked)),
+            "state_confirmed": sorted(map(list, self.state_confirmed)),
+            "state_paper": sorted(map(list, self.state_paper)),
+            "states_from_file": self.states_from_file,
             "lotw_last_qsl": self.lotw_last_qsl,
             "lotw_last_qso_rx": self.lotw_last_qso_rx,
             "last_sync": self.last_sync,
@@ -724,6 +790,10 @@ class Logbook:
             lb.marathon_dxcc[int(y)] = set(s)
         for y, s in d.get("marathon_zones", {}).items():
             lb.marathon_zones[int(y)] = set(s)
+        lb.state_worked = {(a, b) for a, b in d.get("state_worked", [])}
+        lb.state_confirmed = {(a, b) for a, b in d.get("state_confirmed", [])}
+        lb.state_paper = {(a, b) for a, b in d.get("state_paper", [])}
+        lb.states_from_file = bool(d.get("states_from_file"))
         lb.lotw_last_qsl = d.get("lotw_last_qsl")
         lb.lotw_last_qso_rx = d.get("lotw_last_qso_rx")
         lb.last_sync = d.get("last_sync")

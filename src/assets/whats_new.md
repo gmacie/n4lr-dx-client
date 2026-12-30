@@ -7,6 +7,16 @@
 
 ## 0.9.32
 
+- **New States tab: WAS**, the 50 US states from LoTW and your ADIF, by mode
+  (Mixed, CW, Phone, Digital) and band, with the 5BWAS count. LoTW sends the
+  state with each confirmation: tick **Full download** in Sync LoTW once to get
+  the ones you already have. Spots of a state you still need are lavender (WAS)
+  on Live Spots; the States tab can be turned off in Settings > This app.
+- **State filter on your node** (States tab, CC Cluster nodes): like CC User's
+  State tab. Tick states, pick DX State or Spotter State, a band or All, Pass or
+  Reject, then Tell. Ask reads what the node has.
+- **Alarms have a US state field** (DX station's state or province), and
+  "Needed state (WAS)" under Needed for me. They work with the States tab off.
 - A tribute on the Help tab to Lee Sawkins, VE7CC, author of CC User and CC
   Cluster, whose work inspired LRspots.
 

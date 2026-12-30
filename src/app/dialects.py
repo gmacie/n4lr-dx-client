@@ -25,6 +25,8 @@ from app.node_types import NodeType, TYPES, with_call
 @dataclass(frozen=True)
 class Reply:
     """Something a node line told us (Dialect.read):
+    kind "states":   which = "dx" or "spotter", action "pass" / "reject" / "off",
+                     slots = the states and provinces (the node's state filter)
     kind "rejected": slots = the band slots the node leaves out (DXBM)
     kind "refused":  slot = one the node didn't accept ("Invalid Filter = 2-FM")
     kind "time":     band, start, stop = one band's time filter"""
@@ -34,6 +36,9 @@ class Reply:
     band: str = ""
     start: str = ""
     stop: str = ""
+    which: str = ""
+    action: str = ""
+    filter_band: str = ""  # the state filter's band: "All" or "20" (CC Cluster keeps one per band)
 
 
 @dataclass(frozen=True)
@@ -89,6 +94,15 @@ class Dialect:
         Cluster's (and AR-Cluster's) form."""
         return f"SH/{kind.upper()}/{n}"
 
+    # the node's state filter (States tab): "dx" = the spotted station's state, "spotter" = where it was heard
+    state_filter = False
+
+    def ask_states(self, which: str) -> str | None:
+        return None
+
+    def tell_states(self, which: str, action: str, codes: set[str], band: str = "All") -> list[str]:
+        return []
+
     def ask_bands(self) -> str | None:
         return None
 
@@ -125,6 +139,24 @@ class CCCluster(Dialect):
     def startup(self, cc_init: list[str], user: dict, call: str) -> list[str]:
         return list(cc_init)
 
+    state_filter = True
+    # CC Cluster's filter names: DXSTATE = the DX spot's state, DOS = DX (spot) Origination State
+    STATE_FILTERS = {"dx": "DXSTATE", "spotter": "DOS"}
+
+    def ask_states(self, which: str) -> str:
+        return f"SH/FILTER {self.STATE_FILTERS[which]}"
+
+    def tell_states(self, which: str, action: str, codes: set[str], band: str = "All") -> list[str]:
+        """SET/FILTER DXSTATE/PASS VT,NH (or /REJECT); none ticked: SET/FILTER DXSTATE/OFF.
+        One band: SET/FILTER DXSTATE/20/REJECT IL,IN (the node keeps one filter per band)."""
+        name = self.STATE_FILTERS[which]
+        if band and band.lower() != "all":
+            name = f"{name}/{band}"
+        picked = sorted(c.upper() for c in codes)
+        if not picked or action == "off":
+            return [f"SET/FILTER {name}/OFF"]
+        return [f"SET/FILTER {name}/{'REJECT' if action == 'reject' else 'PASS'} {','.join(picked)}"]
+
     def ask_bands(self) -> str:
         return "SH/FILTER DXBM"
 
@@ -141,6 +173,9 @@ class CCCluster(Dialect):
         bt = bandtime.parse_line(line)
         if bt is not None:
             return Reply("time", band=bt[0], start=bt[1], stop=bt[2])
+        st = _state_filter_line(line)
+        if st is not None:
+            return st
         bad = dxbm.parse_invalid_line(line)
         if bad is not None:
             return Reply("refused", slot=bad)
@@ -177,6 +212,36 @@ class ARCluster(Dialect):
 
 class GoCluster(Dialect):
     station_set = (None, None, "SET GRID")  # GoCluster keeps only your grid
+
+
+
+def _state_filter_line(line: str) -> Reply | None:
+    """CC Cluster's answer to SH/FILTER DXSTATE or DOS, one line per band:
+      DX State Filter/All set to Reject: AR,LA,MS,NM,OK,TX
+      DX State Filter/20 set to Reject: IL,IN,WI
+      DX Spot Orig State Filter/All set OFF       (DOS: the spotter's state)
+    Read loosely: which filter, its band, pass / reject / off, and the codes."""
+    import re  # noqa: PLC0415
+
+    from engine.states import filter_code  # noqa: PLC0415
+
+    t = line.strip()
+    low = t.lower()
+    if "filter" not in low or ("state" not in low and "dos" not in low.split()):
+        return None
+    if "bandtime" in low or "bandmode" in low or "announce" in low or "weather" in low:
+        return None
+    which = "spotter" if ("orig" in low or re.search(r"\bdos\b", low) or "spotter" in low) else "dx"
+    bm = re.search(r"filter/(\w+)", t, re.IGNORECASE)
+    fband = bm.group(1) if bm else "All"
+    fband = "All" if fband.lower() == "all" else fband
+    if re.search(r"\boff\b", low) and ":" not in t:
+        return Reply("states", which=which, action="off", filter_band=fband)
+    m = re.search(r"\b(pass|reject)\b[^:]*:\s*(.*)$", t, re.IGNORECASE)
+    if not m:
+        return None
+    codes = frozenset(c for c in re.split(r"[\s,]+", m.group(2).upper()) if c and filter_code(c))
+    return Reply("states", which=which, action=m.group(1).lower(), slots=codes, filter_band=fband)
 
 
 CC = CCCluster()

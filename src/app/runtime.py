@@ -88,6 +88,7 @@ def load_runtime(folder: Path | None = None) -> Runtime:
         try:
             logbook = Logbook.load(lb_path)
             logbook.account = settings.get_default_account() or logbook.account
+            _states_from_lotw_file(folder, logbook, lb_path)
             needs = NeedsProvider(logbook)
         except Exception as e:
             problems.append(f"logbook.json couldn't be read ({type(e).__name__})")
@@ -122,3 +123,21 @@ def _backup_before_migrating(folder: Path) -> None:
         backup.make_backup(folder, backup.backup_dir(), note="before-0.9.13")
     except FileNotFoundError:
         pass  # nothing to back up
+
+
+def _states_from_lotw_file(folder: Path, logbook: Logbook, lb_path: Path) -> None:
+    """Once: the states of the LoTW confirmations already downloaded
+    (lotw\\lotw-confirmations.adi), for a logbook synced before LRspots kept
+    them. A full LoTW download gets any older ones."""
+    if logbook.states_from_file:
+        return
+    from services import lotw_files  # noqa: PLC0415
+
+    f = lotw_files.folder(folder) / lotw_files.MERGED
+    try:
+        n = logbook.add_lotw_states(f.read_text(encoding="utf-8", errors="replace")) if f.exists() else 0
+        logbook.states_from_file = True
+        logbook.save(lb_path)
+        log.info("WAS: %d confirmed QSOs with a state from %s", n, f.name)
+    except Exception:  # never stop the app over this
+        log.exception("WAS: couldn't read the states from %s", f)

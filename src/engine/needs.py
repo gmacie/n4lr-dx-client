@@ -21,6 +21,10 @@ NEW_GRID = "new_grid"  # grid not confirmed on any band
 NEW_BAND_GRID = "new_band_grid"  # grid not confirmed on this band (VUCC)
 NEW_FFMA_GRID = "new_ffma_grid"  # 6m, one of the 488 FFMA grids, not confirmed
 
+# --- WAS (the spot needs a US state: CC Cluster's CC11 spots carry one) --
+NEW_STATE = "new_state"  # a state not confirmed on any band (LoTW or paper card)
+NEW_BAND_STATE = "new_band_state"  # a state not confirmed on this band
+
 # --- DX Marathon (calendar year, worked counts, no confirmation) -------
 NEW_MARATHON_DXCC = "new_marathon_dxcc"  # entity not worked yet this year
 NEW_MARATHON_ZONE = "new_marathon_zone"  # CQ zone not worked yet this year
@@ -37,5 +41,7 @@ ALL = frozenset(
         NEW_FFMA_GRID,
         NEW_MARATHON_DXCC,
         NEW_MARATHON_ZONE,
+        NEW_STATE,
+        NEW_BAND_STATE,
     }
 )

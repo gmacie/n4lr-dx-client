@@ -200,6 +200,7 @@ class Settings:
     show_ffma: bool = False
     show_vucc: bool = False
     show_dxcc: bool = True  # the DXCC tab (Mixed, Digital, SSB, CW)
+    show_states: bool = True  # the States tab (WAS) and its spot colour; Alarms keep their State field
     adif_file: str | None = None  # last ADIF imported (Settings > Data > Import ADIF)
     # phone notifications: WhatsApp (CallMeBot) / ntfy, see services/notify.NotifySettings
     notify: dict = field(default_factory=dict)

@@ -19,12 +19,13 @@ import uuid
 from dataclasses import dataclass, field
 
 from engine import Trigger, TriggerError
+from engine.states import filter_code
 
 USER_PREFIX = "user-"
 # which colour wins on a row: the first match in this order. Any ATNO first,
 # ahead of Watch and your own alarms (since 0.9.20).
 TOP = ("atno", "atno_mode", "watch", "voice")
-BOTTOM = ("challenge", "ffma", "vucc")
+BOTTOM = ("challenge", "was", "ffma", "vucc")
 
 BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "4m", "2m")
 CONTINENTS = ("NA", "SA", "EU", "AF", "AS", "OC", "AN")
@@ -45,6 +46,8 @@ NEED_CHOICES: dict[str, str] = {
     "Unconfirmed DXCC": "unconfirmed_dxcc",
     "New band DXCC": "new_band_dxcc",
     "New mode DXCC": "new_mode_dxcc",
+    "Needed state (WAS)": "new_state",
+    "New band state (WAS)": "new_band_state",
 }
 
 SOURCES = {"any": "Any spots", "cluster": "Human spots only", "rbn": "RBN (skimmer) only"}
@@ -76,6 +79,7 @@ class AlertForm:
     modes: list[str] = field(default_factory=list)  # keys of MODE_CHOICES
     cq_zones: list[int] = field(default_factory=list)  # DX station's CQ zone, 1-40
     grids: list[str] = field(default_factory=list)  # DX grid starts with: EM50, EM, FN3?
+    states: list[str] = field(default_factory=list)  # DX station's US state / VE province: VT, NH
     needs: list[str] = field(default_factory=list)  # needs tags
     time_from: str = ""  # "2200" UTC; both blank = any time
     time_to: str = ""  # "0600": a window may cross midnight
@@ -95,7 +99,7 @@ class AlertForm:
 
     def has_condition(self) -> bool:
         return any([self.calls, self.entities, self.dx_cont, self.spotter_cont, self.bands, self.modes, self.cq_zones, self.grids,
-                    self.needs, self.source != "any", self.comment_words, self.time_from])
+                    self.states, self.needs, self.source != "any", self.comment_words, self.time_from])
 
     def problems(self) -> list[str]:
         out = []
@@ -109,6 +113,9 @@ class AlertForm:
         for g in self.grids:
             if not re.fullmatch(r"[A-R]{2}(\d{2}([A-X]{2})?)?|[A-R?*]{2}[\d?*]{0,2}[A-X?*]{0,2}", g):
                 out.append(f"'{g}' isn't a grid square like EM50 or EM")
+        for st in self.states:
+            if not filter_code(st):
+                out.append(f"'{st}' isn't a US state or Canadian province (two letters, like VT or ON)")
         if any(not 1 <= z <= 40 for z in self.cq_zones):
             out.append("CQ zones are 1 to 40")
         if bool(self.time_from) != bool(self.time_to):
@@ -149,6 +156,8 @@ class AlertForm:
             cond["dx_cq"] = {"any": sorted(set(self.cq_zones))}
         if self.grids:  # "starts with": EM50 also matches EM50ab
             cond["dx_grid"] = {"any": [g if g.endswith("*") else g + "*" for g in self.grids]}
+        if self.states:  # DC spots count as Maryland for WAS, but match DC here
+            cond["dx_state"] = {"any": sorted(set(self.states))}
         if self.modes:
             cond["mode"] = {"any": [m for k in MODE_CHOICES if k in self.modes for m in MODE_CHOICES[k]]}
         if self.needs:
@@ -205,6 +214,7 @@ class AlertForm:
             modes=modes,
             cq_zones=sorted(int(z) for z in anyof("dx_cq")),
             grids=[str(g).upper().rstrip("*") for g in anyof("dx_grid")],
+            states=[str(x).upper() for x in anyof("dx_state")],
             needs=anyof("needs"),
             time_from=t_from, time_to=t_to,
             source=src[0] if len(src) == 1 and src[0] in ("cluster", "rbn") else "any",
@@ -245,6 +255,8 @@ class AlertForm:
             parts.append("CQ " + format_zones(self.cq_zones))
         if self.grids:
             parts.append("grid " + " ".join(self.grids))
+        if self.states:
+            parts.append("state " + " ".join(self.states))
         if self.needs:
             rev = {v: k for k, v in NEED_CHOICES.items()}
             parts.append(", ".join(rev.get(n, n) for n in self.needs))

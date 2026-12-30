@@ -108,6 +108,8 @@ class AlertsTab:
                                  dense=True)
         self.f_grid = ft.TextField(label="DX grid squares", hint_text="e.g. EM50, FN, IO9?  (blank = any)",
                                    width=260, dense=True, capitalization=ft.TextCapitalization.CHARACTERS)
+        self.f_states = ft.TextField(label="DX US states / VE provinces", hint_text="e.g. VT, NH, ND  (blank = any)",
+                                     width=260, dense=True, capitalization=ft.TextCapitalization.CHARACTERS)
         self.f_time_from = ft.TextField(label="From (UTC)", hint_text="2200", width=130, dense=True,
                                         keyboard_type=ft.KeyboardType.NUMBER)
         self.f_time_to = ft.TextField(label="To (UTC)", hint_text="0600", width=130, dense=True,
@@ -166,6 +168,11 @@ class AlertsTab:
             self.g_needs.control,
             _section("Comment"),
             self.f_words,
+            _section("US state"),
+            ft.Row([self.f_states, ft.Text("The DX station's state or province, two letters. Only spots "
+                                           "that carry one can match (CC Cluster's spots do).",
+                                           size=12, color=HINT, expand=True)], spacing=12,
+                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
             _section("When it matches"),
             ft.Row([ft.Text("Colour", size=12, color=HINT), self.swatches], spacing=12,
                    vertical_alignment=ft.CrossAxisAlignment.CENTER),
@@ -314,6 +321,7 @@ class AlertsTab:
         self.f_time_from.value, self.f_time_to.value = f.time_from, f.time_to
         self.f_cq.value = A.format_zones(f.cq_zones)
         self.f_grid.value = ", ".join(f.grids)
+        self.f_states.value = ", ".join(f.states)
         self._source = f.source
         self.f_words.value = ", ".join(f.comment_words)
         self.color = f.color
@@ -343,6 +351,7 @@ class AlertsTab:
             modes=self.g_modes.get(), needs=self.g_needs.get(), source=self._source or "any",
             time_from=(self.f_time_from.value or "").strip(), time_to=(self.f_time_to.value or "").strip(),
             cq_zones=zones, grids=A.split_words(self.f_grid.value),
+            states=A.split_words(self.f_states.value),
             comment_words=A.split_words(self.f_words.value), color=self.color,
             bold=bool(self.f_bold.value), show_always=bool(self.f_show.value),
             voice=bool(self.f_voice.value), voice_text=self.f_voice_text.value or "",

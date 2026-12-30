@@ -65,6 +65,7 @@ FIELDS: dict[str, str] = {
     "dx_base_call": _PATTERN,  # the call without /P, EA8/ etc.
     "spotter": _PATTERN,
     "dx_grid": _PATTERN,
+    "dx_state": _UPPER_SET,  # US state / VE province (CC Cluster's spots carry it)
     "band": _LOWER_SET,
     "source": _LOWER_SET,
     "mode": _UPPER_SET,

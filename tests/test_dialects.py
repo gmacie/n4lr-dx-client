@@ -68,3 +68,34 @@ def test_wwv_and_wcy_commands():
     assert CC.reports("wcy", 5) == "SH/WCY/5"
     assert dialect_for("arcluster").reports("wwv", 25) == "SH/WWV/25"
     assert dialect_for("dxspider").reports("wcy", 5) == "sh/wcy 5"  # "SH/WCY/5": Unknown command on EA2CW-2
+
+
+def test_state_filter_commands():
+    assert CC.state_filter and not dialect_for("arcluster").state_filter
+    assert CC.ask_states("dx") == "SH/FILTER DXSTATE" and CC.ask_states("spotter") == "SH/FILTER DOS"
+    assert CC.tell_states("dx", "pass", {"vt", "NH"}) == ["SET/FILTER DXSTATE/PASS NH,VT"]
+    assert CC.tell_states("spotter", "reject", {"TX"}) == ["SET/FILTER DOS/REJECT TX"]
+    assert CC.tell_states("dx", "pass", set()) == ["SET/FILTER DXSTATE/OFF"]
+    assert dialect_for("dxspider").tell_states("dx", "pass", {"VT"}) == []
+
+
+def test_state_filter_replies():
+    r = CC.read("DX State Filter set to Pass: VT,NH,ME")
+    assert (r.kind, r.which, r.action, r.slots) == ("states", "dx", "pass", {"VT", "NH", "ME"})
+    r = CC.read("DX Origination State Filter set to Reject: TX, OK")
+    assert (r.which, r.action, r.slots) == ("spotter", "reject", {"TX", "OK"})
+    assert CC.read("DX State Filter set OFF").action == "off"
+    assert CC.read("DX BandMode Filter set to Reject: 2-CW").kind == "rejected"  # still DXBM
+    assert CC.read("BandTime Filter set OFF") is None or CC.read("BandTime Filter set OFF").kind != "states"
+    assert CC.read("DX de K1TTT: 14025.0 W1AW CW 22 dB 1829Z VT") is None
+
+
+def test_state_filter_replies_from_n4zkf():
+    r = CC.read("DX State Filter/All set to Reject: AR,LA,MS,NM,OK,TX")
+    assert (r.which, r.filter_band, r.action, r.slots) == ("dx", "All", "reject", {"AR", "LA", "MS", "NM", "OK", "TX"})
+    r = CC.read("DX State Filter/20 set to Reject: IL,IN,WI")
+    assert (r.filter_band, r.slots) == ("20", {"IL", "IN", "WI"})
+    r = CC.read("DX Spot Orig State Filter/All set OFF")
+    assert (r.which, r.filter_band, r.action) == ("spotter", "All", "off")
+    assert CC.read("DX State Filter/All set OFF").which == "dx"
+    assert CC.tell_states("dx", "reject", {"IL", "WI"}, "20") == ["SET/FILTER DXSTATE/20/REJECT IL,WI"]

@@ -46,6 +46,7 @@ def legend(paper: int = 0) -> ft.Row:
 class ChallengeView:
     # the columns (bands here; modes on the DXCC tab) and how they're labelled
     COLS: tuple[str, ...] = BANDS
+    NAME_HEAD, PREFIX_HEAD = "Country", "Prefix"  # the States tab: State, Code
     LABELS: dict[str, str] = {b: b.upper() for b in BANDS}
 
     def _matrix(self) -> dict[int, set[str]]:
@@ -213,7 +214,8 @@ class ChallengeView:
             band_heads[0].tooltip = f"{self.LABELS[b]}: {have} of {len(self._entities)} entities confirmed"
         else:
             band_heads = [head(self.LABELS[b], band_w) for b in bands]
-        self.header.controls = [head("Country", NAME_W, "name"), head("Prefix", PREFIX_W, "prefix")] + band_heads
+        self.header.controls = [head(self.NAME_HEAD, NAME_W, "name"),
+                                head(self.PREFIX_HEAD, PREFIX_W, "prefix")] + band_heads
 
         rows = self._entities
         if self.needed_only:
