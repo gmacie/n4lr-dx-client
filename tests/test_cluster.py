@@ -231,7 +231,8 @@ def test_session_log_file_gets_everything_but_the_password(tmp_path):
     text = (tmp_path / "cluster.log").read_text(encoding="utf-8")
     assert "Please enter your call:" in text and "> N4LR-22" in text
     assert "> (password)" in text and "s3cret" not in text
-    assert CC11 in text and "Hello N4LR" in text and "> set/ve7cc" in text
+    assert CC11 not in text and "Hello N4LR" in text and "> set/ve7cc" in text
+    assert CC11 in (tmp_path / "spots.log").read_text(encoding="utf-8")  # spots have their own file
     assert "== Connected to" in text
     first = text.splitlines()[0]
     assert first[4] == "-" and first[19] == "Z"  # "2026-12-06 14:20:00Z ..."

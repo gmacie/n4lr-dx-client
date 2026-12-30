@@ -35,7 +35,7 @@ MOVE_FAILED = ""  # why the move from data\\ couldn't finish, if it couldn't (th
 # the user's files and the app's downloads and logs: moved from data\ to userdata\
 _MOVE_FILES = ("alerts.json", "watch.json", "blocks.json", "logbook.json", "triggers.json",
                "dxcc_credits.adi", "cty.dat", "lotw-user-activity.csv", "clusters.json")
-_MOVE_GLOBS = ("app.log*", "cluster.log*")
+_MOVE_GLOBS = ("app.log*", "cluster.log*", "spots.log*")
 _MOVE_DIRS = ("history",)
 
 

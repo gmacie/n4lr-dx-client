@@ -74,8 +74,8 @@ your antivirus may have quarantined them: check its quarantine list.
 - **Nothing to install.** Python and everything else the app needs are inside
   the zip. Unzip it (see below) and run the `.exe`.
 - **Disk:** the download is about 40 MB. Your own data is small: the LoTW log is
-  under 1 MB even for a 76,000-QSO log, and the cluster log is capped at about
-  20 MB.
+  under 1 MB even for a 76,000-QSO log, and the cluster and spot logs are capped
+  at about 20 MB each.
 - **Screen:** laid out for 1366 × 768 or larger. Smaller screens work, but more
   things scroll.
 - **Network:** the cluster connection (telnet, usually port 7300 or 7373,
@@ -433,7 +433,8 @@ alone.
 | `dxcc_credits.adi` | The DXCC credits as LoTW sent them |
 | `cty.dat`, `lotw-user-activity.csv`, `clusters.json` | Downloaded lists; the app fetches them again if they're missing |
 | `app.log` | What the app did, and any errors |
-| `cluster.log` (and `.1`, `.2`, `.3`) | Everything sent to and received from the cluster: at most four files of about 5 MB each |
+| `cluster.log` (and `.1`, `.2`, `.3`) | Commands sent to the cluster, its replies and messages: at most four files of about 5 MB each |
+| `spots.log` (and `.1`, `.2`, `.3`) | Every spot the cluster sent, with UTC times: at most four files of about 5 MB each |
 | `history\watch`, `history\alarm` | Spot history: one CSV file per call you track (the History tab). Not in backups |
 
 Before 0.9.13, the alarms and watch list shared `triggers.json`, and the block
@@ -579,9 +580,11 @@ Leave them all unticked and the alarm doesn't care whether you need the station.
 
 ### The cluster sysop wants to see what my app sent and received
 
-Everything is saved in `userdata\cluster.log`. **Cluster Log > Open folder** takes
-you there. Your cluster password is never written to it; it shows as
-"(password)".
+The commands LRspots sent, the node's replies and messages, and connect and
+disconnect notes are saved in `userdata\cluster.log`, each with a UTC time. The
+spots themselves go in `spots.log` beside it, so the commands don't get lost
+among thousands of spots. **Cluster Log > Open folder** takes you there. Your
+cluster password is never written; it shows as "(password)".
 
 ### Windows says "Windows protected your PC"
 

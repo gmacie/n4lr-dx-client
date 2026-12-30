@@ -344,8 +344,8 @@ async def main(page: ft.Page):
         ft.TextButton(content=ft.Text("Open folder"), icon=ft.Icons.FOLDER_OPEN,
                       on_click=lambda e: cluster_log_mod.show_in_folder(session_file.path),
                       tooltip="Opens the folder with cluster.log selected, to attach it to an email"),
-        ft.Text("Everything sent and received, with UTC times (spots too). The password is never written.",
-                size=12, color=ft.Colors.OUTLINE),
+        ft.Text("Commands, replies and messages, with UTC times; the spots are in spots.log beside it. "
+                "The password is never written.", size=12, color=ft.Colors.OUTLINE),
     ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True)
     speaker = speech.Speaker()
     notifier = notify.Notifier(lambda: notify.NotifySettings.from_dict(rt.settings.notify))

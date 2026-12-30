@@ -16,6 +16,9 @@
   what the node has.
 - On AR-Cluster, DXSpider and GoCluster, the note at the top of Cluster Log is
   one line now; Commands to try opens the examples.
+- **cluster.log is just the conversation now**: commands, replies and node
+  messages. The spots go in **spots.log** beside it, so the commands no longer
+  get lost among thousands of spots.
 
 ## 0.9.30
 
