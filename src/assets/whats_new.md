@@ -14,6 +14,9 @@
   SET GRID on GoCluster. The node works out your latitude and longitude from
   the grid. On AR-Cluster and DXSpider, Show my station on Cluster Log shows
   what the node has.
+- **Save on Settings > This app reconnects only when it has to**: a new login,
+  password or server. A new Name or QTH is saved and sent to the node you're
+  on straight away.
 - On AR-Cluster, DXSpider and GoCluster, the note at the top of Cluster Log is
   one line now; Commands to try opens the examples.
 - WCY on the WWV tab works on DXSpider nodes (they want `sh/wcy 5`).

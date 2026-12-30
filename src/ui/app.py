@@ -199,7 +199,7 @@ async def main(page: ft.Page):
                                  tooltip=f"LRspots {APP_VERSION}, the N4LR DX Client")],
                         vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
-    settings_note = ft.Text("")  # under Settings > Save and reconnect
+    settings_note = ft.Text("")  # under Settings > Save
 
     def set_status(msg: str) -> None:
         ok = msg.startswith("Connected")
@@ -469,17 +469,34 @@ async def main(page: ft.Page):
     ], spacing=6)
 
     async def save_settings(e):
-        s.callsign = (f_call.value or "").strip().upper()
-        s.station_name = " ".join((f_name.value or "").split())
-        s.station_qth = " ".join((f_qth.value or "").split())
-        live.set_callsign(s.callsign)
-        pw_ok = credentials.save_cluster_password(f_cluster_pw.value or "")
         new_host = (f_host.value or "").strip()
         try:
             new_port = int(f_port.value)
         except (TypeError, ValueError):
             settings_note.value = "Port must be a number"
             return
+        name = " ".join((f_name.value or "").split())
+        qth = " ".join((f_qth.value or "").split())
+        new_call = (f_call.value or "").strip().upper()
+        same_login = (new_call == s.callsign and (new_host.lower(), new_port) == (s.cluster_host.lower(), s.cluster_port)
+                      and (f_cluster_pw.value or "") == credentials.load_cluster_password())
+        if same_login and client is not None:
+            # only Name / QTH changed: save them and tell the node now, no reconnect
+            changed = (name, qth) != (s.station_name, s.station_qth)
+            s.station_name, s.station_qth = name, qth
+            s.save(rt.folder / "settings.json")
+            sent = dialect[0].station(Station(name, qth)) if changed else []
+            for cmd in sent:
+                send_command(cmd)
+            settings_note.value = (f"Saved, and sent to the node: {', '.join(sent)}" if sent else
+                                   "Saved. Nothing to change on the node." if not changed else
+                                   "Saved (this node doesn't keep a name or QTH).")
+            e.page.update()
+            return
+        s.callsign = new_call
+        s.station_name, s.station_qth = name, qth
+        live.set_callsign(s.callsign)
+        pw_ok = credentials.save_cluster_password(f_cluster_pw.value or "")
         listed = clusters.find(new_host, new_port)
         if listed is not None:
             s.cluster_software = listed.software
@@ -1072,7 +1089,9 @@ async def main(page: ft.Page):
          ft.Row([f_type, count_note], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
          f_server, ft.Row([f_host, f_port]),
          server_note,
-         ft.Button(content=ft.Text("Save and reconnect"), on_click=save_settings), settings_note,
+         ft.Button(content=ft.Text("Save"), on_click=save_settings,
+                   tooltip="Saves. A new login, password or server reconnects; a new Name or QTH\n"
+                           "is just sent to the node you're on."), settings_note,
          ft.Divider(), data_section,
          ft.Divider(), theme_section,
          ft.Divider(), display_section,

@@ -482,8 +482,8 @@ Cluster commands are typed in the **Command** box at the bottom of Live Spots
 **20 minutes** by default. Change it in **Settings > Spot table > Keep spots
 for** (5 minutes to 2 hours).
 
-- Spots are kept in memory only. They're cleared when you close the app or use
-  **Save and reconnect**.
+- Spots are kept in memory only. They're cleared when you close the app or
+  change the server, login or password on Settings (Save then reconnects).
 - The search box and the band tick boxes look through **every** kept spot, so
   unticking a band and ticking it again brings its spots back, and searching
   for a call spotted 15 minutes ago finds it.
