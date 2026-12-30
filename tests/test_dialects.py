@@ -39,20 +39,16 @@ def test_other_nodes_get_no_cc_commands():
 
 
 def test_station_details_in_each_dialect():
-    from app.dialects import Station, latlon_text
+    from app.dialects import Station
 
-    st = Station("Gordy", "Somewhere,  AR", "em34ru", "34 52 N 92 10 W")
-    assert CC.station(st) == ["SET/NAME Gordy", "SET/QTH Somewhere, AR", "SET/QRA EM34RU",
-                              "SET/LOCATION 34 52 N 92 10 W"]
+    st = Station("Gordy", "Somewhere,  AR", "em34ru")
+    assert CC.station(st) == ["SET/NAME Gordy", "SET/QTH Somewhere, AR", "SET/QRA EM34RU"]
     assert dialect_for("arcluster").station(st) == [
-        "SET STATION NAME Gordy", "SET STATION QTH Somewhere, AR", "SET STATION GRID EM34RU",
-        "SET STATION LATLON 34 52 N 92 10 W"]
+        "SET STATION NAME Gordy", "SET STATION QTH Somewhere, AR", "SET STATION GRID EM34RU"]
     assert dialect_for("dxspider").station(st)[2] == "set/qra EM34RU"
     assert dialect_for("gocluster").station(st) == ["SET GRID EM34RU"]  # GoCluster keeps only the grid
     assert CC.station(Station(name="Gordy")) == ["SET/NAME Gordy"]  # blank boxes: nothing sent
     assert CC.station(Station()) == []
-    assert latlon_text(34.87, -92.17) == "34 52 N 92 10 W"
-    assert latlon_text(-33.9, 18.42) == "33 54 S 18 25 E"
     assert [b.command for b in dialect_for("arcluster").quick_buttons()] == ["SHOW STATION"]
     assert dialect_for("gocluster").quick_buttons() == ()
 

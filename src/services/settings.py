@@ -184,7 +184,6 @@ class Settings:
     # your details for the node's user database, sent at login (all optional; the grid is my_grid)
     station_name: str = ""
     station_qth: str = ""
-    station_latlon: str = ""  # "34 52 N 92 10 W"
     # bearings / distances: your grid (6 chars is more precise); blank = default account's grid
     my_grid: str = ""
     distance_unit: str = "mi"  # "mi" | "km"

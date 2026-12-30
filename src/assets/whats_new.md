@@ -7,13 +7,15 @@
 
 ## 0.9.31
 
-- **Your station details for the node**: Name, QTH and Lat / lon on
-  Settings > This app (all optional; "From my grid" fills in Lat / lon).
-  LRspots sends them at every login with each server's own commands: SET/NAME,
-  SET/QTH, SET/QRA and SET/LOCATION on CC Cluster and DXSpider,
-  SET STATION NAME / QTH / GRID / LATLON on AR-Cluster, and SET GRID on
-  GoCluster. On AR-Cluster and DXSpider, Show my station on Cluster Log shows
+- **Your station details for the node**: Name and QTH on Settings > This app
+  (both optional), with your grid from My grid. LRspots sends them at every
+  login with each server's own commands: SET/NAME, SET/QTH and SET/QRA on CC
+  Cluster and DXSpider, SET STATION NAME / QTH / GRID on AR-Cluster, and
+  SET GRID on GoCluster. The node works out your latitude and longitude from
+  the grid. On AR-Cluster and DXSpider, Show my station on Cluster Log shows
   what the node has.
+- On AR-Cluster, DXSpider and GoCluster, the note at the top of Cluster Log is
+  one line now; Commands to try opens the examples.
 
 ## 0.9.30
 

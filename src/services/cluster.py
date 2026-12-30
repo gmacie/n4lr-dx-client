@@ -131,7 +131,7 @@ class ClusterConfig:
     software: str = ""  # what we know the node runs ("cc", "dxspider", "arcluster"; "" = don't know)
     # after logging in to DXSpider or AR-Cluster: {software: [commands]} (Settings.cluster_startup)
     other_init: dict = field(default_factory=dict)
-    station: object = None  # app.dialects.Station: your name, QTH, grid, lat/lon, sent after those
+    station: object = None  # app.dialects.Station: your name, QTH and grid, sent after those
 
 
 def is_cc(software: str) -> bool:
