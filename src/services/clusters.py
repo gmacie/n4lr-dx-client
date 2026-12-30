@@ -76,8 +76,18 @@ _SOFTWARE_RE = (
 def detect_software(text: str) -> str:
     """"cc", "dxspider", "arcluster", "gocluster", or "" if the text names none of them
     (a list row, or a node's welcome text: "running AR-Cluster 6.6.269")."""
-    hits = [(m.start(), key) for key, rx in _SOFTWARE_RE if (m := rx.search(text or ""))]
+    text = text or ""
+    # "Running CC Cluster software" says what this node runs; a node can name another first
+    # ("consider changing your connection to EA2CW-2 DXSpider ... Running CC Cluster software")
+    for m in _RUNNING.finditer(text):
+        said = detect_software(m.group(1)) if m.group(1) != text else ""
+        if said:
+            return said
+    hits = [(m.start(), key) for key, rx in _SOFTWARE_RE if (m := rx.search(text))]
     return min(hits)[1] if hits else ""
+
+
+_RUNNING = re.compile(r"running\s+(?:the\s+)?([A-Za-z][\w-]*(?:[\s-]+cluster)?)", re.IGNORECASE)
 
 
 # ---------------------------------------------------------------- parsing

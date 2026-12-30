@@ -220,3 +220,11 @@ def test_bundled_list_has_every_type():
 def test_gocluster_welcome():
     text = "Your IP address is recorded...\r\n<CLUSTER> GoCluster DX Cluster\r\nlogin: "
     assert clusters.detect_software(text) == "gocluster"
+
+
+def test_running_beats_a_name_mentioned_first():
+    ea2cw = ("Please consider changing your\r\nconnection to  EA2CW-2 DXSpider\r\n at cluster.gautxori.com:7373\r\n"
+             "==============\r\nRunning CC Cluster software version 3.397\r\nPlease enter your call:")
+    assert clusters.detect_software(ea2cw) == "cc"
+    assert clusters.detect_software("Welcome to WS7I-1 running AR-Cluster 6.6.269") == "arcluster"
+    assert clusters.detect_software("Hello, this is DXSpider") == "dxspider"  # no "running": the first name
