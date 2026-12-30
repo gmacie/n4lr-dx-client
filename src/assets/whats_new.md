@@ -12,6 +12,9 @@
   state with each confirmation: tick **Full download** in Sync LoTW once to get
   the ones you already have. Spots of a state you still need are lavender (WAS)
   on Live Spots; the States tab can be turned off in Settings > This app.
+- **WAS for one place**: "Count QSOs made from" on the States tab, like a LoTW
+  WAS award account (for example N4LR in MS). LoTW says where you were for each
+  QSO; ones that don't say count everywhere.
 - **State filter on your node** (States tab, CC Cluster nodes): like CC User's
   State tab. Tick states, pick DX State or Spotter State, a band or All, Pass or
   Reject, then Tell. Ask reads what the node has.

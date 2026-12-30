@@ -33,7 +33,11 @@ class StatesView(ChallengeView):
     AWARD = "was"
 
     def __init__(self, logbook, cty, send_command: Callable[[str], None] | None = None,
-                 connected: Callable[[], bool] | None = None):
+                 connected: Callable[[], bool] | None = None, on_place: Callable[[str], None] | None = None):
+        self.on_place = on_place or (lambda p: None)  # saves Settings.was_place
+        self.place = ft.Dropdown(label="Count QSOs made from", width=260, dense=True, on_select=self._pick_place,
+                                 tooltip="Like a LoTW WAS award account: WAS counts only QSOs you made from\n"
+                                         "this call and state. QSOs that don't say where you were count everywhere.")
         self.send_command = send_command or (lambda c: None)
         self.connected = connected or (lambda: False)
         self.dialect = None  # app.dialects: set_dialect() as the node changes
@@ -46,6 +50,14 @@ class StatesView(ChallengeView):
         self._build_table()
         self.filter_panel = StateFilter(self)
         self.control.controls.insert(1, self.filter_panel.control)
+
+    def _pick_place(self, e) -> None:
+        p = self.place.value or ""
+        if self.logbook is not None:
+            self.logbook.was_place = p or None
+        self.on_place(p)
+        self.reload()
+        e.page.update()
 
     def set_dialect(self, d) -> None:
         self.dialect = d
@@ -94,6 +106,12 @@ class StatesView(ChallengeView):
                                bgcolor=ft.Colors.with_opacity(0.15, ft.Colors.ON_SURFACE)),
             ], spacing=3, tight=True), width=170, tooltip=f"{LABELS[c]}: {n} of {total} states confirmed")
 
+        places = self.logbook.was_places()
+        self.place.options = [ft.DropdownOption(key="", text="Everywhere (all your QSOs)")] + [
+            ft.DropdownOption(key=p, text=f"{p.partition('/')[0] or '?'} in {p.partition('/')[2]}  ({n} states)")
+            for p, n in places]
+        self.place.value = self.logbook.was_place or ""
+        self.place.visible = bool(places)
         mixed = counts[MIXED]
         no_states = not (self.logbook.state_confirmed or self.logbook.state_worked)
         self.summary.controls = [
@@ -106,7 +124,8 @@ class StatesView(ChallengeView):
                                  if worked_only else []),
                                ft.TextSpan(f"   5BWAS {five_n}/250", style=dim)]),
                 legend(self.logbook.was()["paper"]),
-            ], wrap=True, spacing=24),
+                self.place,
+            ], wrap=True, spacing=24, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Row([cell(c) for c in (MIXED, *WAS_MODES)], spacing=10, scroll=ft.ScrollMode.AUTO),
             *([ft.Text("No states yet. LoTW sends them with each confirmation: in Sync LoTW, tick Full "
                        "download once to get the ones you already have. Your logger's ADIF import "

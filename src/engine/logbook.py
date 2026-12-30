@@ -147,11 +147,14 @@ class Logbook:
     marathon_dxcc: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     marathon_zones: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     # WAS (engine/states.py): the other station's state, US / KL7 / KH6 QSOs only, DC as MD.
-    # "" in a band or mode slot = the QSO didn't say, but the state still counts for Mixed.
-    state_worked: set[tuple[str, str]] = field(default_factory=set)  # (state, band or mode group)
-    state_confirmed: set[tuple[str, str]] = field(default_factory=set)  # LoTW
-    state_paper: set[tuple[str, str]] = field(default_factory=set)  # paper card in your ADIF
-    states_from_file: bool = False  # lotw-confirmations.adi read once for states (older syncs had none)
+    # (state, slot, place): slot "" = Mixed, else a band or mode group; place = where YOU were,
+    # "N4LR/MS" (station call / your state, LoTW's STATION_CALLSIGN and MY_STATE; "" = not known).
+    state_worked: set[tuple[str, str, str]] = field(default_factory=set)
+    state_confirmed: set[tuple[str, str, str]] = field(default_factory=set)  # LoTW
+    state_paper: set[tuple[str, str, str]] = field(default_factory=set)  # paper card in your ADIF
+    states_version: int = 2  # below 2 (saved by 0.9.32 test builds): no places; startup re-reads them
+    # the WAS count's place ("N4LR/MS"), like a LoTW WAS award account; None = every place
+    was_place: str | None = None
 
     # DXCC entity of your DXCC award record (291 for a US station). When set,
     # LoTW QSLs made from a station location in another entity don't count
@@ -292,6 +295,7 @@ class Logbook:
         dxcc_confirmed: bool | None = None,
         call: str | None = None,
         state: str | None = None,
+        place: str = "",
     ) -> None:
         """`confirmed` covers grids and DXCC; `dxcc_confirmed`, if given,
         overrides it for DXCC only (QSL from a location outside your entity).
@@ -299,7 +303,7 @@ class Logbook:
         band = norm_band(band)
         if dxcc_confirmed is None:
             dxcc_confirmed = confirmed
-        self.add_state(state, dxcc, band, mode_group, lotw=confirmed)
+        self.add_state(state, dxcc, band, mode_group, lotw=confirmed, place=place)
 
         if dxcc:  # 0 = /MM etc: no entity
             self.worked_dxcc.add(dxcc)
@@ -336,12 +340,12 @@ class Logbook:
             self.touch()
 
     def add_state(self, state: str | None, dxcc: int | None, band: str | None, mode_group: str | None,
-                  *, lotw: bool = False, paper: bool = False) -> None:
+                  *, lotw: bool = False, paper: bool = False, place: str = "") -> None:
         """One QSO for WAS: worked, and confirmed by LoTW or a paper card."""
         st = was_state(state, dxcc)
         if not st:
             return
-        slots = [(st, "")] + [(st, x) for x in (norm_band(band), mode_group) if x]
+        slots = [(st, "", place)] + [(st, x, place) for x in (norm_band(band), mode_group) if x]
         self.state_worked.update(slots)
         if lotw:
             self.state_confirmed.update(slots)
@@ -362,28 +366,54 @@ class Logbook:
                 continue
             if was_state(r.get("STATE"), dxcc):
                 self.add_state(r.get("STATE"), dxcc, r.get("BAND"),
-                               mode_group_of(r.get("MODE"), r.get("APP_LOTW_MODEGROUP")), lotw=True)
+                               mode_group_of(r.get("MODE"), r.get("APP_LOTW_MODEGROUP")), lotw=True,
+                               place=place_of(r))
                 n += 1
-        self.states_from_file = True
+        self.states_version = 2
         self.touch()
         return n
 
+    def _here(self, place: str) -> bool:
+        """Does a QSO from `place` count for the WAS place picked? A place
+        not known ("", or no state in it) counts everywhere, like grids."""
+        if not self.was_place:
+            return True
+        return place == self.was_place or not place.partition("/")[2]
+
+    def was_places(self) -> list[tuple[str, int]]:
+        """The places your LoTW confirmations were made from, with how many
+        states each has confirmed (Mixed), most first: [("N4LR/MS", 50), ...]."""
+        per: dict[str, set[str]] = defaultdict(set)
+        for s, x, p in self.state_confirmed | self.state_paper:
+            if x == "" and p.partition("/")[2]:
+                per[p].add(s)
+        return sorted(((p, len(v)) for p, v in per.items()), key=lambda kv: (-kv[1], kv[0]))
+
     def was(self) -> dict:
-        """WAS totals: {"confirmed", "paper", "worked"} counts of states (Mixed)."""
-        conf = {s for s, x in self.state_confirmed if x == ""}
-        paper = {s for s, x in self.state_paper if x == ""} - conf
-        worked = {s for s, x in self.state_worked if x == ""}
+        """WAS totals for the place picked: {"confirmed", "paper", "worked"} (Mixed)."""
+        conf = {s for s, x in self._marks("conf") if x == ""}
+        paper = {s for s, x in self._marks("paper") if x == ""} - conf
+        worked = {s for s, x in self._marks("worked") if x == ""}
         return {"confirmed": len(conf | paper), "paper": len(paper), "worked": len(worked)}
+
+    def _marks(self, kind: str) -> set[tuple[str, str]]:
+        src = {"conf": self.state_confirmed, "paper": self.state_paper, "worked": self.state_worked}[kind]
+        memo = self.__dict__.setdefault("_was_memos", {})
+        key = (kind, len(src), self.was_place, getattr(self, "_rev", 0))
+        if memo.get(kind, (None,))[0] != key:
+            memo[kind] = (key, {(s, x) for s, x, p in src if self._here(p)})
+        return memo[kind][1]
 
     def state_mark(self, state: str, slot: str = "") -> str:
         """"conf" (LoTW), "paper" (card), "worked", or "" for one state and
-        column ("" = Mixed, a band like "20m", or CW / PHONE / DIGI)."""
+        column ("" = Mixed, a band like "20m", or CW / PHONE / DIGI), counting
+        only QSOs from the WAS place picked (was_place)."""
         key = (state, slot)
-        if key in self.state_confirmed:
+        if key in self._marks("conf"):
             return "conf"
-        if key in self.state_paper:
+        if key in self._marks("paper"):
             return "paper"
-        return "worked" if key in self.state_worked else ""
+        return "worked" if key in self._marks("worked") else ""
 
     def add_lotw_adif(self, text: str) -> int:
         """Add a LoTW report (lotwreport.adi). Returns records added."""
@@ -419,6 +449,7 @@ class Logbook:
                 my_grid=r.get("MY_GRIDSQUARE"),
                 cq_zone=cq,
                 state=r.get("STATE"),
+                place=place_of(r),
             )
         last_qsl = header.get("APP_LOTW_LASTQSL")
         if last_qsl and (self.lotw_last_qsl is None or last_qsl > self.lotw_last_qsl):
@@ -583,7 +614,7 @@ class Logbook:
             if group:
                 self.worked_mode.add((dxcc, group))
             paper_card = (r.get("QSL_RCVD") or "").strip().upper() in ("Y", "V")
-            self.add_state(r.get("STATE"), dxcc, band, group, paper=paper_card)
+            self.add_state(r.get("STATE"), dxcc, band, group, paper=paper_card, place=place_of(r))
             self._adif_grids(r, call, band, paper_card)
             self._adif_marathon(r, call, dxcc, cty)
             if paper_card:  # paper card received
@@ -751,7 +782,8 @@ class Logbook:
             "state_worked": sorted(map(list, self.state_worked)),
             "state_confirmed": sorted(map(list, self.state_confirmed)),
             "state_paper": sorted(map(list, self.state_paper)),
-            "states_from_file": self.states_from_file,
+            "states_version": self.states_version,
+            "was_place": self.was_place,
             "lotw_last_qsl": self.lotw_last_qsl,
             "lotw_last_qso_rx": self.lotw_last_qso_rx,
             "last_sync": self.last_sync,
@@ -790,10 +822,12 @@ class Logbook:
             lb.marathon_dxcc[int(y)] = set(s)
         for y, s in d.get("marathon_zones", {}).items():
             lb.marathon_zones[int(y)] = set(s)
-        lb.state_worked = {(a, b) for a, b in d.get("state_worked", [])}
-        lb.state_confirmed = {(a, b) for a, b in d.get("state_confirmed", [])}
-        lb.state_paper = {(a, b) for a, b in d.get("state_paper", [])}
-        lb.states_from_file = bool(d.get("states_from_file"))
+        def triples(key):  # 0.9.32 test builds kept (state, slot): place not known
+            return {(x[0], x[1], x[2] if len(x) > 2 else "") for x in d.get(key, [])}
+        lb.state_worked, lb.state_paper = triples("state_worked"), triples("state_paper")
+        lb.state_confirmed = triples("state_confirmed")
+        lb.states_version = int(d.get("states_version", 0))  # < 2: app/runtime reads them again
+        lb.was_place = d.get("was_place")
         lb.lotw_last_qsl = d.get("lotw_last_qsl")
         lb.lotw_last_qso_rx = d.get("lotw_last_qso_rx")
         lb.last_sync = d.get("last_sync")
@@ -834,3 +868,11 @@ def skip_line(skip: dict) -> str:
     what = " ".join(x for x in (skip.get("call") or "(no call)", skip.get("date"),
                                 skip.get("band"), skip.get("mode")) if x)
     return f"QSO {skip.get('n')}: {what}: {skip.get('reason')}"
+
+
+def place_of(r: dict, default_call: str | None = None) -> str:
+    """Where you were for a QSO, for WAS: "N4LR/MS" from STATION_CALLSIGN (or
+    OPERATOR, or your call) and MY_STATE. "N4LR/" when the record has no state."""
+    call = (r.get("STATION_CALLSIGN") or r.get("OPERATOR") or default_call or "").strip().upper()
+    st = (r.get("MY_STATE") or "").strip().upper()
+    return f"{call}/{st}" if (call or st) else ""

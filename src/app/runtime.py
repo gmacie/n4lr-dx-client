@@ -88,6 +88,7 @@ def load_runtime(folder: Path | None = None) -> Runtime:
         try:
             logbook = Logbook.load(lb_path)
             logbook.account = settings.get_default_account() or logbook.account
+            logbook.was_place = settings.was_place or None
             _states_from_lotw_file(folder, logbook, lb_path)
             needs = NeedsProvider(logbook)
         except Exception as e:
@@ -129,14 +130,16 @@ def _states_from_lotw_file(folder: Path, logbook: Logbook, lb_path: Path) -> Non
     """Once: the states of the LoTW confirmations already downloaded
     (lotw\\lotw-confirmations.adi), for a logbook synced before LRspots kept
     them. A full LoTW download gets any older ones."""
-    if logbook.states_from_file:
+    if logbook.states_version >= 2:
         return
     from services import lotw_files  # noqa: PLC0415
 
     f = lotw_files.folder(folder) / lotw_files.MERGED
+    # LoTW ones saved without a place (0.9.32 test builds) go; the file brings them back with one
+    logbook.state_confirmed = {x for x in logbook.state_confirmed if x[2]}
     try:
         n = logbook.add_lotw_states(f.read_text(encoding="utf-8", errors="replace")) if f.exists() else 0
-        logbook.states_from_file = True
+        logbook.states_version = 2
         logbook.save(lb_path)
         log.info("WAS: %d confirmed QSOs with a state from %s", n, f.name)
     except Exception:  # never stop the app over this

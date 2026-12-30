@@ -700,7 +700,11 @@ async def main(page: ft.Page):
     GridAwardView.on_new_confirmations = staticmethod(show_fills)  # FFMA, VUCC
     challenge = ChallengeView(rt.logbook, rt.cty)
     dxcc_view = DxccView(rt.logbook, rt.cty)
-    states_view = StatesView(rt.logbook, rt.cty, send_command, lambda: client is not None)
+    def set_was_place(p: str) -> None:  # States tab's "Count QSOs made from"
+        rt.settings.was_place = p
+        rt.settings.save()  # new spots are judged against it at once
+
+    states_view = StatesView(rt.logbook, rt.cty, send_command, lambda: client is not None, set_was_place)
     states_view.set_dialect(dialect[0])
     ffma = ffma_view(rt.logbook)
     vucc = vucc_view(rt.logbook)
@@ -774,6 +778,7 @@ async def main(page: ft.Page):
 
     def apply_logbook(lb) -> None:
         lb.account = rt.settings.get_default_account() or lb.account
+        lb.was_place = rt.settings.was_place or None
         rt.logbook, rt.needs = lb, NeedsProvider(lb)
         ctl.needs = rt.needs
         for v in (challenge, dxcc_view, states_view, ffma, vucc):

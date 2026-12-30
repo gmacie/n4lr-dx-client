@@ -195,6 +195,8 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
 
         if f_full.value or current is None:
             lb = Logbook(account=settings.get_default_account())
+            lb.was_place = settings.was_place or None
+            lb.states_version = 2  # this download brings the states with their places
             lb.dxcc_account_id = current.dxcc_account_id if current else None
             if current is not None:  # keep what your ADIF import added (worked is still worked)
                 lb.worked_dxcc |= current.worked_dxcc
@@ -203,6 +205,8 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
                 lb.paper_dxcc |= current.paper_dxcc
                 lb.paper_band |= current.paper_band
                 lb.paper_mode |= current.paper_mode
+                lb.state_paper |= current.state_paper  # WAS paper cards and worked states from your ADIF
+                lb.state_worked |= current.state_worked
                 for loc, bands in current.paper_grids_by_loc.items():
                     for band, grids in bands.items():
                         lb.paper_grids_by_loc[loc][band] |= grids
@@ -217,6 +221,7 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
         else:
             lb = Logbook.load(logbook_path) if logbook_path.exists() else Logbook()
             lb.account = settings.get_default_account()
+            lb.was_place = settings.was_place or None
         # what's confirmed before, to tell what this sync adds (not on the very first sync: all of it)
         # (from the saved logbook, not `current`: a second sync from the same dialog must not repeat them)
         try:
@@ -224,6 +229,7 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
             if logbook_path.exists():
                 old = Logbook.load(logbook_path)
                 old.account = settings.get_default_account()  # the same grids as after the sync
+                old.was_place = settings.was_place or None
                 before = fills_mod.snapshot(old)
         except Exception:  # noqa: BLE001 (an unreadable logbook: no list this time)
             before = None
