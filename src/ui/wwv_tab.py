@@ -36,16 +36,19 @@ def k_color(k: int) -> str | None:
 
 
 class WwvTab:
-    def __init__(self, log: WwvLog, send_command: Callable[[str], None], wcy_log: WwvLog | None = None):
+    def __init__(self, log: WwvLog, send_command: Callable[[str], None], wcy_log: WwvLog | None = None,
+                 command_for: Callable[[str, int], str] | None = None):
         self.logs = {"wwv": log, "wcy": wcy_log if wcy_log is not None else WwvLog()}  # (an empty log is falsy)
         self.mode = "wwv"
         self.send_command = send_command
+        # the node's own words for "show the last n" (app.dialects: SH/WWV/5, or sh/wwv 5 on DXSpider)
+        self.command_for = command_for or (lambda kind, n: f"SH/{kind.upper()}/{n}")
         self.list = ft.ListView(expand=True, spacing=0, item_extent=30, auto_scroll=True)
         self.count = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
 
         def show(n: int):
-            return ft.Button(content=ft.Text(str(n)), tooltip=f"Send SH/WWV/{n} (or SH/WCY/{n} with WCY)",
-                             on_click=lambda e: self.send_command(f"SH/{self.mode.upper()}/{n}"))
+            return ft.Button(content=ft.Text(str(n)), tooltip=f"Ask the node for its last {n} reports",
+                             on_click=lambda e: self.send_command(self.command_for(self.mode, n)))
 
         self.clear_btn = ft.Button(content=ft.Text("Clear WWV"), on_click=lambda e: self._clear())
         self.which = ft.RadioGroup(value="wwv", on_change=self._on_mode, content=ft.Row([

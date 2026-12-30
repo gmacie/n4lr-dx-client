@@ -84,6 +84,11 @@ class Dialect:
                 out.append(f"{cmd} {value.upper() if cmd.upper().endswith(('QRA', 'GRID')) else value}")
         return out
 
+    def reports(self, kind: str, n: int) -> str:
+        """The WWV tab's Show last n: kind "wwv" or "wcy". SH/WWV/5 is CC
+        Cluster's (and AR-Cluster's) form."""
+        return f"SH/{kind.upper()}/{n}"
+
     def ask_bands(self) -> str | None:
         return None
 
@@ -160,6 +165,9 @@ class CCCluster(Dialect):
 class DXSpider(Dialect):
     station_set = ("set/name", "set/qth", "set/qra")  # wiki.dxcluster.org
     station_show = "show/station"
+
+    def reports(self, kind: str, n: int) -> str:
+        return f"sh/{kind} {n}"  # DXSpider takes the count after a space ("SH/WCY/5": Unknown command)
 
 
 class ARCluster(Dialect):

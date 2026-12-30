@@ -372,7 +372,7 @@ async def main(page: ft.Page):
     alerts_tab = AlertsTab(ctl, alerts_changed, entity_items, speaker, call_lookup=call_dxcc)
     wwv_log = wwv.WwvLog()
     wcy_log = wwv.WwvLog()
-    wwv_tab = WwvTab(wwv_log, send_command, wcy_log)
+    wwv_tab = WwvTab(wwv_log, send_command, wcy_log, lambda kind, n: dialect[0].reports(kind, n))
 
     def stats_text() -> str:
         if not rt.logbook:

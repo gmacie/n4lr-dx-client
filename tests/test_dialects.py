@@ -62,3 +62,9 @@ def test_station_goes_after_startup():
     assert startup_commands(cfg, "cc") == ["set/ve7cc", "SET/NAME Gordy", "SET/QRA EM34"]
     assert startup_commands(cfg, "arcluster") == [
         "set beacon output off", "SET STATION NAME Gordy", "SET STATION GRID EM34"]
+
+
+def test_wwv_and_wcy_commands():
+    assert CC.reports("wcy", 5) == "SH/WCY/5"
+    assert dialect_for("arcluster").reports("wwv", 25) == "SH/WWV/25"
+    assert dialect_for("dxspider").reports("wcy", 5) == "sh/wcy 5"  # "SH/WCY/5": Unknown command on EA2CW-2
