@@ -43,6 +43,8 @@ class HelpTab:
                    spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Text("A DX cluster client for DXCC, Challenge and grid chasers, with HamAlert-style alerts.\n"
                     "Open source under the MIT License. © 2026 Gordy, N4LR.", size=13, color=HINT),
+            ft.Text("With thanks to Lee Sawkins, VE7CC, author of CC User and CC Cluster, "
+                    "whose work inspired LRspots.", size=13, italic=True, color=HINT),
             ft.Row([ft.Text("Data folder:", size=13, color=HINT),
                     ft.Text(str(data_dir()), size=13, font_family="Consolas", selectable=True)], spacing=8),
             ft.Row(([ft.TextButton(content=ft.Text("What's new"), icon=ft.Icons.NEW_RELEASES_OUTLINED,

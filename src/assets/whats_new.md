@@ -5,6 +5,11 @@
      after an upgrade (Help > What's new shows them any time), and the
      GitHub release for that version starts with the same text. -->
 
+## 0.9.32
+
+- A tribute on the Help tab to Lee Sawkins, VE7CC, author of CC User and CC
+  Cluster, whose work inspired LRspots.
+
 ## 0.9.31
 
 - **Your station details for the node**: Name and QTH on Settings > This app

@@ -7,6 +7,8 @@ Website: https://www.lrspots.com
 A DX cluster spot client for Windows that knows what you still need. It's built in Python and
 [Flet](https://flet.dev), and is in public beta.
 
+*With thanks to Lee Sawkins, VE7CC, author of CC User and CC Cluster, whose work inspired LRspots.*
+
 - **Live Spots** from any DX cluster (telnet), coloured by what each spot means to you: ATNO,
   ATNO CW / SSB / DIGI, DXCC Challenge band slots, FFMA and VUCC grids, your Watch list and alarms.
 - **Correct DXCC tracking:** 340 current entities, ARRL numbering, the same as LoTW.
