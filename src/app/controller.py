@@ -126,6 +126,20 @@ class Controller:
         self.engine = FilterEngine(triggers, clock=clock)
         self.home: tuple[float, float] | None = None
         self.set_home_grid(home_grid)
+        self.my_cont: str | None = None  # your continent (set_my_call): a pinned line keeps a spot heard there
+
+    def set_my_call(self, call: str | None) -> None:
+        """Your continent, from your callsign (CTY.DAT), for the pinned lines."""
+        hit = self.cty.lookup(call.split("-")[0]) if (self.cty and call) else None
+        self.my_cont = hit.cont if hit is not None else None
+
+    def _keeps(self, old: SpotRow, new: Spot) -> bool:
+        """Should a pinned line stay as it is, rather than show this newer spot?
+        Yes when the old one was spotted on your continent and the new one wasn't:
+        a spotter near you hearing the station says more about your chances
+        than a far-away skimmer. (The new spot still shows in the list below.)"""
+        mine = self.my_cont
+        return bool(mine) and old.spot.spotter_cont == mine and new.spotter_cont != mine
 
     def set_home_grid(self, grid: str | None) -> None:
         """Where bearings and distances are measured from."""
@@ -190,10 +204,12 @@ class Controller:
         self.rows.appendleft(row)
         self._drop_old()
         if row.highlighted:
-            # a newer spot of the same call/band replaces the pinned one
-            self.pinned = [p for p in self.pinned
-                           if not (p.spot.dx_call == spot.dx_call and p.spot.band == spot.band)]
-            self.pinned.insert(0, row)
+            # a newer spot of the same call/band replaces the pinned one, unless the pinned one
+            # was heard on your continent and this one wasn't (its time isn't changed either way)
+            same = [p for p in self.pinned if p.spot.dx_call == spot.dx_call and p.spot.band == spot.band]
+            if not any(self._keeps(p, spot) for p in same):
+                self.pinned = [p for p in self.pinned if p not in same]
+                self.pinned.insert(0, row)
         self._arrivals.append(self._clock())
         self.dirty = True
         return result.alerts

@@ -147,6 +147,7 @@ async def main(page: ft.Page):
     history = History(rt.folder / "history")  # spots of calls you track (Watch / alarm History ticks)
     ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users, home_grid=rt.settings.home_grid(),
                      keep_minutes=rt.settings.spot_minutes or 20, history=history)
+    ctl.set_my_call(rt.settings.callsign)  # your continent: pinned lines keep a spot heard there
     client: ClusterClient | None = None
     cluster_log: deque[str] = deque(maxlen=1000)
     session_file = cluster_log_mod.ClusterLogFile(rt.folder / "cluster.log")
@@ -498,6 +499,7 @@ async def main(page: ft.Page):
         s.callsign = new_call
         s.station_name, s.station_qth = name, qth
         live.set_callsign(s.callsign)
+        ctl.set_my_call(s.callsign)
         pw_ok = credentials.save_cluster_password(f_cluster_pw.value or "")
         listed = clusters.find(new_host, new_port)
         if listed is not None:
@@ -731,6 +733,7 @@ async def main(page: ft.Page):
     def apply_cty() -> None:
         rt.cty = CtyDat(cty_path)
         ctl.cty = challenge.cty = dxcc_view.cty = rt.cty
+        ctl.set_my_call(rt.settings.callsign)
         rt.problems = [p for p in rt.problems if "cty.dat" not in p.lower()]
         problems.controls = [ft.Text(p, color=ft.Colors.TERTIARY) for p in rt.problems]
         challenge.reload()
@@ -1329,6 +1332,7 @@ async def main(page: ft.Page):
         f_host.value, f_port.value = s.cluster_host, str(s.cluster_port)
         f_my_grid.value = s.my_grid
         ctl.set_home_grid(s.home_grid())
+        ctl.set_my_call(s.callsign)
         update_sun()
         if rt.logbook:
             apply_logbook(rt.logbook)  # picks up the new account

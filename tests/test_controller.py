@@ -222,3 +222,27 @@ def test_highlights_stay_pinned_as_long_as_spots_are_kept(cty):
     c.set_keep_minutes(10)
     c.visible_rows()
     assert c.pinned == []  # pin time follows the keep time
+
+
+def _sp_by(call, freq, spotter):
+    return Spot(dx_call=call, freq_khz=freq, spotter=spotter, comment="CW 10 dB")
+
+
+def test_pinned_line_keeps_a_spot_heard_on_your_continent(ctl):
+    ctl.set_my_call("N4LR-22")
+    assert ctl.my_cont == "NA"
+    ctl.on_spot(_sp_by("JA1ABC", 21025, "W3LPL-#"))  # heard in North America
+    ctl.on_spot(_sp_by("JA1ABC", 21026, "DL1ABC-#"))  # a newer one heard in Europe
+    assert [r.spot.spotter for r in ctl.pinned] == ["W3LPL"]  # the NA spot stays on top, time unchanged
+    assert ctl.rows[0].spot.spotter == "DL1ABC"  # the EU spot is still in the list
+    ctl.on_spot(_sp_by("JA1ABC", 21027, "K1TTT-#"))  # a newer NA one does replace it
+    assert [r.spot.freq_khz for r in ctl.pinned] == [21027]
+
+
+def test_pinned_line_newest_when_far_or_continent_unknown(ctl):
+    ctl.on_spot(_sp_by("JA1ABC", 21025, "W3LPL-#"))
+    ctl.on_spot(_sp_by("JA1ABC", 21026, "DL1ABC-#"))
+    assert ctl.pinned[0].spot.freq_khz == 21026  # no call set: the newest, as before
+    ctl.set_my_call("DL1XX")  # in Europe, a European spot of course replaces a US one
+    ctl.on_spot(_sp_by("JA1ABC", 21027, "W3LPL-#"))
+    assert ctl.pinned[0].spot.freq_khz == 21026

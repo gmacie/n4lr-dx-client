@@ -7,6 +7,10 @@
 
 ## 0.9.33
 
+- **Highlighted lines keep a spot heard near you.** When a needed station was
+  spotted on your continent, a newer spot of it from farther away no longer
+  replaces the highlighted line at the top (it still shows in the list below).
+  A newer spot from your continent does. Your continent comes from your callsign.
 - The Welcome screen for new users also asks for the cluster password (for
   nodes that want one) and, if you like, your Name and QTH.
 
