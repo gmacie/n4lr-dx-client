@@ -179,7 +179,15 @@ class LiveSpots:
 
         # --- band panel
         hidden = set(hidden_bands or [])
-        self.band_boxes = {b: ft.Checkbox(label=b, value=b not in hidden, on_change=self._on_band) for b in ALL_BANDS}
+        # each band: a tick box (show / hide it, saved) and its name (click: only that band, until clicked again)
+        self.band_boxes = {b: ft.Checkbox(value=b not in hidden, on_change=self._on_band) for b in ALL_BANDS}
+        self.solo: str | None = None
+        self.band_names = {b: ft.Container(ft.Text(b, size=14), padding=ft.Padding(6, 2, 6, 2), border_radius=6,
+                                           on_click=self._solo_click(b), ink=True, width=50,
+                                           tooltip=f"Show only {b} (click again for all your bands)")
+                           for b in ALL_BANDS}
+        self.band_rows = {b: ft.Row([self.band_boxes[b], self.band_names[b]], spacing=0, tight=True,
+                                    vertical_alignment=ft.CrossAxisAlignment.CENTER) for b in ALL_BANDS}
         self.node_off: set[str] = set()  # bands the cluster node sends nothing on: not shown at all
         self.set_node_off(node_off or set())
         panel = ft.Container(
@@ -188,11 +196,14 @@ class LiveSpots:
                             ft.Text("(local filter)", size=12, color=ft.Colors.TERTIARY)],
                            spacing=0, tooltip="Hides spots in this app only. The cluster still sends them; "
                                               "use cluster commands (the ? by Send) to filter at the server."),
-                 ft.TextButton(content=ft.Text("All"), on_click=lambda e: self._set_all_bands(True)),
-                 ft.TextButton(content=ft.Text("None"), on_click=lambda e: self._set_all_bands(False)),
-                 *self.band_boxes.values()],
-                spacing=2, scroll=ft.ScrollMode.AUTO),
-            width=130, padding=12, border_radius=8,
+                 ft.Row([ft.TextButton(content=ft.Text("All"), on_click=lambda e: self._set_all_bands(True),
+                                       style=ft.ButtonStyle(padding=ft.Padding(4, 0, 4, 0))),
+                         ft.TextButton(content=ft.Text("None"), on_click=lambda e: self._set_all_bands(False),
+                                       style=ft.ButtonStyle(padding=ft.Padding(4, 0, 4, 0)))],
+                        spacing=0, tight=True),
+                 *self.band_rows.values()],
+                spacing=0, scroll=ft.ScrollMode.AUTO),
+            width=104, padding=ft.Padding(6, 10, 4, 10), border_radius=8,
             bgcolor=ft.Colors.with_opacity(0.06, ft.Colors.ON_SURFACE))
 
         top = ft.Row([ft.Column([filter_row, spot_row], spacing=10),
@@ -500,8 +511,25 @@ class LiveSpots:
         self._save_bands()
 
     def _apply_bands(self) -> None:
-        self.ctl.bands = {b for b, cb in self.band_boxes.items() if cb.value and b not in self.node_off}
+        ticked = {b for b, cb in self.band_boxes.items() if cb.value and b not in self.node_off}
+        if self.solo and self.solo not in self.node_off:
+            self.ctl.bands = {self.solo}  # just that band, spots and highlights, until its name is clicked again
+        else:
+            self.solo = None
+            self.ctl.bands = ticked
+        for b, name in self.band_names.items():
+            on = b == self.solo
+            name.bgcolor = ft.Colors.PRIMARY if on else None
+            name.content.color = ft.Colors.ON_PRIMARY if on else None
+            name.content.weight = ft.FontWeight.BOLD if on else None
         self.ctl.dirty = True
+
+    def _solo_click(self, band: str):
+        def click(e):
+            self.solo = None if self.solo == band else band
+            self._apply_bands()
+            e.page.update()
+        return click
 
     def _send_spot(self, e) -> None:
         """DX <freq kHz> <call> <comment>, after a quick check of the fields."""
@@ -525,8 +553,8 @@ class LiveSpots:
         """Bands the cluster node doesn't send (Settings > Cluster node): their
         tick boxes are hidden, and so are any of their spots."""
         self.node_off = set(bands)
-        for b, cb in self.band_boxes.items():
-            cb.visible = b not in self.node_off
+        for b, row in self.band_rows.items():
+            row.visible = b not in self.node_off
         self._apply_bands()
 
     def _save_bands(self) -> None:
@@ -534,6 +562,7 @@ class LiveSpots:
             self.on_bands([b for b, cb in self.band_boxes.items() if not cb.value])
 
     def _set_all_bands(self, on: bool):
+        self.solo = None  # All / None: back to the tick boxes
         for cb in self.band_boxes.values():
             cb.value = on
         self._on_band(None)

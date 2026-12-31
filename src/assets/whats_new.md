@@ -7,6 +7,9 @@
 
 ## 0.9.33
 
+- **Click a band's name on Live Spots to see only that band** (spots and
+  highlights); click it again for all your bands. The tick boxes still show or
+  hide bands as before, and the band panel is narrower.
 - **Highlighted lines keep a spot heard near you.** When a needed station was
   spotted on your continent, a newer spot of it from farther away no longer
   replaces the highlighted line at the top (it still shows in the list below).
