@@ -36,7 +36,8 @@ def _valid_grid(g: str) -> bool:
 
 
 def first_run_dialog(page: ft.Page, settings: Settings, on_done: Callable[[], Awaitable[None]]) -> ft.AlertDialog:
-    """Callsign, grid, cluster server. Saves settings and calls on_done()."""
+    """Callsign, grid, cluster server (and its password, your name and QTH, if
+    you like). Saves settings and calls on_done()."""
     f_call = ft.TextField(label="Your callsign", hint_text=CALL_RE_HINT, width=220, autofocus=True,
                           capitalization=ft.TextCapitalization.CHARACTERS)
     f_ssid = ft.TextField(label="SSID (optional)", hint_text="e.g. 22 for N4LR-22", width=220)
@@ -46,6 +47,10 @@ def first_run_dialog(page: ft.Page, settings: Settings, on_done: Callable[[], Aw
     f_server = ft.Dropdown(label="Cluster server", width=460, menu_height=360, enable_filter=True, editable=True,
                            value=default.node if default else None,
                            options=[ft.DropdownOption(key=x.node, text=x.label) for x in clusters.servers()])
+    f_pw = ft.TextField(label="Cluster password (optional)", password=True, can_reveal_password=True, width=220,
+                        tooltip="Only if your cluster node asks for one. Kept in your system's password store, not in a file.")
+    f_name = ft.TextField(label="Name (optional)", hint_text="e.g. Gordy", width=220)
+    f_qth = ft.TextField(label="QTH (optional)", hint_text="Town, State", width=220)
     err = ft.Text("", color=ft.Colors.ERROR)
 
     async def save(e):
@@ -64,6 +69,11 @@ def first_run_dialog(page: ft.Page, settings: Settings, on_done: Callable[[], Aw
             srv = clusters.by_node(f_server.value)
             settings.callsign = f"{call}-{ssid}" if ssid else call
             settings.cluster_host, settings.cluster_port = srv.host, srv.port
+            settings.cluster_software = srv.software or "cc"
+            settings.station_name = " ".join((f_name.value or "").split())
+            settings.station_qth = " ".join((f_qth.value or "").split())
+            if f_pw.value:
+                credentials.save_cluster_password(f_pw.value)
             settings.add_account(Account.simple(call, grid[:4]), make_default=True)
             settings.my_grid = grid if len(grid) == 6 else ""
             page.pop_dialog()
@@ -75,10 +85,13 @@ def first_run_dialog(page: ft.Page, settings: Settings, on_done: Callable[[], Aw
         modal=True,
         title=ft.Text("Welcome to LRspots"),
         content=ft.Column([
-            ft.Text("Three things to get started. You can change them later in Settings."),
-            ft.Row([f_call, f_ssid]), f_grid, f_server,
-            ft.Text("The grid is used for bearings, distances, sunrise/sunset, and your VUCC/FFMA account.",
-                    size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+            ft.Text("Three things to get started (the rest are optional). You can change them all later "
+                    "in Settings."),
+            ft.Row([f_call, f_ssid]), ft.Row([f_grid, f_pw]), f_server,
+            ft.Row([f_name, f_qth]),
+            ft.Text("The grid is used for bearings, distances, sunrise/sunset, and your VUCC/FFMA account. "
+                    "The password is only for nodes that ask for one. Name and QTH are sent to the node "
+                    "at login, for its user list.", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
             err,
         ], tight=True, spacing=12, width=480),
         actions=[ft.Button(content=ft.Text("Start"), on_click=save)],

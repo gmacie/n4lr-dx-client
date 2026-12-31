@@ -5,6 +5,11 @@
      after an upgrade (Help > What's new shows them any time), and the
      GitHub release for that version starts with the same text. -->
 
+## 0.9.33
+
+- The Welcome screen for new users also asks for the cluster password (for
+  nodes that want one) and, if you like, your Name and QTH.
+
 ## 0.9.32
 
 - **New States tab: WAS**, the 50 US states from LoTW and your ADIF, by mode
