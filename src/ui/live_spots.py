@@ -197,13 +197,13 @@ class LiveSpots:
                            spacing=0, tooltip="Hides spots in this app only. The cluster still sends them; "
                                               "use cluster commands (the ? by Send) to filter at the server."),
                  ft.Row([ft.TextButton(content=ft.Text("All"), on_click=lambda e: self._set_all_bands(True),
-                                       style=ft.ButtonStyle(padding=ft.Padding(4, 0, 4, 0))),
+                                       style=ft.ButtonStyle(padding=ft.Padding(2, 0, 2, 0)), width=38),
                          ft.TextButton(content=ft.Text("None"), on_click=lambda e: self._set_all_bands(False),
-                                       style=ft.ButtonStyle(padding=ft.Padding(4, 0, 4, 0)))],
+                                       style=ft.ButtonStyle(padding=ft.Padding(2, 0, 2, 0)), width=58)],
                         spacing=0, tight=True),
                  *self.band_rows.values()],
                 spacing=0, scroll=ft.ScrollMode.AUTO),
-            width=104, padding=ft.Padding(6, 10, 4, 10), border_radius=8,
+            width=110, padding=ft.Padding(6, 10, 4, 10), border_radius=8,
             bgcolor=ft.Colors.with_opacity(0.06, ft.Colors.ON_SURFACE))
 
         top = ft.Row([ft.Column([filter_row, spot_row], spacing=10),
