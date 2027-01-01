@@ -38,7 +38,7 @@ def test_add_remove_normalise_and_round_trip():
     bl.add("spotters", "w3lpl")
     assert bl.blocks(sp("D2UY"))
     back = BlockList.from_dict(bl.to_dict())
-    assert back.to_dict() == {"calls": ["D2UY"], "spotters": ["W3LPL"], "nodes": [], "words": []}
+    assert back.to_dict() == {"calls": ["D2UY"], "spotters": ["W3LPL"], "nodes": [], "words": [], "beacons": False}
     back.remove("calls", "D2UY")
     assert not back.blocks(sp("D2UY", spotter="K3LR"))
 
@@ -85,3 +85,24 @@ def test_blocking_a_skimmer_with_its_rbn_marker():
     assert not bl.blocks(sp("JA1ABC", spotter="VU2OY"))  # his own (human) spots still show
     assert BlockList(spotters=["VU2OY"]).blocks(skimmer)  # without -#: both
     assert BlockList(spotters=["VU2*-#"]).blocks(skimmer)  # wildcards too
+
+
+def test_ncdxf_beacons():
+    from engine import Spot
+    from app.blocklist import BEACON_CALLS, BlockList, is_ncdxf_beacon
+
+    assert len(BEACON_CALLS) == 18 and {"4U1UN", "KH6RS", "CS3B", "ZS6DN", "LU4AA", "YV5B"} <= BEACON_CALLS
+
+    def sp(call, freq):
+        return Spot(dx_call=call, freq_khz=freq, spotter="K3FEF-#", comment="CW 11 dB 19 WPM NCDXF BCN")
+
+    assert is_ncdxf_beacon(sp("CS3B", 18110.0)) and is_ncdxf_beacon(sp("KH6RS", 18110.9))
+    assert is_ncdxf_beacon(sp("ZS6DN", 14100.1)) and is_ncdxf_beacon(sp("4U1UN", 28200))
+    assert not is_ncdxf_beacon(sp("KH6RS", 14025))  # working people: not the beacon
+    assert not is_ncdxf_beacon(sp("K1ABC", 18110))
+    bl = BlockList()
+    assert not bl.blocks(sp("CS3B", 18110))  # off until turned on
+    bl.beacons = True
+    assert bl.reason(sp("CS3B", 18110)) == "NCDXF beacon" and not bl.blocks(sp("CS3B", 7025))
+    again = BlockList.from_dict(bl.to_dict())
+    assert again.beacons and again.blocks(sp("LU4AA", 21150))

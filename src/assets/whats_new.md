@@ -14,6 +14,9 @@
   countries and zones again on each of 80 to 10 m (WARC included), with a
   column and zone row per band and the Challenge score. Spots new on their
   band are highlighted in light green.
+- **Hide the NCDXF beacons** (Block tab): the 18 NCDXF/IARU beacons on their
+  five frequencies no longer fill Live Spots. The same calls elsewhere still
+  show. The list is in ncdxf_beacons.json if it ever changes.
 - Alarms can use New Marathon country / zone and New Marathon Challenge band
   country / zone under Needed for me.
 - A Full LoTW download no longer drops the Marathon countries from your ADIF

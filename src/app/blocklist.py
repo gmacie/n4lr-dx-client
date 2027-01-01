@@ -16,8 +16,10 @@ Alerts say. Entries may use the wildcards * and ?.
 from __future__ import annotations
 
 import fnmatch
+import json
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from engine import Spot
 from engine.triggers import base_call
@@ -62,12 +64,39 @@ def _spotter_call(s: str | None) -> str:
     return s.split("-")[0] if "-" in s else s
 
 
+BEACONS_FILE = Path(__file__).resolve().parent.parent / "services" / "data" / "ncdxf_beacons.json"
+BEACON_SLACK_KHZ = 1.5  # skimmers read the beacon frequency a little off
+
+
+def load_beacons(path: Path = BEACONS_FILE) -> tuple[frozenset[str], tuple[float, ...]]:
+    """The NCDXF/IARU beacons (calls, frequencies in kHz) from ncdxf_beacons.json."""
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        return (frozenset(c.strip().upper() for c in d.get("calls", []) if c.strip()),
+                tuple(float(f) for f in d.get("freqs_khz", [])))
+    except (OSError, ValueError, TypeError):
+        return frozenset(), ()
+
+
+BEACON_CALLS, BEACON_FREQS = load_beacons()
+
+
+def is_ncdxf_beacon(spot: Spot) -> bool:
+    """One of the 18 NCDXF beacons on (or near) one of its five frequencies.
+    The same call elsewhere (KH6RS working a pileup) isn't a beacon."""
+    call = base_call((spot.dx_call or "").upper())
+    if call not in BEACON_CALLS or not spot.freq_khz:
+        return False
+    return any(abs(spot.freq_khz - f) <= BEACON_SLACK_KHZ for f in BEACON_FREQS)
+
+
 @dataclass
 class BlockList:
     calls: list[str] = field(default_factory=list)
     spotters: list[str] = field(default_factory=list)
     nodes: list[str] = field(default_factory=list)
     words: list[str] = field(default_factory=list)
+    beacons: bool = False  # hide the NCDXF/IARU beacons (ncdxf_beacons.json)
 
     def __post_init__(self):
         self._compile()
@@ -98,7 +127,10 @@ class BlockList:
         self._compile()
 
     def reason(self, spot: Spot) -> str | None:
-        """Why a spot is blocked ("DX call", "spotter", "node", "comment"), or None."""
+        """Why a spot is blocked ("NCDXF beacon", "DX call", "spotter", "node",
+        "comment"), or None."""
+        if self.beacons and is_ncdxf_beacon(spot):
+            return "NCDXF beacon"
         if self._calls and spot.dx_call:
             c = spot.dx_call.upper()
             if self._calls.fullmatch(c) or self._calls.fullmatch(base_call(c)):
@@ -123,9 +155,10 @@ class BlockList:
         return self.reason(spot) is not None
 
     def to_dict(self) -> dict:
-        return {k: list(self.items(k)) for k in KINDS}
+        return {**{k: list(self.items(k)) for k in KINDS}, "beacons": self.beacons}
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "BlockList":
         d = d or {}
-        return cls(**{k: [e for e in (normalise(x, k) for x in d.get(k) or []) if e] for k in KINDS})
+        return cls(**{k: [e for e in (normalise(x, k) for x in d.get(k) or []) if e] for k in KINDS},
+                   beacons=bool(d.get("beacons")))

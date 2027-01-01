@@ -11,7 +11,7 @@ from typing import Callable
 
 import flet as ft
 
-from app.blocklist import KINDS, LABELS, BlockList
+from app.blocklist import BEACON_CALLS, KINDS, LABELS, BlockList
 
 CARD = ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE)
 DIVIDER = ft.Colors.with_opacity(0.12, ft.Colors.ON_SURFACE)
@@ -43,6 +43,9 @@ class BlockTab:
         self.counts = {k: ft.Text("", size=12, color=HINT) for k in KINDS}
         self.err = ft.Text("", color=ft.Colors.ERROR, size=12)
         self.session = ft.Text("", size=12, color=HINT)
+        self.beacon_switch = ft.Switch(label="Hide the NCDXF beacons", value=self.bl.beacons,
+                                       on_change=self._on_beacons,
+                                       tooltip="The NCDXF/IARU beacon network (the list is in ncdxf_beacons.json)")
 
         def card(k):
             return ft.Container(ft.Column([
@@ -63,6 +66,10 @@ class BlockTab:
                             "and Alarms. Wildcards * and ? work. To block straight from a spot, turn on "
                             "the Block column in Settings > Spot table.", size=12, color=HINT, expand=True),
                     self.session], spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ft.Row([self.beacon_switch, ft.Text(
+                f"The {len(BEACON_CALLS)} beacons (4U1UN, W6WX, KH6RS, CS3B...) on their five frequencies, "
+                "14100, 18110, 21150, 24930 and 28200 kHz. The same calls anywhere else still show.",
+                size=12, color=HINT, expand=True)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             self.err,
             ft.Row([card(k) for k in KINDS], spacing=12, expand=True,
                    vertical_alignment=ft.CrossAxisAlignment.STRETCH),
@@ -112,6 +119,12 @@ class BlockTab:
         else:
             self.err.value = ""
             f.value = ""
+
+    def _on_beacons(self, e) -> None:
+        self.bl.beacons = bool(self.beacon_switch.value)
+        self.on_changed(self.bl)
+        self.rebuild()
+        e.page.update()
 
     def _remove(self, kind: str, value: str) -> None:
         self.bl.remove(kind, value)

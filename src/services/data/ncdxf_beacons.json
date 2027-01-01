@@ -1,0 +1,8 @@
+{
+  "source": "https://www.ncdxf.org/beacon/beaconlocations.html",
+  "updated": "2027-01-01",
+  "note": "The NCDXF/IARU International Beacon Project: each beacon sends on all five frequencies in turn. LRspots hides a spot of one of these calls within 1.5 kHz of a beacon frequency, when Block > NCDXF beacons is on. Edit this file if the list changes.",
+  "freqs_khz": [14100, 18110, 21150, 24930, 28200],
+  "calls": ["4U1UN", "VE8AT", "W6WX", "KH6RS", "ZL6B", "VK6RBP", "JA2IGY", "RR9O", "VR2B",
+            "4S7B", "ZS6DN", "5Z4B", "4X6TU", "OH2B", "CS3B", "LU4AA", "OA4B", "YV5B"]
+}
