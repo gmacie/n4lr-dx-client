@@ -45,6 +45,7 @@ from .help_tab import HelpTab
 from .history_tab import HistoryTab
 from .challenge import ChallengeView
 from .dxcc_tab import DxccView
+from .marathon_tab import MarathonView
 from .states_tab import StatesView
 from .grids import GridAwardView, ffma_view, vucc_view
 from .command_bar import CommandBar
@@ -142,7 +143,8 @@ async def main(page: ft.Page):
     logbook_mod.ZONE_OF = zone_of
     page.theme_mode = ft.ThemeMode.LIGHT if rt.settings.theme == "light" else ft.ThemeMode.DARK
     rt.triggers = alerts.order(apply_switches(rt.triggers, rt.settings.show_ffma, rt.settings.show_vucc,
-                                              rt.settings.show_dxcc, rt.settings.show_states))
+                                              rt.settings.show_dxcc, rt.settings.show_states,
+                                              rt.settings.show_marathon, rt.settings.marathon_challenge))
     rt.save_triggers(rt.triggers)
     history = History(rt.folder / "history")  # spots of calls you track (Watch / alarm History ticks)
     ctl = Controller(rt.triggers, rt.cty, rt.needs, rt.lotw_users, home_grid=rt.settings.home_grid(),
@@ -708,6 +710,13 @@ async def main(page: ft.Page):
 
     states_view = StatesView(rt.logbook, rt.cty, send_command, lambda: client is not None, set_was_place)
     states_view.set_dialect(dialect[0])
+
+    def set_marathon_challenge(on: bool) -> None:  # the Marathon tab's Challenge switch
+        rt.settings.marathon_challenge = on
+        rt.settings.save()
+        apply_award_switches()
+
+    marathon_view = MarathonView(rt.logbook, rt.cty, rt.settings.marathon_challenge, set_marathon_challenge)
     ffma = ffma_view(rt.logbook)
     vucc = vucc_view(rt.logbook)
     cty_path = rt.folder / "cty.dat"
@@ -732,7 +741,7 @@ async def main(page: ft.Page):
 
     def apply_cty() -> None:
         rt.cty = CtyDat(cty_path)
-        ctl.cty = challenge.cty = dxcc_view.cty = rt.cty
+        ctl.cty = challenge.cty = dxcc_view.cty = marathon_view.cty = rt.cty
         ctl.set_my_call(rt.settings.callsign)
         rt.problems = [p for p in rt.problems if "cty.dat" not in p.lower()]
         problems.controls = [ft.Text(p, color=ft.Colors.TERTIARY) for p in rt.problems]
@@ -784,7 +793,7 @@ async def main(page: ft.Page):
         lb.was_place = rt.settings.was_place or None
         rt.logbook, rt.needs = lb, NeedsProvider(lb)
         ctl.needs = rt.needs
-        for v in (challenge, dxcc_view, states_view, ffma, vucc):
+        for v in (challenge, dxcc_view, states_view, marathon_view, ffma, vucc):
             v.logbook = lb
             v.reload()
         rt.problems = [p for p in rt.problems if "logbook" not in p.lower()]
@@ -928,13 +937,19 @@ async def main(page: ft.Page):
         s.show_ffma, s.show_vucc = bool(sw_ffma.value), bool(sw_vucc.value)
         s.show_dxcc = bool(sw_dxcc.value)
         s.show_states = bool(sw_states.value)
+        s.show_marathon = bool(sw_marathon.value)
         s.save()
-        for t in apply_switches(list(ctl.triggers), s.show_ffma, s.show_vucc, s.show_dxcc, s.show_states):
+        apply_award_switches()
+        build_tabs(keep="Settings")
+        lotw_status.value = lotw_text()
+
+    def apply_award_switches() -> None:
+        """The built-in highlights follow the award tabs' switches (and the Marathon Challenge's)."""
+        for t in apply_switches(list(ctl.triggers), s.show_ffma, s.show_vucc, s.show_dxcc, s.show_states,
+                                s.show_marathon, s.marathon_challenge):
             ctl.set_trigger_enabled(t.id, t.enabled)
         rt.save_triggers(ctl.triggers)
         live.rebuild_chips()
-        build_tabs(keep="Settings")
-        lotw_status.value = lotw_text()
 
     sw_ffma = ft.Switch(label="FFMA tab (Fred Fish Memorial Award: 488 grids on 6m)", value=s.show_ffma,
                         on_change=on_optional)
@@ -942,11 +957,14 @@ async def main(page: ft.Page):
     sw_dxcc = ft.Switch(label="DXCC tab (Mixed, Digital, SSB, CW)", value=s.show_dxcc, on_change=on_optional)
     sw_states = ft.Switch(label="States tab (WAS: the 50 US states, and the node's state filter)",
                           value=s.show_states, on_change=on_optional)
+    sw_marathon = ft.Switch(label="Marathon tab (CQ DX Marathon: countries and zones worked this year)",
+                            value=s.show_marathon, on_change=on_optional)
     optional_section = ft.Column([
         ft.Text("Award tabs", size=16, weight=ft.FontWeight.BOLD),
-        ft.Text("Turn on to show the tab. FFMA and VUCC also highlight spots in needed grids.",
+        ft.Text("Turn on to show the tab. Each also highlights the spots it still needs (FFMA and VUCC "
+                "needed grids, States needed states, Marathon countries and zones not worked this year).",
                 size=12, color=ft.Colors.ON_SURFACE_VARIANT),
-        sw_dxcc, sw_states, sw_ffma, sw_vucc], spacing=6)
+        sw_dxcc, sw_states, sw_marathon, sw_ffma, sw_vucc], spacing=6)
 
     # ---- backups: a zip of your files in Documents\N4LR DX Client backups
     backup_note = ft.Text("", size=12, color=ft.Colors.ON_SURFACE_VARIANT)
@@ -1152,6 +1170,7 @@ async def main(page: ft.Page):
         ("Challenge", ft.Icons.EMOJI_EVENTS, ft.Container(challenge.control, padding=pad)),
         ("DXCC", ft.Icons.PUBLIC, ft.Container(dxcc_view.control, padding=pad)),
         ("States", ft.Icons.FLAG_OUTLINED, ft.Container(states_view.control, padding=pad)),
+        ("Marathon", ft.Icons.DIRECTIONS_RUN, ft.Container(marathon_view.control, padding=pad)),
         ("FFMA", ft.Icons.GRID_ON, ft.Container(ffma.control, padding=pad)),
         ("VUCC", ft.Icons.MAP, ft.Container(vucc.control, padding=pad)),
         ("Alarms", ft.Icons.NOTIFICATIONS_ACTIVE, ft.Container(alerts_tab.control, padding=pad)),
@@ -1184,7 +1203,8 @@ async def main(page: ft.Page):
 
     def build_tabs(keep: str | None = None) -> None:
         """Show the tabs, leaving out FFMA / VUCC when they're turned off."""
-        hidden = {n for n, on in (("DXCC", s.show_dxcc), ("States", s.show_states), ("FFMA", s.show_ffma),
+        hidden = {n for n, on in (("DXCC", s.show_dxcc), ("States", s.show_states),
+                                  ("Marathon", s.show_marathon), ("FFMA", s.show_ffma),
                                   ("VUCC", s.show_vucc)) if not on}
         tab_defs[:] = [t for t in all_tabs if t[0] not in hidden]
         tab_bar.tabs = [ft.Tab(label=n, icon=i) for n, i, _ in tab_defs]

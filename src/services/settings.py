@@ -201,6 +201,8 @@ class Settings:
     show_vucc: bool = False
     show_dxcc: bool = True  # the DXCC tab (Mixed, Digital, SSB, CW)
     show_states: bool = True  # the States tab (WAS) and its spot colour; Alarms keep their State field
+    show_marathon: bool = False  # the CQ DX Marathon tab and its spot colour (every country is new on Jan 1)
+    marathon_challenge: bool = False  # and its Challenge (80-10 m by band), switched on that tab
     was_place: str = ""  # WAS counts QSOs made from here ("N4LR/MS", like a LoTW WAS account); "" = all
     adif_file: str | None = None  # last ADIF imported (Settings > Data > Import ADIF)
     # phone notifications: WhatsApp (CallMeBot) / ntfy, see services/notify.NotifySettings

@@ -90,6 +90,7 @@ def load_runtime(folder: Path | None = None) -> Runtime:
             logbook.account = settings.get_default_account() or logbook.account
             logbook.was_place = settings.was_place or None
             _states_from_lotw_file(folder, logbook, lb_path)
+            _marathon_from_lotw_files(folder, logbook, lb_path)
             needs = NeedsProvider(logbook)
         except Exception as e:
             problems.append(f"logbook.json couldn't be read ({type(e).__name__})")
@@ -144,3 +145,25 @@ def _states_from_lotw_file(folder: Path, logbook: Logbook, lb_path: Path) -> Non
         log.info("WAS: %d confirmed QSOs with a state from %s", n, f.name)
     except Exception:  # never stop the app over this
         log.exception("WAS: couldn't read the states from %s", f)
+
+
+def _marathon_from_lotw_files(folder: Path, logbook: Logbook, lb_path: Path) -> None:
+    """Once: the Marathon Challenge's bands from the LoTW downloads already
+    saved (the confirmations file and the latest all-QSOs downloads), for a
+    logbook from before the Challenge was counted."""
+    if logbook.marathon_version >= 2:
+        return
+    from services import lotw_files  # noqa: PLC0415
+
+    base = lotw_files.folder(folder)
+    files = [base / lotw_files.MERGED, *sorted((base / lotw_files.DOWNLOADS).glob("*.adi"))]
+    n = 0
+    try:
+        for f in files:
+            if f.exists():
+                n += logbook.add_lotw_marathon(f.read_text(encoding="utf-8", errors="replace"))
+        logbook.marathon_version = 2
+        logbook.save(lb_path)
+        log.info("Marathon: %d QSOs read again from the saved LoTW files for the Challenge", n)
+    except Exception:  # never stop the app over this
+        log.exception("Marathon: couldn't read the saved LoTW files")

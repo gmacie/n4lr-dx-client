@@ -28,6 +28,9 @@ NEW_BAND_STATE = "new_band_state"  # a state not confirmed on this band
 # --- DX Marathon (calendar year, worked counts, no confirmation) -------
 NEW_MARATHON_DXCC = "new_marathon_dxcc"  # entity not worked yet this year
 NEW_MARATHON_ZONE = "new_marathon_zone"  # CQ zone not worked yet this year
+# the Marathon Challenge: not worked yet this year on this band (80-10 m)
+NEW_MARATHON_BAND_DXCC = "new_marathon_band_dxcc"
+NEW_MARATHON_BAND_ZONE = "new_marathon_band_zone"
 
 ALL = frozenset(
     {
@@ -41,6 +44,8 @@ ALL = frozenset(
         NEW_FFMA_GRID,
         NEW_MARATHON_DXCC,
         NEW_MARATHON_ZONE,
+        NEW_MARATHON_BAND_DXCC,
+        NEW_MARATHON_BAND_ZONE,
         NEW_STATE,
         NEW_BAND_STATE,
     }

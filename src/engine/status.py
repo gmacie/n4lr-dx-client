@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import needs as N
-from .logbook import Logbook, norm_grid
+from .logbook import MARATHON_CHALLENGE_BANDS, Logbook, marathon_band, norm_grid
 from .spot import Spot
 from .states import was_state
 
@@ -41,11 +41,17 @@ class NeedsProvider:
                 if (dxcc, mg) in lb.worked_mode:
                     tags.add(N.WORKED_MODE_DXCC)
             year = spot.time.year
-            if dxcc not in lb.marathon_dxcc.get(year, ()):
+            if marathon_band(band) and dxcc not in lb.marathon_dxcc.get(year, ()):
                 tags.add(N.NEW_MARATHON_DXCC)
+            if band in MARATHON_CHALLENGE_BANDS and (dxcc, band) not in lb.marathon_band_dxcc.get(year, ()):
+                tags.add(N.NEW_MARATHON_BAND_DXCC)
 
-        if spot.dx_cq and spot.dx_cq not in lb.marathon_zones.get(spot.time.year, ()):
-            tags.add(N.NEW_MARATHON_ZONE)
+        if spot.dx_cq and marathon_band(band):
+            year = spot.time.year
+            if spot.dx_cq not in lb.marathon_zones.get(year, ()):
+                tags.add(N.NEW_MARATHON_ZONE)
+            if band in MARATHON_CHALLENGE_BANDS and (spot.dx_cq, band) not in lb.marathon_band_zones.get(year, ()):
+                tags.add(N.NEW_MARATHON_BAND_ZONE)
 
         st = was_state(spot.dx_state, dxcc)
         if st:  # WAS: confirmed by LoTW or a paper card ("" = any band)

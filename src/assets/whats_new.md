@@ -7,7 +7,17 @@
 
 ## 0.9.34
 
-- Small fixes and improvements.
+- **The CQ DX Marathon has its own tab** (it was on the DXCC tab). Turn it on
+  in Settings > This app > Award tabs. Spots of a country or zone you haven't
+  worked this year are highlighted in teal.
+- **The Marathon Challenge**: a switch on the Marathon tab counts the same
+  countries and zones again on each of 80 to 10 m (WARC included), with a
+  column and zone row per band and the Challenge score. Spots new on their
+  band are highlighted in light green.
+- Alarms can use New Marathon country / zone and New Marathon Challenge band
+  country / zone under Needed for me.
+- A Full LoTW download no longer drops the Marathon countries from your ADIF
+  imports.
 
 ## 0.9.33
 

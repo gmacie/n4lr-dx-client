@@ -220,6 +220,11 @@ def lotw_sync_dialog(page: ft.Page, settings: Settings, logbook_path, current: L
                 lb.paper_mode |= current.paper_mode
                 lb.state_paper |= current.state_paper  # WAS paper cards and worked states from your ADIF
                 lb.state_worked |= current.state_worked
+                for src, dst in ((current.marathon_dxcc, lb.marathon_dxcc), (current.marathon_zones, lb.marathon_zones),
+                                 (current.marathon_band_dxcc, lb.marathon_band_dxcc),
+                                 (current.marathon_band_zones, lb.marathon_band_zones)):
+                    for y, v in src.items():  # the Marathon counts worked, ADIF imports included
+                        dst[y] |= v
                 for loc, bands in current.paper_grids_by_loc.items():
                     for band, grids in bands.items():
                         lb.paper_grids_by_loc[loc][band] |= grids

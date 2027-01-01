@@ -21,6 +21,8 @@ AMBER_200 = "#FFE082"
 CYAN_200 = "#80DEEA"
 BLUE_700 = "#1976D2"
 LAVENDER_200 = "#B39DDB"  # WAS (0.9.32)
+TEAL_200 = "#80CBC4"  # CQ DX Marathon (0.9.34)
+LIGHT_GREEN_200 = "#C5E1A5"  # its Challenge
 
 
 def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = None) -> list[Trigger]:
@@ -47,6 +49,7 @@ def starter_triggers(watch: list[str] | None = None, voice: list[str] | None = N
             actions=[{"type": "highlight", "color": ORANGE_400}, {"type": "bold"}],
         ),
         was_trigger(),
+        *marathon_triggers(),
         Trigger(
             id="ffma", name="FFMA",
             conditions={"needs": {"any": ["new_ffma_grid"]}},
@@ -88,18 +91,33 @@ def was_trigger() -> Trigger:
     )
 
 
+def marathon_triggers() -> list[Trigger]:
+    """CQ DX Marathon: a country or zone not worked yet this year (follows the
+    Marathon tab's switch), and the Challenge: not yet on this band, 80-10 m
+    (follows the Challenge switch on that tab). Worked is enough."""
+    return [
+        Trigger(id="marathon", name="Marathon", enabled=False,  # on with the Marathon tab
+                conditions={"needs": {"any": ["new_marathon_dxcc", "new_marathon_zone"]}},
+                actions=[{"type": "highlight", "color": TEAL_200}, {"type": "bold"}]),
+        Trigger(id="marathon_challenge", name="Marathon Challenge", enabled=False,  # and its Challenge
+                conditions={"needs": {"any": ["new_marathon_band_dxcc", "new_marathon_band_zone"]}},
+                actions=[{"type": "highlight", "color": LIGHT_GREEN_200}]),
+    ]
+
+
 OPTIONAL = {"ffma": "show_ffma", "vucc": "show_vucc", "atno": "show_dxcc", "atno_mode": "show_dxcc",
-            "was": "show_states"}
+            "was": "show_states", "marathon": "show_marathon", "marathon_challenge": "marathon_challenge"}
 
 
 # built-in highlight colours, set again on every start so older files follow
 # 0.9.20: Watch yellow and Challenge orange (swapped)
 BUILTIN_COLORS = {"watch": AMBER_200, "challenge": ORANGE_400, "atno": RED_400, "atno_mode": RED_400,
-                  "was": LAVENDER_200}
+                  "was": LAVENDER_200, "marathon": TEAL_200, "marathon_challenge": LIGHT_GREEN_200}
 
 
 def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool,
-                   show_dxcc: bool = True, show_states: bool = True) -> list[Trigger]:
+                   show_dxcc: bool = True, show_states: bool = True, show_marathon: bool = False,
+                   marathon_challenge: bool = False) -> list[Trigger]:
     """The colour labels on Live Spots are labels, not switches, so every
     trigger is on, except FFMA / VUCC when those are turned off in Settings.
     Also repairs older files: a Watch / Voice trigger left with no call list
@@ -107,11 +125,14 @@ def apply_switches(triggers: list[Trigger], show_ffma: bool, show_vucc: bool,
     spots rather than every spot. And the Challenge trigger no longer
     leaves out 60m (it did until 0.9.13)."""
     want = {"ffma": show_ffma, "vucc": show_vucc, "atno": show_dxcc, "atno_mode": show_dxcc,
-            "was": show_states}
+            "was": show_states, "marathon": show_marathon,
+            "marathon_challenge": show_marathon and marathon_challenge}
     if not any(t.id == "atno" for t in triggers):  # files from before 0.9.18
         triggers = list(triggers) + atno_triggers()
     if not any(t.id == "was" for t in triggers):  # files from before 0.9.32
         triggers = list(triggers) + [was_trigger()]
+    if not any(t.id == "marathon" for t in triggers):  # files from before 0.9.34
+        triggers = list(triggers) + marathon_triggers()
 
     def calls_list(t: Trigger) -> dict:
         """Watch / Voice conditions as a watch_list. 0.4-0.6 kept these lists as

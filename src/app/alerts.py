@@ -25,7 +25,7 @@ USER_PREFIX = "user-"
 # which colour wins on a row: the first match in this order. Any ATNO first,
 # ahead of Watch and your own alarms (since 0.9.20).
 TOP = ("atno", "atno_mode", "watch", "voice")
-BOTTOM = ("challenge", "was", "ffma", "vucc")
+BOTTOM = ("challenge", "was", "marathon", "marathon_challenge", "ffma", "vucc")
 
 BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "4m", "2m")
 CONTINENTS = ("NA", "SA", "EU", "AF", "AS", "OC", "AN")
@@ -47,6 +47,10 @@ NEED_CHOICES: dict[str, str] = {
     "New band DXCC": "new_band_dxcc",
     "New mode DXCC": "new_mode_dxcc",
     "Needed state (WAS)": "new_state",
+    "New Marathon country (this year)": "new_marathon_dxcc",
+    "New Marathon zone (this year)": "new_marathon_zone",
+    "New Marathon Challenge band country": "new_marathon_band_dxcc",
+    "New Marathon Challenge band zone": "new_marathon_band_zone",
     "New band state (WAS)": "new_band_state",
 }
 

@@ -35,6 +35,10 @@ MARATHON_ZONES = 40
 MARATHON_BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
 
 
+# the DX Marathon Challenge: the same countries and zones, counted again on each of these bands
+MARATHON_CHALLENGE_BANDS = ("80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m")
+
+
 def marathon_band(band: str | None) -> bool:
     """Does a QSO on this band count for the Marathon? (No band given: yes.)"""
     return band is None or band in MARATHON_BANDS
@@ -146,6 +150,10 @@ class Logbook:
         default_factory=lambda: defaultdict(lambda: defaultdict(dict)))
     marathon_dxcc: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     marathon_zones: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
+    # the Marathon Challenge (80-10 m): year -> {(dxcc or zone, band)}
+    marathon_band_dxcc: dict[int, set[tuple[int, str]]] = field(default_factory=lambda: defaultdict(set))
+    marathon_band_zones: dict[int, set[tuple[int, str]]] = field(default_factory=lambda: defaultdict(set))
+    marathon_version: int = 2  # below 2: no band data yet; the saved LoTW files are read again once
     # WAS (engine/states.py): the other station's state, US / KL7 / KH6 QSOs only, DC as MD.
     # (state, slot, place): slot "" = Mixed, else a band or mode group; place = where YOU were,
     # "N4LR/MS" (station call / your state, LoTW's STATION_CALLSIGN and MY_STATE; "" = not known).
@@ -319,9 +327,13 @@ class Logbook:
                     self.confirmed_mode.add((dxcc, mode_group))
             if qso_date and marathon_band(band):
                 self.marathon_dxcc[qso_date.year].add(dxcc)
+                if band in MARATHON_CHALLENGE_BANDS:
+                    self.marathon_band_dxcc[qso_date.year].add((dxcc, band))
 
         if qso_date and cq_zone and marathon_band(band):
             self.marathon_zones[qso_date.year].add(cq_zone)
+            if band in MARATHON_CHALLENGE_BANDS:
+                self.marathon_band_zones[qso_date.year].add((cq_zone, band))
 
         if band and grids:
             loc = norm_grid(my_grid) or ""
@@ -655,9 +667,12 @@ class Logbook:
         """DX Marathon: the entity and CQ zone worked in the QSO's year (the
         record's CQZ, else CTY.DAT for the call)."""
         qso_date = _parse_date(r.get("QSO_DATE"))
-        if qso_date is None or not marathon_band(norm_band(r.get("BAND"))):
+        band = norm_band(r.get("BAND"))
+        if qso_date is None or not marathon_band(band):
             return
         self.marathon_dxcc[qso_date.year].add(dxcc)
+        if band in MARATHON_CHALLENGE_BANDS:
+            self.marathon_band_dxcc[qso_date.year].add((dxcc, band))
         try:
             cq = int(r.get("CQZ") or 0) or None
         except ValueError:
@@ -669,6 +684,54 @@ class Logbook:
             cq = _zone_of(call)
         if cq and 1 <= cq <= MARATHON_ZONES:
             self.marathon_zones[qso_date.year].add(cq)
+            if band in MARATHON_CHALLENGE_BANDS:
+                self.marathon_band_zones[qso_date.year].add((cq, band))
+
+    def add_lotw_marathon(self, text: str) -> int:
+        """The Marathon (and its Challenge's bands) from a saved LoTW download,
+        for logbooks from before the Challenge was counted. Returns QSOs read."""
+        _header, records = parse_adif(text)
+        n = 0
+        for r in records:
+            qso_date = _parse_date(r.get("QSO_DATE"))
+            band = norm_band(r.get("BAND"))
+            try:
+                dxcc = int(r.get("DXCC") or 0) or None
+            except ValueError:
+                dxcc = None
+            if qso_date is None or not marathon_band(band):
+                continue
+            try:
+                cq = int(r.get("CQZ") or 0) or None
+            except ValueError:
+                cq = None
+            cq = cq or _zone_of(r.get("CALL"))
+            y = qso_date.year
+            if dxcc:
+                self.marathon_dxcc[y].add(dxcc)
+                if band in MARATHON_CHALLENGE_BANDS:
+                    self.marathon_band_dxcc[y].add((dxcc, band))
+            if cq and 1 <= cq <= MARATHON_ZONES:
+                self.marathon_zones[y].add(cq)
+                if band in MARATHON_CHALLENGE_BANDS:
+                    self.marathon_band_zones[y].add((cq, band))
+            n += 1
+        self.marathon_version = 2
+        self.touch()
+        return n
+
+    def marathon_challenge(self, year: int) -> dict:
+        """The DX Marathon Challenge for a year: countries plus zones worked on
+        each of 80-10 m (WARC included), any mode, added up. {"score",
+        "bands": {"80m": {"countries", "zones"}, ...}} (current entities only)."""
+        bands = {}
+        dx = self.marathon_band_dxcc.get(year, set())
+        zn = self.marathon_band_zones.get(year, set())
+        for b in MARATHON_CHALLENGE_BANDS:
+            c = len(self._current({d for d, bb in dx if bb == b}))
+            z = len({q for q, bb in zn if bb == b and 1 <= q <= MARATHON_ZONES})
+            bands[b] = {"countries": c, "zones": z}
+        return {"score": sum(v["countries"] + v["zones"] for v in bands.values()), "bands": bands}
 
     def marathon(self, year: int) -> dict:
         """CQ DX Marathon for a year: worked counts, DXCC entities only (the
@@ -779,6 +842,9 @@ class Logbook:
                                   for k, bands in self.paper_grid_credit.items()},
             "marathon_dxcc": {str(y): sorted(s) for y, s in self.marathon_dxcc.items()},
             "marathon_zones": {str(y): sorted(s) for y, s in self.marathon_zones.items()},
+            "marathon_band_dxcc": {str(y): sorted(map(list, s)) for y, s in self.marathon_band_dxcc.items()},
+            "marathon_band_zones": {str(y): sorted(map(list, s)) for y, s in self.marathon_band_zones.items()},
+            "marathon_version": self.marathon_version,
             "state_worked": sorted(map(list, self.state_worked)),
             "state_confirmed": sorted(map(list, self.state_confirmed)),
             "state_paper": sorted(map(list, self.state_paper)),
@@ -822,6 +888,11 @@ class Logbook:
             lb.marathon_dxcc[int(y)] = set(s)
         for y, s in d.get("marathon_zones", {}).items():
             lb.marathon_zones[int(y)] = set(s)
+        for y, s in d.get("marathon_band_dxcc", {}).items():
+            lb.marathon_band_dxcc[int(y)] = {(a, b) for a, b in s}
+        for y, s in d.get("marathon_band_zones", {}).items():
+            lb.marathon_band_zones[int(y)] = {(a, b) for a, b in s}
+        lb.marathon_version = int(d.get("marathon_version", 0))  # < 2: app/runtime reads the files once
         def triples(key):  # 0.9.32 test builds kept (state, slot): place not known
             return {(x[0], x[1], x[2] if len(x) > 2 else "") for x in d.get(key, [])}
         lb.state_worked, lb.state_paper = triples("state_worked"), triples("state_paper")

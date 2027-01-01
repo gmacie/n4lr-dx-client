@@ -252,12 +252,19 @@ starts the list.
 
 ### How is my CQ DX Marathon score counted?
 
-It's on the DXCC tab. The **Marathon** column (after CW) has a plain ✓ for
-each country worked this year (the Marathon doesn't need confirmations) and is
-blank for the ones still to work. To list only those you still need, tick just
-Marathon and turn on **Needed only**. On the
-right are the countries, CQ zones (1 to 40, the ones worked in green) and the
-score. Its arrows show earlier years, and the Marathon column follows them.
+It has its own **Marathon** tab (turn it on in Settings > This app > Award
+tabs). Its **This year** column has a plain ✓ for each country worked this year
+(the Marathon doesn't need confirmations) and is blank for the ones still to
+work; **Needed only** lists just those. At the top are the countries, CQ zones
+(1 to 40, the ones worked in green) and the score. Its arrows show earlier years.
+With the tab on, spots of a country or zone you haven't worked this year are
+highlighted in teal (**Marathon** in the colour key).
+
+The **Marathon Challenge** switch on that tab adds the Challenge: the same
+countries and zones counted again on each of 80, 40, 30, 20, 17, 15, 12 and
+10 m, added up. It adds a column per band, a zone row per band and the
+Challenge score, and highlights spots of a country or zone new on that band in
+light green.
 Like the Marathon rules, a country or zone counts once per calendar year (UTC),
 on any mode, on 160 through 6 meters (60m and the WARC bands included; 2m and
 up don't count), and worked is enough: no QSL needed.
@@ -271,8 +278,7 @@ Russia, Australia...) operating away from the zone its prefix suggests.
 
 Only DXCC entities count. The CQ countries list has five more (GM/Shetland,
 IT9 Sicily, TA1 European Turkey, 4U1VIC, JW/Bear Island) that aren't counted
-here, and neither is the 8-band DX Marathon Challenge. So your score here can
-be a few short of what you'd submit.
+here yet. So your score here can be a few short of what you'd submit.
 
 If your count is lower than Club Log's, the missing QSOs are usually ones that
 aren't confirmed: LRspots only has them with **Also download all QSOs** ticked
