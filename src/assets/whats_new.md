@@ -5,6 +5,10 @@
      after an upgrade (Help > What's new shows them any time), and the
      GitHub release for that version starts with the same text. -->
 
+## 0.9.34
+
+- Small fixes and improvements.
+
 ## 0.9.33
 
 - **Click a band's name on Live Spots to see only that band** (spots and

@@ -42,7 +42,7 @@ class HelpTab:
                                  url=CLUB_URL, tooltip=CLUB_URL)],
                    spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Text("A DX cluster client for DXCC, Challenge and grid chasers, with HamAlert-style alerts.\n"
-                    "Open source under the MIT License. © 2026 Gordy, N4LR.", size=13, color=HINT),
+                    "Open source under the MIT License. © 2026–2027 Gordy, N4LR.", size=13, color=HINT),
             ft.Text("With thanks to Lee Sawkins, VE7CC, author of CC User and CC Cluster, "
                     "whose work inspired LRspots.", size=13, italic=True, color=HINT),
             ft.Row([ft.Text("Data folder:", size=13, color=HINT),
